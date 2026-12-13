@@ -15,6 +15,18 @@ try {
   await page.screenshot({ path: process.env.TEST_JPEG });
   await page.setViewportSize({ width: 1920, height: 1080 });
   await page.goto(readFileSync("server.log", "utf8").trim());
+  for (const file of ["dashboard.js", "dashboard.css"]) {
+    const sizes = await page.evaluate((file) => {
+      const [entry] = performance.getEntriesByName(
+        new URL(file, location.href).href,
+      ) as PerformanceResourceTiming[];
+      return [entry.encodedBodySize, entry.decodedBodySize];
+    }, file);
+    assert(
+      sizes[0] > 0 && sizes[0] < sizes[1],
+      file + " should arrive compressed",
+    );
+  }
   const images = page.locator(".tile img");
   await images.nth(7).waitFor();
   await page.selectOption("#rate", "0");

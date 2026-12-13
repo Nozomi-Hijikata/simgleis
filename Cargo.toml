@@ -8,6 +8,7 @@ license = "MIT"
 repository = "https://github.com/Nozomi-Hijikata/simgleis"
 
 [dependencies]
+flate2 = "1"
 anyhow = "1"
 axum = { version = "0.8", default-features = false, features = ["json","http1","tokio","ws"] }
 clap = { version = "4", features = ["derive"] }
@@ -27,6 +28,9 @@ sqlx = { version = "0.8.6", default-features = false, features = ["sqlite", "run
 inherits = "release"
 debug = 1
 strip = false
+
+[build-dependencies]
+flate2 = "1"
 
 [dev-dependencies]
 ts-rs = { version="11", features=["no-serde-warnings"] }

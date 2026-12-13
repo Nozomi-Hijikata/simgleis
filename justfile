@@ -19,6 +19,10 @@ bindings:
 web-build: bindings
     cd web && bun run --bun vite build
 
+# Report and verify the gzip payload embedded by Cargo.
+web-size:
+    cargo test --locked --bin simgleis dashboard::assets::tests::bundle_size -- --exact --nocapture
+
 # Detect stale assets without writing to the working tree.
 web-check:
     bash scripts/check-web.sh

@@ -1,4 +1,5 @@
 mod api;
+mod assets;
 mod control;
 mod live;
 use crate::lanes::{Owner, Registry, Screens};
@@ -55,16 +56,6 @@ async fn index(State(app): State<App>) -> impl IntoResponse {
     )
 }
 
-fn asset(mime: &'static str, content: &'static str) -> impl IntoResponse {
-    (
-        [
-            (header::CONTENT_TYPE, mime),
-            (header::CACHE_CONTROL, "no-cache"),
-        ],
-        content,
-    )
-}
-
 pub async fn serve(
     reg: Registry,
     owner: Owner,
@@ -81,34 +72,15 @@ pub async fn serve(
         .route("/", get(index))
         .route(
             "/dashboard.css",
-            get(async || {
-                asset(
-                    "text/css; charset=utf-8",
-                    include_str!("dist/dashboard.css"),
-                )
-            }),
+            get(async |headers: HeaderMap| assets::CSS.serve(&headers)),
         )
         .route(
             "/dashboard.js",
-            get(async || {
-                asset(
-                    "text/javascript; charset=utf-8",
-                    include_str!("dist/dashboard.js"),
-                )
-            }),
+            get(async |headers: HeaderMap| assets::JS.serve(&headers)),
         )
         .route(
             "/licenses",
-            get(async || {
-                asset(
-                    "text/plain; charset=utf-8",
-                    concat!(
-                        include_str!("dist/licenses.md"),
-                        "\n\n## Tailwind CSS\n\n",
-                        include_str!("tailwind.LICENSE")
-                    ),
-                )
-            }),
+            get(async |headers: HeaderMap| assets::LICENSES.serve(&headers)),
         )
         .route("/api", post(api::handle))
         .route("/api/v1", post(api::handle))
