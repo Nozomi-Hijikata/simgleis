@@ -27,20 +27,37 @@ export async function list({ signal }: { signal: AbortSignal }): Promise<Status>
 
 // Keep HTTP connections available for management and inspector requests.
 let captures = 0;
-const waiting: Array<() => void> = [];
+const waiting = new Set<() => void>();
+function waitForSlot(signal: AbortSignal) {
+  return new Promise<void>((resolve, reject) => {
+    const cancel = () => {
+      waiting.delete(resume);
+      reject(signal.reason);
+    };
+    const resume = () => {
+      waiting.delete(resume);
+      signal.removeEventListener("abort", cancel);
+      resolve();
+    };
+    waiting.add(resume);
+    signal.addEventListener("abort", cancel, { once: true });
+  });
+}
 export async function snapshot(name: string, lease: string, signal: AbortSignal, tag?: string) {
-  if (captures >= 4) await new Promise<void>((resume) => waiting.push(resume));
+  signal.throwIfAborted();
+  if (captures >= 4) await waitForSlot(signal);
   else captures++;
   try {
     signal.throwIfAborted();
-    const response = await api({ op: "screen", name, lease }, signal, tag);
+    const deadline = AbortSignal.any([signal, AbortSignal.timeout(30000)]);
+    const response = await api({ op: "screen", name, lease }, deadline, tag);
     if (response.status === 204) return null;
     return {
       data: await response.blob(),
       tag: response.headers.get("X-Simgleis-Frame") ?? undefined,
     };
   } finally {
-    const next = waiting.shift();
+    const next = waiting.values().next().value;
     if (next) next();
     else captures--;
   }

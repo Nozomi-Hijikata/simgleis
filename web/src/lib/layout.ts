@@ -2,7 +2,8 @@ import type { Lane } from "@/generated/protocol";
 export const short = (id: string) => id.split(".").pop()?.replaceAll("-", " ") ?? id;
 export function visible(lanes: Lane[], query: string, order: string[]) {
   const term = query.trim().toLowerCase();
-  const rank = (l: Lane) => (order.indexOf(l.name) < 0 ? Infinity : order.indexOf(l.name));
+  const ranks = new Map(order.map((name, i) => [name, i]));
+  const rank = (l: Lane) => ranks.get(l.name) ?? Infinity;
   return lanes
     .filter(
       (l) =>
@@ -12,6 +13,16 @@ export function visible(lanes: Lane[], query: string, order: string[]) {
         ),
     )
     .sort((a, b) => rank(a) - rank(b));
+}
+// Apply the move only to matching slots so clearing a filter preserves other lanes.
+export function moveLane(all: Lane[], matching: Lane[], from: string, index: number) {
+  const names = matching.map((l) => l.name);
+  const slots = new Set(names);
+  if (!slots.has(from)) return;
+  names.splice(names.indexOf(from), 1);
+  names.splice(index, 0, from);
+  let i = 0;
+  return all.map((l) => (slots.has(l.name) ? names[i++] : l.name));
 }
 export function gridSize(count: number, width: number, height: number, manual: number) {
   const max = Math.min(count, Math.max(1, Math.floor((width + 16) / 166)));

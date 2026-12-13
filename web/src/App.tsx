@@ -20,7 +20,7 @@ import { Button } from "./components/ui/button";
 import { Detail } from "./features/Detail";
 import { Grid } from "./features/Grid";
 import type { Lane } from "./generated/protocol";
-import { visible } from "./lib/layout";
+import { moveLane, visible } from "./lib/layout";
 import { useLayout } from "./store";
 import { control } from "./transport/control";
 import { api, list, target } from "./transport/http";
@@ -93,7 +93,12 @@ export function App() {
     useLayout.setState({
       theme: theme === "system" ? "dark" : theme === "dark" ? "light" : "system",
     });
-  const toggle = () => setRate(rate === -1 ? 3000 : -1);
+  const previousRate = useRef(rate);
+  const changeRate = (next: number) => {
+    if (next === -1 && rate !== -1) previousRate.current = rate;
+    setRate(next);
+  };
+  const toggle = () => changeRate(rate === -1 ? previousRate.current : -1);
   useEffect(() => {
     const keys = (e: KeyboardEvent) => {
       if (dialog.current?.open || busy || e.isComposing || e.repeat) return;
@@ -143,7 +148,7 @@ export function App() {
           r.status === "rejected" ? [`${targets[i].name}: ${r.reason}`] : [],
         );
         if (failures.length) error(failures.join(" · "));
-        mark([]);
+        mark(targets.filter((_, i) => results[i].status === "rejected").map((l) => l.lease));
       }
     } catch (e) {
       error(String(e));
@@ -234,7 +239,7 @@ export function App() {
                     aria-label="Refresh rate"
                     id="rate"
                     value={rate}
-                    onChange={(e) => setRate(+e.target.value)}
+                    onChange={(e) => changeRate(+e.target.value)}
                   >
                     {!viewOnly && <option value="-1">Live</option>}
                     <option value="0">Manual</option>
@@ -290,17 +295,25 @@ export function App() {
                   <input
                     type="search"
                     id="search"
+                    disabled={busy}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && !e.nativeEvent.isComposing && lanes.length)
+                        open(lanes[0]);
+                    }}
                     aria-label="Filter lanes"
                     value={query}
                     placeholder="Find a device or agent"
-                    onChange={(e) => search(e.target.value)}
+                    onChange={(e) => {
+                      search(e.target.value);
+                      mark([]);
+                    }}
                   />
                   <kbd>/</kbd>
                 </label>
                 <span className="grow" />
                 {group.length > 0 && (
                   <>
-                    <Button onClick={() => mark([])}>
+                    <Button disabled={busy} title="Clear selection" onClick={() => mark([])}>
                       <Check />
                       {group.length} selected
                     </Button>
@@ -360,12 +373,17 @@ export function App() {
         ) : lanes.length ? (
           <Grid
             lanes={lanes}
+            move={(from, index) => {
+              const updated = moveLane(visible(all, "", order), lanes, from, index);
+              if (updated) useLayout.setState({ order: updated });
+            }}
             open={open}
             refresh={revision}
             rate={rate}
             focus={focus}
             exit={back}
             marked={marked}
+            busy={busy}
             mark={(id) =>
               mark((ids) => (ids.includes(id) ? ids.filter((v) => v !== id) : [...ids, id]))
             }
