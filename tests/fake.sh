@@ -108,6 +108,11 @@ case ${0##*/} in
             [[ $mode != uncertain ]]
         else
             [[ $action == ax && $mode != broken-ax ]]
+            if [[ -n ${TEST_BENCH:-} ]]; then
+                count=$(grep -c "^tap $4$" events || :)
+                jq -n --arg id "$role.count.$count" '{elements:[{id:$id}]}'
+                exit 0
+            fi
             key=open
             if [[ -f $d/tap ]]; then
                 if [[ $role == buyer ]]; then key=cart; else key=inventory; fi

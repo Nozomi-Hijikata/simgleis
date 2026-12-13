@@ -49,7 +49,7 @@ cargo install --locked --force --git https://github.com/Nozomi-Hijikata/simgleis
 simgleis --version
 ```
 
-Restart running dashboards to load the new UI. Check `which -a simgleis` if an older checkout takes precedence. To install a specific revision, replace `--branch main` with `--rev COMMIT_SHA`. From a checkout, use `just install` for local changes or `just update` for the latest main.
+Stop older dashboards and agents before upgrading. The first registry access migrates existing lane records to SQLite and archives their JSON files. Use the same version across clients. See [registry migration](docs/lanes.md#registry-migration). Check `which -a simgleis` if an older checkout takes precedence. To install a specific revision, replace `--branch main` with `--rev COMMIT_SHA`. From a checkout, use `just install` for local changes or `just update` for the latest main.
 
 ## Try two simulators
 
@@ -112,6 +112,12 @@ For multiple agents in the same worktree, set a different `SIMGLEIS_AGENT` in ea
 Select **Live** in the Grid refresh menu to stream visible devices, or press **Live** in Detail to watch just one. Tap mode keeps the video running. The first tap opens an input connection that subsequent CLI and dashboard taps reuse for that lease.
 
 Grid refreshes visible screens every three seconds by default. Press **/** to filter, **F** to focus or **R** to refresh. Pick a screen and use **←** and **→** to move through matching devices. Enable **Follow** for one-second snapshots while idle. See the [dashboard guide](docs/lanes.md#dashboard-and-background-behavior) for controls and sharing.
+
+Press **L** to toggle Live. In Detail, use **T** for one click or **Shift+T** for repeated taps while streaming. Press **Esc** to disarm.
+
+### Performance
+
+Run `simgleis stats` to see per-lane timings and failure counts. Export a timeline with `simgleis trace > trace.json`. From a checkout, run `just bench 2 20` for two parallel fixture lanes with 20 warm taps each. Compare runs with `just bench-compare OLD_REPORT NEW_REPORT`. See [benchmarks and profiling](docs/performance.md) for Samply and detailed traces.
 
 ### Batch runs
 

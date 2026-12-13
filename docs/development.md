@@ -20,6 +20,10 @@ Tests use Bash, curl and jq. Only the optional browser suite needs Node.js and C
 | `just staged` | Scan staged changes with Betterleaks. Output is redacted. |
 | `just check` | Run formatting checks, lint, working-file scanning and tests. |
 | `just browser` | Run the eight-device dashboard regression test. |
+| `just bench 2 20` | Measure first and warm taps on temporary fixture lanes. |
+| `just bench-compare OLD NEW` | Compare two report files. |
+| `just stats` / `just trace` | Summarize local operations or export their timeline. |
+| `just profile dashboard` | Record an optimized build with Samply. See [performance](performance.md). |
 | `just demo 4` | Start four demo devices on a Mac. Set `SIMGLEIS_MAX_LANES=8` for eight devices if memory permits. |
 | `just dashboard --view-only` | View existing devices using the checkout binary. |
 | `just install` | Install the current working tree with Cargo. |
@@ -40,4 +44,4 @@ bun run playwright install chromium
 just browser
 ```
 
-Set `CHROMIUM` to a local executable to reuse an installed browser. The test launches a loopback server with eight temporary lanes and synthetic images. It checks narrow and wide layouts, unchanged frames, filtering, Focus, Follow, switching devices and single-tap dispatch. A local protocol double exercises eight concurrent video subscriptions, slow viewers, lease retirement, view-only restrictions, input connection reuse, rejection and lost acknowledgements. Run [native validation](validation.md) on a Mac before drawing conclusions about Simulator latency.
+Set `CHROMIUM` to a local executable to reuse an installed browser. The test launches a loopback server with eight temporary lanes and synthetic images. It checks narrow and wide layouts, unchanged frames, filtering, Focus, Follow, switching devices and single-tap dispatch. A local protocol double exercises eight concurrent video subscriptions, slow viewers, lease retirement, view-only restrictions, input connection reuse, rejection, dropped acknowledgements, repeated taps, reconnects, shared viewers and benchmark output. Run [native validation](validation.md) on a Mac before drawing conclusions about Simulator latency.

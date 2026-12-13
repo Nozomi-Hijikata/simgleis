@@ -38,4 +38,17 @@ wait "$child" || :
 child=$!
 read_url
 node "$repo/tests/live.mjs" "$binary" buyer-demo-8ce0b6-0 view-only
+rm reject
+(
+    # shellcheck source=scripts/demo.sh
+    source "$repo/scripts/demo.sh"
+    export TEST_BENCH=1
+    bin=$binary build=$TEST_ROOT runtime=test device=test
+    suffix=fixture names=(buyer-demo-8ce0b6-0 seller-demo-8ce0b6-5) workers=()
+    benchmark 3
+)
+jq -e '.samples==3 and (.lanes|length)==2 and all(.lanes[]; .verifiedTaps==4 and (.warmMs|length)==3 and .p50Ms<=.p95Ms)' bench-fixture/report.json >/dev/null
+jq -e '[.traceEvents[]|select(.name=="tap")]|length==8' bench-fixture/trace.json >/dev/null
+jq -e '[.traceEvents[]|select(.name=="dispatch-tap")]|length==8' bench-fixture/trace.json >/dev/null
+jq -s -f "$repo/scripts/compare.jq" bench-fixture/report.json bench-fixture/report.json | jq -e 'length==3 and all(.[]; .deltaMs==0)' >/dev/null
 echo "Dashboard checks passed"

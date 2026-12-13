@@ -61,6 +61,31 @@ update:
 demo devices="2":
     bun run demo --interactive --devices {{quote(devices)}}
 
+# Time one initial tap and N warm taps per disposable fixture lane.
+bench devices="2" samples="20":
+    bash scripts/demo.sh --bench {{quote(samples)}} --devices {{quote(devices)}}
+
 # Monitor existing lanes without launching the fixture.
 dashboard *args:
     cargo run --locked --release -- dashboard {{args}}
+
+# Compare two benchmark reports. Negative latency deltas mean faster calls.
+bench-compare baseline candidate:
+    jq -s -f scripts/compare.jq {{quote(baseline)}} {{quote(candidate)}}
+
+# Summarize recent local operations, optionally filtered by lane.
+[positional-arguments]
+stats *args:
+    cargo run --locked --quiet -- stats "$@"
+
+# Export recent local operations for Perfetto or Chrome's trace viewer.
+[positional-arguments]
+trace *args:
+    mkdir -p build; file=$(mktemp build/trace.XXXXXXXX); cargo run --locked --quiet -- trace "$@" >"$file"; mv "$file" "$file.json"; echo "$file.json"
+
+# Sample an optimized CLI invocation. Defaults to the dashboard.
+[positional-arguments]
+profile *args="dashboard":
+    command -v samply >/dev/null || { echo 'Install samply with cargo install samply --locked' >&2; exit 1; }
+    cargo build --locked --profile profiling --target-dir target
+    mkdir -p build; dir=$(mktemp -d build/profile.XXXXXXXX); echo "Profile will be saved to $dir/profile.json.gz"; samply record --save-only --output "$dir/profile.json.gz" target/profiling/simgleis "$@"

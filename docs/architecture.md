@@ -6,7 +6,7 @@ Build a single Rust CLI with Cargo. Use Tokio for asynchronous child processes, 
 
 ## Persistent ownership
 
-The [interactive commands](lanes.md) coordinate through atomic per-device JSON records. A short registry lock covers slot admission and lookup. A second advisory lock stays with the device through its operation. Different devices can run concurrently. A process exit releases its locks. No long-lived broker is required.
+The [interactive commands](lanes.md) use SQLx with a local SQLite database in WAL mode and full synchronization. Each lane transition writes one row. Generated columns index the device, active lane name and lease directly from the serialized record. The catalog and operation history share the database. Benchmarks and batch recovery journals use independent files. A short registry lock covers slot admission and lookup. A second advisory lock stays with the device through its operation. Different devices can run concurrently. A process exit releases its locks. No long-lived broker is required.
 
 ```mermaid
 stateDiagram-v2
@@ -93,4 +93,4 @@ The embedded HTML, CSS and JavaScript live in `src/dashboard/`. The Rust server 
 
 Overlapping reads share an in-flight device inventory query. Once callers finish the lookup, the weak reference retains no device list. Every capture checks the lane before and after I/O. Only then does the server compare a lease-specific frame fingerprint with the browser's previous value. A match returns HTTP 204 without a PNG body. The fingerprint is a bandwidth optimization and grants no access. Input, lifecycle operations and CLI screenshots always verify device identity independently.
 
-Live uses a same-origin WebSocket per visible lane. The dashboard checks the host and origin, then reads the dashboard token and lease from the first message. It verifies device identity under the lane lock, opens the helper's MJPEG endpoint and releases the lock before ongoing playback. The relay checks the lease every 250 ms. Each client requests its next JPEG after decoding the previous one. The relay keeps only the latest complete waiting frame and rejects frames over 12 MiB. Taps still pass through the dashboard command API.
+Live uses a same-origin WebSocket per visible lane. The dashboard checks the host and origin, then reads the dashboard token and lease from the first message. It verifies device identity under the lane lock and releases that lock before streaming. Tabs on one dashboard server share a single upstream MJPEG response per lane and lease. A Tokio watch channel retains the latest frame. The final subscriber dropping its receiver stops the relay. The relay checks the lease every 250 ms. Each client requests its next JPEG after decoding the previous one. The relay keeps only the latest complete waiting frame and rejects frames over 12 MiB. Taps still pass through the dashboard command API.

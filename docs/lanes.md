@@ -80,12 +80,13 @@ The device list refreshes every five seconds. **Grid** opens by default when at 
 | `F` | Hide the header and metrics to give the screens more room. |
 | `R` | Refresh visible devices or the selected Detail screen when input is disarmed. |
 | `←` and `→` | Switch between matching devices in Detail. |
-| Live | Stream visible devices from the Grid refresh menu or toggle video for a single device in Detail. |
+| Live / `L` | Stream visible devices from the Grid refresh menu or toggle video for a single device in Detail. |
 | Follow | Check Detail every second while idle. Pauses during input, while armed and in hidden tabs. Switching devices stops Follow. |
 | `T` | Arm or cancel a single tap in an interactive dashboard. |
+| Repeat taps / `Shift+T` | Keep input armed in Live Detail. Each click sends one tap. Clicks during dispatch are ignored. |
 | `Esc` | Cancel an armed tap first, then return to Grid or exit Focus. |
 
-Live uses serve-sim 0.1.50. Opening a live tile carries video into Detail. Tap **Live** again to return to snapshots. Offscreen tiles and hidden tabs close their video subscriptions. Watching a stream does not renew the lease. Helpers stay warm until lease retirement, so use snapshots if you want to minimize resource use. If video stops, press **Refresh** in Grid or retry **Live** in Detail. After upgrading, a lane with an old helper may need a new lease. Save any app state before releasing a device.
+Live uses serve-sim 0.1.50. Opening a live tile carries video into Detail. Tap **Live** again to return to snapshots. Offscreen tiles and hidden tabs close their video subscriptions. Watching a stream does not renew the lease. Helpers stay warm until lease retirement, so use snapshots if you want to minimize resource use. Grid requests at most about 12 frames per second per tile. Detail requests a new frame after each decode and displays the measured decode rate. Losing focus, switching devices or losing video disarms taps. Video retries up to three times with increasing delays. Input is never replayed. If video stays offline, press **Refresh** in Grid or retry **Live** in Detail. After upgrading, a lane with an old helper may need a new lease. Save any app state before releasing a device.
 
 In snapshot mode, Grid loads a tile when it becomes visible. Filtered and offscreen tiles skip periodic work. Each visible refresh still captures a new PNG. When its bytes are identical, the browser keeps the decoded image and updates the capture time.
 
@@ -112,3 +113,11 @@ The registry lives under `~/.simgleis/registry-v1`. Set `SIMGLEIS_HOME` to an ab
 At admission the runner estimates available memory from free, inactive and speculative pages on macOS. It uses the lower of remaining slots and the estimated number of additional devices that fit. Batch jobs can be reduced below `--jobs`. No available slot fails admission. This estimate cannot predict simultaneous allocations by other applications. There is no automatic eviction. Existing devices and matching idle reserves can be reused at the limit. Idle reserves count against capacity and are available only to persistent lanes.
 
 If a process stops during setup, retry `up` with the same identity. For a failed recycle or deletion, retry `release`. Inspect `simgleis status` and `xcrun simctl list devices` before intervening manually. The runner checks the exact generated name and recorded UDID before lifecycle operations and refuses ambiguous ownership. The first live stream, tap, inspection or wait starts the helper. Subsequent CLI and dashboard commands reuse it for that lease. Release, recycling, expiry and lease rotation retire it. The supervisor reuses one input WebSocket across CLI and dashboard taps. Accessibility queries still use the serve-sim CLI. A tap with an uncertain outcome is never retried automatically. Check the result with `inspect` or `wait`. Helper diagnostics for persistent devices live in `registry-v1/logs-UDID/helper.log`. Use [batch cleanup](cli.md) for a disposable run directory.
+
+## Registry migration
+
+The first registry access creates `state.sqlite3` in `$SIMGLEIS_HOME/registry-v1` (default `~/.simgleis/registry-v1`). SQLx uses bundled SQLite. No separate database service or SQLx CLI is required. Use a local filesystem that supports file locking.
+
+Stop older clients before upgrading and use one version across agents. The importer validates legacy files and commits the lane records in a single transaction before moving the original files to `legacy/`. A conflicting file blocks migration. Preserve the registry and reconcile the conflicting records before retrying. Do not start an older binary against a migrated directory. To back up the registry, stop all clients and helpers and copy the complete directory, including any SQLite sidecar files.
+
+See [performance](performance.md) for operation history, retention and the opt-out setting.

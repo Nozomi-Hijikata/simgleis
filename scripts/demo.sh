@@ -85,6 +85,46 @@ cleanup_demo() {
     exit "$rc"
 }
 
+# Measure complete CLI calls, including startup and device identity checks.
+# The initial wait in stage_lane has already started the serve-sim helper.
+bench_lane() {
+    local name=$1 samples=$2 output=$3 i
+    local TIMEFORMAT='%3R' LC_ALL=C
+    local -x SIMGLEIS_TRACE_FILE="$output.jsonl" SIMGLEIS_STATS=0
+    local cmd=("$bin" --lane "$name")
+    "${cmd[@]}" wait "${name%%-*}.count.0"
+    for ((i=0; i<=samples; i++)); do
+        # Send errors to the terminal, leaving only Bash's elapsed time on fd 2.
+        { time "${cmd[@]}" tap 0.5 0.5 2>&3; } 3>&2 2>>"$output"
+    done
+    "${cmd[@]}" wait "${name%%-*}.count.$((samples+1))"
+}
+
+benchmark() {
+    local samples=$1 dir="$build/bench-$suffix" name
+    mkdir "$dir"
+    for name in "${names[@]}"; do
+        bench_lane "$name" "$samples" "$dir/$name.seconds" &
+        workers+=("$!")
+    done
+    wait_batch
+    local revision
+    revision=$(git -C "$root" describe --always --dirty 2>/dev/null || echo unknown)
+    jq -n --arg revision "$revision" --arg host "$(uname -mrs)" --arg runtime "$runtime" --arg device "$device" --argjson samples "$samples" '
+      [inputs | {name:(input_filename | split("/") | last | split(".")[0]),ms:(. * 1000 | round)}]
+      | group_by(.name) | map(
+          if length != $samples+1 then error("incomplete timing data") else . end
+          | (.[1:] | map(.ms) | sort) as $warm
+          | {name:.[0].name,firstMs:.[0].ms,verifiedTaps:length,
+             p50Ms:$warm[($samples*0.5|ceil)-1],p95Ms:$warm[($samples*0.95|ceil)-1],
+             warmMs:.[1:]|map(.ms)}
+        ) | {revision:$revision,host:$host,recordedAt:(now|todate),runtime:$runtime,device:$device,samples:$samples,lanes:.}' "$dir"/*.seconds >"$dir/report.json"
+    jq -r '.lanes[] | "\(.name)  first \(.firstMs) ms  warm p50 \(.p50Ms) ms  p95 \(.p95Ms) ms  verified \(.verifiedTaps) taps"' "$dir/report.json"
+    jq -s '{traceEvents:sort_by(.ts),displayTimeUnit:"ms"}' "$dir"/*.jsonl >"$dir/trace.json"
+    echo "Trace: $dir/trace.json"
+    echo "Report: $dir/report.json"
+}
+
 interactive_demo() {
     local suffix i role name rc=0
     local extra=()
@@ -106,6 +146,7 @@ interactive_demo() {
         if (( ${#workers[@]} >= jobs )); then wait_batch; fi
     done
     wait_batch
+    if [[ -n ${1:-} ]]; then benchmark "$1"; return; fi
     if [[ $view_only == true ]]; then extra+=(--view-only); fi
     echo "Open the local URL below. Ctrl-C releases the demo lanes."
     "$bin" dashboard ${extra[@]+"${extra[@]}"} &
@@ -116,7 +157,7 @@ interactive_demo() {
 }
 
 main() {
-    local interactive=false prepare=false stress=false choice
+    local interactive=false prepare=false stress=false choice bench=""
     view_only=false jobs=2 devices='' runtime='' device=''
     while (( $# )); do
         case $1 in
@@ -124,17 +165,21 @@ main() {
             --view-only) interactive=true; view_only=true ;;
             --stress) stress=true ;;
             --prepare-only) prepare=true ;;
+            --bench)
+                [[ ${2:-} =~ ^[1-9][0-9]{0,2}$ ]] || die "Expected 1 to 999 warm samples"
+                interactive=true; bench=$2; shift ;;
             --jobs|--devices|--runtime|--device)
                 (( $# >= 2 )) || die "Missing value for $1"
                 printf -v "${1#--}" '%s' "$2"
                 shift ;;
             -h|--help)
-                echo 'Usage: bash scripts/demo.sh [--interactive|--view-only] [--devices N] [--jobs N] [--stress] [--prepare-only] [--runtime ID] [--device ID]'
+                echo 'Usage: bash scripts/demo.sh [--interactive|--view-only|--bench N] [--devices N] [--jobs N] [--stress] [--prepare-only] [--runtime ID] [--device ID]'
                 return ;;
             *) die "Unknown option $1" ;;
         esac
         shift
     done
+    [[ -z $bench || $view_only == false ]] || die "Benchmarks require input"
     [[ $jobs =~ ^[1-9][0-9]*$ ]] || die "Expected a positive job count"
     if [[ -n $devices ]]; then
         [[ $interactive == true && $devices =~ ^[1-9][0-9]*$ ]] || die "--devices requires a positive count and --interactive or --view-only"
@@ -153,13 +198,14 @@ main() {
     IFS=$'\t' read -r runtime device <<< "$choice"
     echo "$runtime $device"
     cargo build --locked --release --target-dir "$root/target"
+    if [[ -n $bench ]]; then export SIMGLEIS_STATS=0; fi
     if [[ $interactive == true ]]; then check_capacity; fi
     mkdir -p "$build"
     demo_plan "$runtime" "$device" "$stress" > "$build/demo.json"
     bundle=$(jq -er .bundleId "$build/demo.json")
     build_app "$bundle"
     "$bin" check "$build/demo.json"
-    if [[ $interactive == true ]]; then interactive_demo
+    if [[ $interactive == true ]]; then interactive_demo "$bench"
     elif [[ $prepare == false ]]; then exec "$bin" run "$build/demo.json" --jobs "$jobs"; fi
 }
 
