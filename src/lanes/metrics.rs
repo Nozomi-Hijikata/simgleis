@@ -1,5 +1,15 @@
 //! Bounded operation history. Never persist arguments, screen content or error text.
-use super::*;
+use super::{Action, Registry};
+use crate::names::valid_name;
+use anyhow::Result;
+use serde_json::{Value, json};
+use std::env;
+use std::fs::File;
+use std::{
+    io::Write,
+    time::{SystemTime, UNIX_EPOCH},
+};
+
 use std::{collections::BTreeMap, time::Instant};
 
 impl Action {

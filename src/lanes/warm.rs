@@ -1,8 +1,19 @@
 //! A foreground serve-sim process owned by a small supervisor per active lease.
 //! Clients hold the lane lock. Only the supervisor holds helper.lock, including
 //! while starting or stopping. Never signal a PID read from the filesystem.
-use super::*;
-use crate::input::Input;
+use super::{Entry, Phase, Registry, lock};
+use crate::driver::{Helper, NORMAL};
+use anyhow::{Context, Result, ensure};
+use serde::{Deserialize, Serialize};
+use std::env;
+use std::fs;
+use std::fs::File;
+use std::io::Write;
+use std::path::Path;
+use tokio::sync::watch;
+use uuid::Uuid;
+
+use crate::driver::Input;
 use std::{fs::TryLockError, process::Stdio, time::Duration};
 use tokio::net::TcpListener;
 use tokio::{
@@ -132,7 +143,7 @@ pub(crate) async fn supervise(
             .map(TcpListener::local_addr)
             .transpose()?
             .map(|addr| (addr.port(), token));
-        store::write(
+        crate::atomic::write(
             &path,
             &Endpoint {
                 lease: lease.clone(),

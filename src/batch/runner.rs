@@ -1,7 +1,10 @@
-use crate::{
+use super::{
+    journal::{Record, Run},
     plan::{Lane, Plan, Step},
-    process::{Helper, NORMAL, run, sim},
-    store::{self, Record, Run},
+};
+use crate::{
+    atomic,
+    driver::{Helper, NORMAL, run, sim},
 };
 use anyhow::{Context, Result, bail, ensure};
 use serde::Serialize;
@@ -178,7 +181,7 @@ async fn worker(
     let mut attempted = false;
     let work: Result<()> = async {
         fs::create_dir(&dir)?;
-        store::write(&path, &record)?;
+        atomic::write(&path, &record)?;
         eprintln!("[{}] creating {}", l.name, record.device);
         // Never cancel create between dispatch and journaling the returned ID.
         attempted = true;
@@ -186,7 +189,7 @@ async fn worker(
         Uuid::parse_str(&id).context("invalid simctl create output")?;
         record.udid = Some(id.clone());
         out.udid = Some(id);
-        store::write(&path, &record)?;
+        atomic::write(&path, &record)?;
         tokio::select! {
             biased;
             _=abort.wait_for(|v|*v)=>bail!("interrupted"),
@@ -259,7 +262,7 @@ pub async fn schedule(
         }
     }
     let report = r.root.join("report.json");
-    store::write(
+    atomic::write(
         &report,
         &json!({"version":1,"runId":r.id,"lanes":results,"slimProfile":p.slim_profile,"requires":p.requires}),
     )?;

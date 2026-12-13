@@ -1,15 +1,14 @@
+mod atomic;
+mod batch;
 mod capacity;
 mod dashboard;
-mod input;
+mod driver;
 mod lanes;
-mod plan;
-mod process;
-mod runner;
-mod store;
+mod names;
 
 use anyhow::Result;
+use batch::Plan;
 use clap::{Parser, Subcommand};
-use plan::Plan;
 use std::{num::NonZeroUsize, path::PathBuf, process::ExitCode};
 use tokio::{
     signal::unix::{SignalKind, signal},
@@ -59,10 +58,10 @@ async fn dispatch(
         }
         Action::Run { plan, jobs, output } => {
             let p = Plan::load(&plan)?;
-            runner::preflight(&p).await?;
-            runner::schedule(p, jobs.get(), &output, abort).await
+            batch::preflight(&p).await?;
+            batch::schedule(p, jobs.get(), &output, abort).await
         }
-        Action::Cleanup { run_dir } => store::recover(&run_dir).await,
+        Action::Cleanup { run_dir } => batch::recover(&run_dir).await,
     }
 }
 

@@ -4,6 +4,18 @@
 
 Build a single Rust CLI with Cargo. Use Tokio for asynchronous child processes, a bounded set of worker tasks and cooperative cancellation. The coordinator joins workers after cleanup. Keep the scheduler and plan parser independent of macOS so they can run against fake drivers on Linux. Use a local registry for persistent devices and shared capacity. Keep batch artifacts in independent run directories.
 
+## Source map
+
+| Location | Responsibility |
+| --- | --- |
+| [main.rs](../src/main.rs) | Parse the command, choose a runtime and handle shutdown. |
+| [batch](../src/batch/) | Validate plans, schedule disposable workers and recover interrupted runs from journals. |
+| [lanes](../src/lanes/) | Own persistent devices and leases. The CLI schema and dispatch, lifecycle transitions, device operations, SQLx storage, metrics, snapshots and helper supervision each have their own module. |
+| [driver](../src/driver/) | Manage external processes, serve-sim helpers, accessibility targeting and input transport. |
+| [dashboard](../src/dashboard/) | Serve the console, route API calls and relay video. |
+| [capacity.rs](../src/capacity.rs) | Share admission and memory limits across batch and persistent devices. |
+| [atomic.rs](../src/atomic.rs) and [names.rs](../src/names.rs) | Write JSON atomically and validate names shared by both execution modes. |
+
 ## Persistent ownership
 
 The [interactive commands](lanes.md) use SQLx with a local SQLite database in WAL mode and full synchronization. Each lane transition writes one row. Generated columns index the device, active lane name and lease directly from the serialized record. The catalog and operation history share the database. Benchmarks and batch recovery journals use independent files. A short registry lock covers slot admission and lookup. A second advisory lock stays with the device through its operation. Different devices can run concurrently. A process exit releases its locks. No long-lived broker is required.
@@ -89,7 +101,7 @@ Before distributing a release, review the locked Rust dependency graph and appli
 
 ## Dashboard capture path
 
-The embedded HTML, CSS and JavaScript live in `src/dashboard/`. The Rust server compiles the assets into the binary and serves them from the same loopback origin. It accepts a maximum of four concurrent snapshot captures per server across tabs. Each client also limits concurrency to four, prioritizes the least recently requested visible screen and ignores responses for discarded tiles.
+The embedded HTML, CSS and JavaScript live in [dashboard/web](../src/dashboard/web/). Cargo embeds common helpers, grid, detail and app initialization in that order in one dashboard script. The live video client loads separately. The Rust server compiles the assets into the binary and serves them from the same loopback origin. It accepts a maximum of four concurrent snapshot captures per server across tabs. Each client also limits concurrency to four, prioritizes the least recently requested visible screen and ignores responses for discarded tiles.
 
 Overlapping reads share an in-flight device inventory query. Once callers finish the lookup, the weak reference retains no device list. Every capture checks the lane before and after I/O. Only then does the server compare a lease-specific frame fingerprint with the browser's previous value. A match returns HTTP 204 without a PNG body. The fingerprint is a bandwidth optimization and grants no access. Input, lifecycle operations and CLI screenshots always verify device identity independently.
 
