@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Shared test environment. Source this file before changing directories.
+set -euo pipefail
+repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+binary=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
+base_path=$PATH
+
+finish_case() {
+    if [[ -n ${child:-} ]]; then
+        kill -TERM "$child" 2>/dev/null || :
+        wait "$child" 2>/dev/null || :
+    fi
+    rm -rf "${TEST_ROOT:?}"
+}
+
+start_case() {
+    local tool
+    TEST_ROOT=$(mktemp -d "/tmp/simgleis-test.XXXXXXXX")
+    child=''
+    trap finish_case EXIT
+    cd "$TEST_ROOT"
+    export TEST_ROOT SIMGLEIS_HOME="$TEST_ROOT/state" SIMGLEIS_AGENT=default
+    export SIMGLEIS_LANE_MB=1 SIMGLEIS_MAX_LANES=4 SIMGLEIS_RESERVE_MB=0
+    export SERVE_SIM_URL=https://invalid.example PATH="$TEST_ROOT:$base_path"
+    unset MODE TEST_SCREEN GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX
+    for tool in xcrun plutil serve-sim uuidgen; do ln -s "$repo/tests/fake.sh" "$tool"; done
+    mkdir -p Fixture.app devices/untouched
+    echo 'Developer phone' > devices/untouched/name
+    jq '.app="Fixture.app"' "$repo/examples/two-lanes.json" > plan.json
+}
+
+wait_file() {
+    local deadline=$((SECONDS+15))
+    until [[ -e $1 ]]; do
+        if (( SECONDS >= deadline )); then echo "Timed out waiting for $1" >&2; return 1; fi
+        sleep 0.025
+    done
+}
+
+read_url() {
+    local deadline=$((SECONDS+15))
+    until grep -q '^http://127.0.0.1:' server.log; do
+        if (( SECONDS >= deadline )) || ! kill -0 "$child" 2>/dev/null; then cat server.log >&2; return 1; fi
+        sleep 0.04
+    done
+    url=$(grep '^http://127.0.0.1:' server.log)
+    token=${url##*#}
+}

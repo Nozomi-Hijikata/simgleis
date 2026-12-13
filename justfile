@@ -14,12 +14,13 @@ setup:
 # Format Rust and dashboard sources.
 fmt:
     cargo fmt --all
-    bun run prettier --write src/dashboard
+    bun run prettier --write src/dashboard tests/dashboard.mjs
 
 # Check formatting without modifying the working tree.
 fmt-check:
+    for script in scripts/*.sh tests/*.sh .claude/skills/simgleis/scripts/*.sh; do bash -n "$script"; done
     cargo fmt --all -- --check
-    bun run prettier --check src/dashboard
+    bun run prettier --check src/dashboard tests/dashboard.mjs
 
 # Check every Rust target and deny Clippy warnings.
 lint:
@@ -29,16 +30,16 @@ lint:
 # Run the process-level simulator doubles. No Xcode required.
 test:
     cargo test --locked
-    python3 -m unittest discover -s tests -p "test_*.py"
+    bash tests/commit_msg.sh
 
-# Run the optional Chromium suite with Python Playwright.
+# Run the optional Chromium suite with Playwright.
 browser:
     cargo build --locked
-    python3 tests/dashboard.py target/debug/simgleis
+    bash tests/dashboard.sh target/debug/simgleis
 
 # Check the current project files, including new non-ignored files.
 secrets:
-    python3 scripts/scan.py
+    bash scripts/scan.sh
 
 # Check only staged additions for the pre-commit hook.
 staged:

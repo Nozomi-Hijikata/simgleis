@@ -18,7 +18,7 @@ For setup and demos, use the simgleis checkout containing Cargo.toml and bun.loc
 ## Choose the smallest useful check
 
 - **Plan review or Linux:** Run `bun run simgleis check PLAN` or `cargo run --locked -- check PLAN`. Run `cargo test --locked` for runner changes. Label these as offline checks. They cannot establish native input delivery.
-- **First live run:** Confirm native arm64 macOS, full Xcode, an available iOS runtime, Rust 1.90+, Bun, Node.js 22 or 24, and Python 3.9+. Run `bun install --frozen-lockfile` when the local tools are missing. Use `bun run demo` to build and run the fixture. Use `bun run demo --prepare-only` if only a build is requested.
+- **First live run:** Confirm native arm64 macOS, full Xcode, an available iOS runtime, Rust 1.90+, Bun, Node.js 22 or 24, and jq 1.6+. Run `bun install --frozen-lockfile` when the local tools are missing. Use `bun run demo` to build and run the fixture. Use `bun run demo --prepare-only` if only a build is requested.
 - **Reproduction:** Use `bun run demo --jobs 1` as a baseline or `bun run demo --stress` for 30 buyer and 35 seller taps. For an existing plan, use `bun run simgleis run PLAN --jobs 2 --output runs`. Preserve the exit code and exact run directory from this invocation.
 
 ## Prepare a custom scenario
@@ -32,7 +32,7 @@ Use actual accessibility identifiers from the app. Wait for a scenario-specific 
 Run the bundled script relative to this skill directory. From the repository root, substitute the exact report path for REPORT.
 
 ```sh
-python3 .claude/skills/simgleis/scripts/report.py REPORT --require-overlap
+bash .claude/skills/simgleis/scripts/report.sh REPORT --require-overlap
 ```
 
 Omit the flag for serial runs. Inspect each relevant PNG visually. For the demo, check the buyer cart, seller inventory and expected counters. Report lane results, first failing step, artifact paths, cleanup and overlapping lane lifetimes. Overlapping worker intervals include setup and teardown. They do not prove simultaneous input or uninterrupted desktop focus.

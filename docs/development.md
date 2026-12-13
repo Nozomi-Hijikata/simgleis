@@ -1,14 +1,14 @@
 # Local development
 
-Install Rust 1.90+ through rustup, Git, Python 3.9+, Bun 1.3+ and the following tools. Run these commands from a clone of the repository.
+Install Rust 1.90+ through rustup, Git, Bash 3.2+, curl, jq 1.6+, Node.js 22 or 24, Bun 1.3+ and the following tools. Run these commands from a clone of the repository.
 
 ```sh
-brew install just lefthook betterleaks
+brew install just jq lefthook betterleaks
 just setup
 just --list
 ```
 
-Setup adds rustfmt and Clippy to the active Rust toolchain, installs locked Bun dependencies and registers hooks in this checkout. Linux contributors can install the same tools from their upstream releases. No Xcode installation is needed to run the local checks.
+Tests use Bash, curl and jq. Only the optional browser suite needs Node.js and Chromium. Setup adds rustfmt and Clippy to the active Rust toolchain, installs locked Bun dependencies and registers hooks in this checkout. Linux contributors can install the same tools from their upstream releases. No Xcode installation is needed to run the local checks.
 
 | Recipe | Behavior |
 | --- | --- |
@@ -27,7 +27,7 @@ Setup adds rustfmt and Clippy to the active Rust toolchain, installs locked Bun 
 
 ## Hooks
 
-Follow the [repository commit rules](../AGENTS.md#commits). After pulling changes to the hook configuration, run `lefthook install`. The commit-msg hook reads the first line of Git's message file. Check a draft with `python3 scripts/commit_msg.py /path/to/message`. Run `just test` to exercise accepted and rejected subjects.
+Follow the [repository commit rules](../AGENTS.md#commits). After pulling changes to the hook configuration, run `lefthook install`. The commit-msg hook reads the first line of Git's message file. Check a draft with `bash scripts/commit_msg.sh /path/to/message`. Run `just test` to exercise accepted and rejected subjects.
 
 Pre-commit checks the staged diff for secrets and runs the whole-project formatting check when Rust or dashboard files are staged. Formatting checks read working files. Review partially staged changes with `git diff --cached`. Pre-push runs lint and tests. These are local hooks. Use `lefthook run pre-commit` and `lefthook run pre-push --all-files` to exercise them directly.
 
@@ -36,10 +36,7 @@ Betterleaks 1.x uses the staged Git scanner. Versions with `stdin --git-diff` us
 ## Browser tests
 
 ```sh
-python3 -m venv .venv
-source .venv/bin/activate
-python3 -m pip install playwright
-python3 -m playwright install chromium
+bun run playwright install chromium
 just browser
 ```
 

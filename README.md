@@ -53,7 +53,7 @@ Restart running dashboards to load the new UI. Check `which -a simgleis` if an o
 
 ## Try two simulators
 
-The [demo](scripts/demo.py) builds and signs a [UIKit fixture](fixture/LaneFixture.swift) for an installed iOS 16+ runtime. It needs Python 3.9+ and Bun 1.3+ for the interactive workflow. The checkout uses its local copy of serve-sim.
+The [demo](scripts/demo.sh) builds and signs a [UIKit fixture](fixture/LaneFixture.swift) for an installed iOS 16+ runtime. It needs Bash 3.2+, jq 1.6+ (`brew install jq`) and Bun 1.3+ for the interactive workflow. The checkout uses its local copy of serve-sim.
 
 ```sh
 git clone https://github.com/Nozomi-Hijikata/simgleis.git
@@ -62,14 +62,14 @@ bun install --frozen-lockfile
 bun run demo --interactive
 ```
 
-Open the printed URL. Select the buyer, press **T**, then click **Open cart**. Check that the buyer counter advances and the seller stays unchanged. Press **Esc** to return to Grid. Ctrl-C releases the demo lanes.
+Open the printed URL. Select the buyer, press **T**, then click **Open cart**. Check that the buyer counter advances and the seller stays unchanged. Press **Esc** to return to Grid. Before staging, the demo checks available slots including matching warm devices. Ctrl-C releases the demo lanes.
 
 ```sh
 # Eight devices, with two setup jobs at a time. Memory limits still apply.
 SIMGLEIS_MAX_LANES=8 bun run demo --interactive --devices 8 --jobs 2
 
 # Read-only demo without Bun, Node.js or serve-sim
-python3 scripts/demo.py --view-only --devices 2
+bash scripts/demo.sh --view-only --devices 2
 
 # Repeatable two-lane test with automatic cleanup
 bun run demo
@@ -137,7 +137,7 @@ Open this checkout in Codex or Claude Code. Both use the same [simgleis skill](.
 The bundled report checker runs offline. Pass the path printed by the runner. Use `--require-overlap` only when at least two lanes should overlap.
 
 ```sh
-python3 .claude/skills/simgleis/scripts/report.py "$REPORT" --require-overlap
+bash .claude/skills/simgleis/scripts/report.sh "$REPORT" --require-overlap
 ```
 
 ## How it works
@@ -149,7 +149,7 @@ The Rust CLI uses `xcrun simctl` for device lifecycle and PNG capture. A per-lan
 ## Development
 
 ```sh
-brew install just lefthook betterleaks
+brew install just jq lefthook betterleaks
 just setup
 just fmt
 just check

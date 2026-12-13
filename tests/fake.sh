@@ -1,0 +1,119 @@
+#!/usr/bin/env bash
+# One process per tool call. Never delegate to the host's simulator tools.
+set -euo pipefail
+cd "${TEST_ROOT:?}"
+mode=${MODE:-}
+event() { printf '%s\n' "$*" >>events; }
+snapshot() {
+    local path state
+    for path in devices/*/name; do
+        [[ -f $path ]] || continue
+        state=Shutdown
+        if [[ -f ${path%/*}/booted ]]; then state=Booted; fi
+        printf '%s\t%s\t%s\n' "$path" "$(<"$path")" "$state"
+    done | jq -Rns --arg mode "$mode" --slurpfile plan plan.json '
+        {devicetypes:[{identifier:$plan[0].deviceType}],
+         runtimes:[{identifier:$plan[0].runtime,isAvailable:($mode!="missing")}],
+         devices:{ios:[inputs|split("\n")[]|select(length>0)|split("\t")|
+            {udid:(.[0]|split("/")[1]),name:.[1],state:.[2]}]}}'
+}
+case ${0##*/} in
+    uuidgen)
+        if [[ -r /proc/sys/kernel/random/uuid ]]; then cat /proc/sys/kernel/random/uuid
+        else /usr/bin/uuidgen; fi ;;
+    plutil) echo dev.simgleis.LaneFixture ;;
+    xcrun)
+        [[ $1 == simctl ]]
+        action=$2 id=$3
+        if [[ $action == list ]]; then
+            if [[ $mode == inventory ]]; then event inventory; sleep 0.2; fi
+            snapshot
+            exit 0
+        fi
+        if [[ $action == create ]]; then
+            uid=$(uuidgen)
+            mkdir "devices/$uid"
+            echo "$id" > "devices/$uid/name"
+            event create "$uid"
+            echo "$uid"
+            exit 0
+        fi
+        d=devices/$id
+        name=$(<"$d/name")
+        [[ $name == simgleis-* ]]
+        event "$action" "$id"
+        case $action in
+            boot)
+                touch "$d/booted"
+                if [[ $mode == overlap ]]; then
+                    until [[ $(snapshot | jq '.devices.ios|length') -ge 3 ]]; do
+                        (( SECONDS < 6 )); sleep 0.02
+                    done
+                fi ;;
+            bootstatus) ;;
+            shutdown) rm -f "$d/booted" ;;
+            erase) [[ ! -e $d/booted ]]; rm -f "$d/tap" "$d/role" ;;
+            install|delete)
+                if [[ $mode == fail && $name == *-buyer-* ]]; then exit 1; fi
+                if [[ $action == delete ]]; then rm "$d/name"
+                elif [[ $mode == block ]]; then
+                    touch waiting
+                    until [[ -f unblock ]]; do (( SECONDS < 8 )); sleep 0.02; done
+                elif [[ $mode == interrupt ]]; then touch waiting; exec sleep 20; fi ;;
+            launch) echo "${!#}" > "$d/role" ;;
+            terminate) ;;
+            io)
+                [[ $4 == screenshot && $5 == --type=png ]]
+                if [[ -n ${TEST_SCREEN:-} ]]; then cp "$TEST_SCREEN" "$6"
+                else printf '\211PNG\r\n\032\n%s' "$id" > "$6"; fi ;;
+            *) exit 2 ;;
+        esac ;;
+    simslim)
+        if [[ $1 == --help ]]; then exit 0; fi
+        [[ -f devices/$2/name ]]
+        case $1 in
+            doctor) [[ $# == 4 && $3 == --requires && $4 == push,storekit ]] ;;
+            on|verify)
+                [[ $* == *' --profile profile.json' ]]
+                if [[ $1 == on ]]; then [[ $* == *' --no-reboot '* ]]; fi ;;
+            *) exit 2 ;;
+        esac
+        event "$1" "$2" ;;
+    serve-sim)
+        [[ -z ${SERVE_SIM_URL+x} ]]
+        case $1 in
+            --version) echo 0.1.50; exit 0 ;;
+            --no-preview)
+                [[ $2 == --quiet && $3 == --port && $# == 5 ]]
+                event helper "$5"
+                echo "$4" > "devices/$5/port"
+                uid=$5
+                if [[ $mode == wrong ]]; then uid=other; fi
+                printf '{"device":"%s","port":%s}\n' "$uid" "$4"
+                exec sleep 30 ;;
+        esac
+        action=$1
+        shift
+        if [[ $action == tap ]]; then
+            jq -ne --argjson x "$1" --argjson y "$2" '$x>0.49 and $x<0.51 and $y>0.49 and $y<0.51' >/dev/null
+            shift 2
+        fi
+        d=devices/$4
+        [[ $1 == --url && $2 == "http://127.0.0.1:$(<"$d/port")" && $3 == -d ]]
+        role=$(<"$d/role")
+        event "$action" "$4"
+        if [[ $action == tap ]]; then
+            (set -C; : > "$d/tap")
+            [[ $mode != uncertain ]]
+        else
+            [[ $action == ax && $mode != broken-ax ]]
+            key=open
+            if [[ -f $d/tap ]]; then
+                if [[ $role == buyer ]]; then key=cart; else key=inventory; fi
+            fi
+            jq -n --arg id "$role.$key" --arg mode "$mode" '
+               {screen:{width:400,height:800},elements:[range(if $mode=="ambiguous" then 2 else 1 end)|
+                {id:$id,enabled:($mode!="disabled"),frame:{x:100,y:350,width:200,height:100}}]}'
+        fi ;;
+    *) exit 2 ;;
+esac

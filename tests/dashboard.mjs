@@ -1,0 +1,99 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { chromium } from "playwright";
+
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
+try {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.setDefaultTimeout(8000);
+  await page.setContent(
+    '<body style="display:grid;place-items:center;font:24px sans-serif">Buyer</body>',
+  );
+  await page.screenshot({ path: process.env.TEST_SCREEN });
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.goto(readFileSync("server.log", "utf8").trim());
+  const images = page.locator(".tile img");
+  await images.nth(7).waitFor();
+  await page.selectOption("#rate", "0");
+  const original = await images.first().getAttribute("src");
+  await Promise.all([
+    page.waitForResponse((r) => r.status() === 204),
+    page.click("#refresh"),
+  ]);
+  assert.equal(await images.first().getAttribute("src"), original);
+  for (const [width, height] of [
+    [2400, 1220],
+    [1440, 900],
+    [1280, 800],
+    [1024, 768],
+    [768, 900],
+    [375, 812],
+    [320, 600],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await page.evaluate(
+      () =>
+        new Promise((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(resolve)),
+        ),
+    );
+    assert.equal(await images.count(), 8);
+    assert(
+      await page.evaluate(
+        () =>
+          document.documentElement.scrollWidth <= innerWidth &&
+          [...document.querySelectorAll(".tile img")].every((img) => {
+            const p = img.getBoundingClientRect(),
+              t = img.closest(".tile").getBoundingClientRect();
+            return (
+              p.width > 0 &&
+              p.left >= t.left &&
+              p.right <= t.right &&
+              p.top >= t.top &&
+              p.bottom <= t.bottom &&
+              Math.abs(p.width / p.height - 390 / 844) < 0.01
+            );
+          }),
+      ),
+      "Layout overflow at " + width,
+    );
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.selectOption("#columns", "4");
+  await page.click("#focusGrid");
+  assert(await page.isHidden("header"));
+  assert((await page.locator(".tile").first().boundingBox()).width > 240);
+  await page.keyboard.press("Escape");
+  assert(await page.isVisible("header"));
+  await page.keyboard.press("/");
+  assert(await page.isVisible("#search:focus"));
+  await page.fill("#search", "buyer");
+  assert.equal(await page.locator(".tile").count(), 4);
+  await page.locator(".tile").first().click();
+  await page.waitForSelector("#screen");
+  await page.click("#follow");
+  await page.locator("#message").filter({ hasText: "Following" }).waitFor();
+  await page.keyboard.press("t");
+  await page.keyboard.press("ArrowRight");
+  assert.equal(await page.getAttribute("#follow", "aria-pressed"), "false");
+  assert.equal(await page.textContent("#current"), "buyer-demo-8ce0b6-1");
+  assert.equal(await page.getAttribute("#tap", "aria-pressed"), "false");
+  await page.setViewportSize({ width: 375, height: 812 });
+  assert(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  );
+  await page.click("#tap");
+  await page.click("#screen");
+  await page.locator("#message").filter({ hasText: "Tap sent" }).waitFor();
+  await page.click("#inspect");
+  await page.locator("#tree").filter({ hasText: "buyer.cart" }).waitFor();
+  await page.keyboard.press("Escape");
+  assert.equal(await page.locator(".tile").count(), 4);
+  assert.deepEqual(errors, []);
+} finally {
+  await browser.close();
+}

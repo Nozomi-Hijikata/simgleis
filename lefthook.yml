@@ -4,7 +4,7 @@ pre-commit:
     secrets:
       run: just staged
     formatting:
-      glob: "*.{rs,css,html,js}"
+      glob: "*.{rs,css,html,js,mjs,sh}"
       run: just fmt-check
 
 pre-push:
@@ -17,4 +17,4 @@ pre-push:
 commit-msg:
   commands:
     subject:
-      run: python3 scripts/commit_msg.py "{1}"
+      run: bash scripts/commit_msg.sh "{1}"
