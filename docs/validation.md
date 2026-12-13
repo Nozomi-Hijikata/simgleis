@@ -1,14 +1,25 @@
-# Validation and milestones
+# Validation and troubleshooting
 
 [Overview](../README.md) · [Architecture](architecture.md) · [Example plan](../examples/two-lanes.json)
 
-These are proposed tests. No macOS results have been recorded yet.
+## Local checks
 
-## 1. Prove input isolation first
+Run `cargo test --locked` for process-level integration tests. Run `python3 scripts/demo.py` on an Apple Silicon Mac after [setup](../README.md). The demo has not yet been qualified on macOS.
 
-Build a minimal portrait-only Simulator app with bundle ID `dev.simgleis.LaneFixture`. Place it at `build/LaneFixture.app`. Read `--scenario buyer` or `--scenario seller` on launch. Display the scenario name, an initially zero tap counter and a button centered on the full screen. Give the button the accessibility identifier `buyer.open` or `seller.open`. Each tap increments the counter and reveals `buyer.cart` or `seller.inventory`. Keep the button available for repeated taps.
+| Symptom | Next check |
+| --- | --- |
+| Cannot find simctl or the SDK | Check `xcode-select -p` and `xcrun --sdk iphonesimulator --show-sdk-path`. Select a complete Xcode installation. |
+| No matching simulator | Inspect `xcrun simctl list runtimes` and `xcrun simctl list devicetypes`. Install an iOS runtime or override the IDs. |
+| Helper startup failed | Read the lane's `helper.log`. Check Node, the serve-sim version and native arm64 execution. |
+| First wait times out | Verify that the app launched and its accessibility identifier is present. Try the sequential baseline and another installed runtime. |
+| Wait after a tap fails | An acknowledged tap may have had no effect. Compare headless operation with Simulator.app already open in the background. |
+| Cleanup failed | Retry `simgleis cleanup` with the full run directory. Inspect the journal and `xcrun simctl list devices` manually if the recorded identity is incomplete. |
 
-Before building the scheduler, run the following experiment directly with the external tools on a Mac. Record macOS, Xcode, runtime, device type, serve-sim version and helper mode.
+## Input isolation on a Mac
+
+The [UIKit fixture](../fixture/LaneFixture.swift) displays the role and a counter. Its accessibility ID changes after each tap. The stress demo asserts every intermediate count. Keep another application in focus while testing and note any focus changes.
+
+For a deeper check, run the following experiment directly with the external tools. Record macOS, Xcode, runtime, device type, serve-sim version and helper mode.
 
 1. Create two disposable devices of the same type. Leave an unrelated simulator running. Install the fixture on both test devices and launch distinct scenarios.
 2. Start helpers as described in the [input driver design](architecture.md). Check that each target returns its own identifier. Keep a text editor in the foreground and record focus changes.
@@ -19,9 +30,7 @@ Before building the scheduler, run the following experiment directly with the ex
 
 A zero exit code alone cannot establish that input reached the app. [Upstream issue #153](https://github.com/EvanBacon/serve-sim/issues/153) describes a headless case worth testing. If a configuration drops input, exclude it from the supported matrix until the fixture passes.
 
-## 2. Implement the Rust runner
-
-Start with plan validation, fake drivers and the bounded scheduler. Add the simctl driver and screenshot-only runs before integrating input. Use deterministic barriers in tests so slow CI hosts do not turn timing assumptions into test failures.
+## Runner acceptance criteria
 
 | Test | Required observation |
 | --- | --- |
@@ -34,8 +43,8 @@ Start with plan validation, fake drivers and the bounded scheduler. Add the simc
 | Crash followed by two cleanup attempts | The first removes verified leftovers. The second is harmless. Missing ownership evidence blocks deletion. |
 | Assertion and cleanup both fail | Report retains both errors and exits nonzero. |
 
-## 3. Qualify the first release
+## Release qualification
 
-Run the [same plan](../examples/two-lanes.json) with one and two jobs on the same Mac. Compare screenshots, assertions, report paths and device inventories before and after. Repeat ten times per setting. Publish the tested versions, success count, median wall time and peak memory pressure. Require zero cross-lane input, focus changes and leaked devices across all successful test runs. Report failures separately.
+Run the generated `build/demo.json` plan with one and two jobs on the same Mac. Compare screenshots, assertions, report paths and device inventories before and after. Repeat ten times per setting. Publish the tested versions, success count, median wall time and peak memory pressure. Require zero cross-lane input, focus changes and leaked devices across all successful test runs. Report failures separately.
 
 Only then repeat the measurements with an explicit simslim profile on fresh devices. Record the profile, verify required services and compare the same app assertions. Keep slimming opt-in even if it improves capacity.

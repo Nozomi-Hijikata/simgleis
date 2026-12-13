@@ -1,14 +1,16 @@
 # CLI and plan format
 
-**Proposed v1** · [Example plan](../examples/two-lanes.json) · [Architecture](architecture.md)
+**Plan v1** · [Example plan](../examples/two-lanes.json) · [Architecture](architecture.md)
 
 ## Commands
 
 ```sh
+simgleis check PLAN
 simgleis run PLAN [--jobs N] [--output DIR]
 simgleis cleanup RUN_DIR
 ```
 
+- `check` validates the JSON and plan rules offline. It does not check file existence or installed tools.
 - `run` reads one UTF-8 JSON file. The default is two jobs. A positive integer limits concurrent lanes in this process. With one job, lanes run in declaration order.
 - `--output` defaults to `./runs` relative to the caller. Create a unique child directory for each run, even for repeated invocations of the same plan.
 - `cleanup` takes one specific run directory and retries unfinished device cleanup. Refuse a locked or malformed run. Leave all artifacts intact.
@@ -17,7 +19,7 @@ Use stdout for a human-readable summary and report path, stderr for live diagnos
 
 ## Plan fields
 
-All fields are required except `launchArgs`. Reject unknown fields, unsupported versions and invalid steps before creating any simulator.
+All fields are required except `launchArgs`, `slimProfile` and `requires`. Reject unknown fields, unsupported versions and invalid steps before creating any simulator.
 
 | Field | Meaning |
 | --- | --- |
@@ -30,6 +32,19 @@ All fields are required except `launchArgs`. Reject unknown fields, unsupported 
 | `lanes[].launchArgs` | Array of literal strings passed to the app. Defaults to an empty array. |
 | `lanes[].steps` | Nonempty ordered array. Each object contains exactly one operation. |
 
+## Optional slimming
+
+Install [simslim](https://github.com/MobAI-App/simslim) separately for this feature. To opt in, add these top-level fields to a plan, using a real profile relative to the plan file.
+
+```json
+{
+  "slimProfile": "profiles/local.json",
+  "requires": ["push", "storekit"]
+}
+```
+
+The runner applies the profile to each freshly booted simulator with `simslim on UDID --no-reboot --profile FILE`, runs `verify` and then `doctor` for any listed requirements. A nonzero result fails the lane before app installation. The external CLI validates profile contents. Omit both fields for normal runs. See the [profile format](https://github.com/MobAI-App/simslim#readme).
+
 ## Steps
 
 | Example | Success condition |
@@ -38,7 +53,7 @@ All fields are required except `launchArgs`. Reject unknown fields, unsupported 
 | `{"tap":[0.5,0.5]}` | Dispatch one tap at normalized coordinates in the current screen orientation. The origin is top left. Both values must be in [0, 1]. |
 | `{"screenshot":"cart"}` | Write a nonempty PNG to `<run>/buyer/cart.png` for the buyer lane. Use the lane naming rules and require unique screenshot names within a lane. |
 
-Give boot readiness 120 seconds and other individual subprocesses 30 seconds by default. A shorter enclosing deadline always wins. On the first failure, skip remaining steps in that lane and begin cleanup. Never retry a tap after an uncertain result.
+Give boot readiness and profile application 120 seconds each and other individual subprocesses 30 seconds by default. A shorter enclosing deadline always wins. On the first failure, skip remaining steps in that lane and begin cleanup. Never retry a tap after an uncertain result.
 
 ## Results
 
@@ -47,12 +62,13 @@ Write `report.json` atomically after workers finish. Keep a separate ownership j
 ```json
 {
   "version": 1,
-  "runId": "01JEXAMPLE",
+  "runId": "137d543d-598d-4bda-b45f-bb5bbd0ede91",
   "lanes": [
     {
       "name": "buyer",
       "udid": "00000000-0000-0000-0000-000000000001",
       "status": "failed",
+      "startedMs": 12,
       "durationMs": 18740,
       "error": { "code": "wait_timeout", "step": 3, "identifier": "buyer.cart" },
       "screenshots": [],
@@ -62,11 +78,11 @@ Write `report.json` atomically after workers finish. Keep a separate ownership j
 }
 ```
 
-Include every lane in plan order. Status is `passed`, `failed` or `cancelled`. Use null for an unallocated UDID, no error or a failure outside a numbered step. Steps start at one. Cleanup is `passed`, `failed` or `unneeded`. A cleanup failure gets a separate `cleanupError` and does not overwrite the workflow result.
+The report includes every lane in plan order. `startedMs` is the offset from scheduler start, or null if never admitted. `durationMs` includes cleanup. Status is `passed`, `failed` or `cancelled`. Use null for an unallocated UDID, no error or a failure outside a numbered step. Steps start at one. Cleanup is `passed`, `failed` or `unneeded`. A cleanup failure gets a separate `cleanupError` and does not overwrite the workflow result.
 
 | Exit | Meaning, in descending precedence |
 | --- | --- |
-| 130 | Interrupted by Ctrl-C. |
+| 130 | Interrupted by SIGINT or SIGTERM. |
 | 2 | Invalid invocation, failed preflight or coordinator error such as an unwritable report. |
 | 1 | A lane or cleanup operation failed, including unresolved device ownership. |
 | 0 | All requested work and cleanup succeeded. |

@@ -1,6 +1,6 @@
 # Architecture
 
-**Proposal** · [Overview](../README.md) · [CLI contract](cli.md) · [Validation](validation.md)
+**0.1.0** · [Overview](../README.md) · [CLI contract](cli.md) · [Validation](validation.md)
 
 Build a single Rust CLI with Cargo. Use Tokio for asynchronous child processes, a bounded set of worker tasks and cooperative cancellation. The coordinator joins workers after cleanup. Keep the scheduler and plan parser independent of macOS so they can run against fake drivers on Linux. Keep state local to a run so two shells can invoke simgleis independently.
 
@@ -34,7 +34,7 @@ For the first version, keep the entire workflow in one invocation. Persistent se
 | Process runner | Pass argument arrays without a shell, drain both pipes concurrently, enforce deadlines and reap owned children. |
 | Run store | Persist ownership records, step outcomes, artifacts and the final report using atomic file replacement. |
 
-Keep the two drivers behind Rust traits. Test the scheduler with deterministic fakes and use the same public operations in the macOS integration test.
+The integration tests replace executables on PATH, exercising the same argument construction, pipes, deadlines and process lifecycle as a local run.
 
 ## Device lifecycle
 
@@ -46,22 +46,22 @@ Keep the two drivers behind Rust traits. Test the scheduler with deterministic f
 
 ### Input routing
 
-Prototype with the [serve-sim CLI](https://github.com/EvanBacon/serve-sim#readme). Prefer a foreground helper scoped to one UDID with preview disabled. Capture the actual endpoint, verify the target and pass the UDID explicitly on every input and query. Clear inherited remote endpoint overrides. Reject ambiguous discovery or a mismatched device. Never kill an unrelated helper or send global keyboard or mouse events.
+Use the [serve-sim CLI](https://github.com/EvanBacon/serve-sim#readme). Each worker starts a foreground helper with `--no-preview --quiet` and a candidate port. Its single-device readiness JSON must contain the expected UDID and a valid port. The worker uses the reported port on loopback with `--url` and `-d`. Capture the actual endpoint, verify the target and pass the UDID explicitly on every input and query. Clear inherited remote endpoint overrides. Reject ambiguous discovery or a mismatched device. Never kill an unrelated helper or send global keyboard or mouse events.
 
 The [first experiment](validation.md) must establish whether helper discovery, binding and concurrent routing work for the selected version. If only a shared helper works, put it under the coordinator, require explicit per-request routing and repeat the isolation tests. Keep helper topology private to the driver.
 
 ### Cancellation and recovery
 
-On interruption, stop admitting work, mark queued lanes cancelled, cancel active operations and allow bounded cleanup independent of the cancelled task. Give owned children a short termination grace period before forcing them to exit. Preserve the primary failure if cleanup also fails.
+On interruption, stop admitting work, mark queued lanes cancelled, cancel active operations and allow bounded cleanup independent of the cancelled task. Send active helpers SIGTERM with a two-second grace period. Terminate cancelled command groups immediately. Let an in-flight create return its ID before cancellation. Preserve the primary failure if cleanup also fails.
 
 After a crash, `simgleis cleanup` acquires the same exclusive run lock and reconciles the journal with the device list. Only delete a device when both its recorded UDID and generated name match. Treat an already absent device as clean. Report ambiguous ownership for manual review, including a crash between creation and recording the UDID. Never delete by prefix or reuse a stored PID as proof of ownership.
 
 ## Resource policy
 
-Start with two slots per invocation. Separate runs do not coordinate host capacity. Measure memory pressure, boot time and end-to-end time before raising the default. Keep [simslim](https://github.com/MobAI-App/simslim#readme) outside the initial execution path. If adopted, apply a named profile only to disposable devices before app installation, wait through any reboot, verify the profile and record it in the report. Reject profiles that disable services required by the scenario.
+Start with two slots per invocation. Separate runs do not coordinate host capacity. Measure memory pressure, boot time and end-to-end time before raising the default. By default devices use stock services. When the plan specifies a [simslim](https://github.com/MobAI-App/simslim#readme) profile, apply it in place with `--no-reboot` before installation. Verify the result and check any declared service requirements. The report records the profile path and service names.
 
 ## Packaging
 
-Use `license = "MIT"` in the future Cargo manifest. Resolve external tools at runtime and report missing capabilities before starting a run. Keep all integrations at the CLI boundary. Do not copy proprietary code or assets.
+Use `license = "MIT"` in the Cargo manifest. Resolve external tools at runtime and report missing capabilities before starting a run. Keep all integrations at the CLI boundary. Do not copy proprietary code or assets.
 
 Before distributing a release, review the locked Rust dependency graph and applicable Apple terms. If distribution expands to include third-party code or binaries, review the exact versions and ship the required license texts, attribution and applicable NOTICE material. Identify modifications to Apache-licensed files. See the [Apache redistribution terms](https://www.apache.org/licenses/LICENSE-2.0#redistribution) and the [MIT license](https://opensource.org/license/mit).
