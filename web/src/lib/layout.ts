@@ -8,9 +8,15 @@ export function visible(lanes: Lane[], query: string, order: string[]) {
     .filter(
       (l) =>
         l.controllable &&
-        [l.name, l.owner?.agent, l.owner?.worktree, l.udid, short(l.device), short(l.runtime)].some(
-          (v) => v?.toLowerCase().includes(term),
-        ),
+        [
+          l.name,
+          l.app,
+          l.owner?.agent,
+          l.owner?.worktree,
+          l.udid,
+          short(l.device),
+          short(l.runtime),
+        ].some((v) => v?.toLowerCase().includes(term)),
     )
     .sort((a, b) => rank(a) - rank(b));
 }

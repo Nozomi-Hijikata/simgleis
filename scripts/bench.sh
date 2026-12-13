@@ -23,6 +23,7 @@ start_case
 export TEST_LIVE="$repo/tests/support/transport.ts" TEST_BENCH=1 SIMGLEIS_STATS=0 SIMGLEIS_MAX_LANES="$devices"
 runtime=mock device=mock
 suffix=$(uuidgen | cut -c1-10)
+export BENCH_REPORT="$build/bench-$suffix"
 names=()
 workers=()
 for ((i=0; i<devices; i++)); do

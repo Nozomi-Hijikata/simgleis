@@ -468,3 +468,23 @@ dialog::backdrop {
 .tile-head b:last-child {
   flex: none;
 }
+.stage img.armed {
+  touch-action: none;
+}
+.viewport {
+  overflow: auto;
+}
+.bounds {
+  position: absolute;
+  pointer-events: none;
+  max-width: none;
+}
+.group-input {
+  margin: 10px 0;
+  color: var(--muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.group-input span {
+  min-width: 0;
+}

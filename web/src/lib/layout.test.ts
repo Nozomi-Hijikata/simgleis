@@ -3,6 +3,7 @@ import type { Lane } from "@/generated/protocol";
 import { gridSize, moveLane, visible } from "./layout";
 
 const lane: Lane = {
+  app: null,
   lease: "v1",
   name: "checkout",
   device: "iPhone-17",

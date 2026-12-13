@@ -15,7 +15,7 @@ use hyper::client::conn::http1;
 use hyper_util::rt::TokioIo;
 use tokio::{
     net::TcpStream,
-    time::{Duration, interval, timeout},
+    time::{Duration, timeout},
 };
 
 #[derive(Deserialize)]
@@ -130,7 +130,7 @@ impl Feed {
         let body = timeout(Duration::from_secs(5), stream(&source)).await??;
         let (tx, frames) = watch::channel(Bytes::new());
         tokio::spawn(publish(
-            app.reg.clone(),
+            app.leases.subscribe(),
             app.owner.clone(),
             source.clone(),
             body,
@@ -141,19 +141,18 @@ impl Feed {
 }
 
 async fn publish(
-    reg: Registry,
+    mut leases: watch::Receiver<Vec<crate::lanes::Entry>>,
     owner: Owner,
     source: Arc<LiveSource>,
     mut body: hyper::body::Incoming,
     tx: watch::Sender<Bytes>,
 ) -> Result<()> {
-    let mut poll = interval(Duration::from_millis(250));
     let mut buffer = Frames::default();
     loop {
         tokio::select! {
             biased;
             _ = tx.closed() => break,
-            _ = poll.tick() => ensure!(source.current(&reg, &owner).await, "inactive lease"),
+            changed=leases.changed()=>{changed?;ensure!(source.matches(&leases.borrow_and_update(),&owner),"inactive lease");},
             chunk = body.frame() => {
                 let Some(chunk) = chunk else { break };
                 if let Ok(data) = chunk?.into_data() {

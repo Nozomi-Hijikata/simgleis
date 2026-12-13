@@ -12,16 +12,31 @@ const port = Number(process.argv[2]),
 const event = (name: string) =>
   appendFileSync("events", name + " " + device + "\n");
 const path = "/helper/" + device;
+let tapped = false;
 const server = createServer((req, res) => {
   assert.equal(req.url, path + "/stream.mjpeg");
   res.writeHead(200, {
     "Content-Type": "multipart/x-mixed-replace; boundary=frame",
   });
   assert(process.env.TEST_JPEG);
-  const data = readFileSync(process.env.TEST_JPEG);
+  const before = readFileSync(process.env.TEST_JPEG);
+  const after = process.env.TEST_AFTER
+    ? readFileSync(process.env.TEST_AFTER)
+    : undefined;
+  let seq = 0;
   event("stream");
   const timer = setInterval(() => {
     if (existsSync("disconnect")) return res.destroy();
+    let data = before;
+    if (after) {
+      const jpeg = tapped ? after : before;
+      const comment = Buffer.alloc(16);
+      comment.writeUInt16BE(0xfffe, 0);
+      comment.writeUInt16BE(14, 2);
+      comment.writeUInt32BE(++seq, 4);
+      comment.writeBigUInt64BE(BigInt(Date.now()), 8);
+      data = Buffer.concat([jpeg.subarray(0, 2), comment, jpeg.subarray(2)]);
+    }
     res.write(
       "--frame\r\nContent-Type: image/jpeg\r\nContent-Length: " +
         data.length +
@@ -51,6 +66,7 @@ new WebSocketServer({ server, path: path + "/ws" }).on("connection", (ws) => {
     assert(Math.abs(x - 0.5) < 0.01 && Math.abs(y - 0.5) < 0.01);
     begin = !begin;
     if (type === "end") {
+      tapped = true;
       event("tap");
       writeFileSync("devices/" + device + "/tap", "");
       if (existsSync("drop")) return ws.terminate();

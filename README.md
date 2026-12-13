@@ -36,7 +36,7 @@ Two agents working on checkout and inventory can both have a booted iPhone. A co
 
 Use a Mac with full Xcode selected, an installed iOS Simulator runtime and Rust 1.90 or newer. Open Xcode once to install its components. Check `xcrun simctl list runtimes` before starting a lane.
 
-The Cargo command above installs the CLI and embedded dashboard. For live video, taps, accessibility queries and waits, install Node.js 22 or 24 and the pinned input helper on Apple Silicon.
+The Cargo command above installs the CLI and embedded dashboard. For an agent that only uses the CLI, add `--no-default-features` to the install command. This excludes the dashboard server and web assets. Reinstall with the default features and `--force` to restore them. For live video, taps, accessibility queries and waits, install Node.js 22 or 24 and the pinned input helper on Apple Silicon.
 
 ```sh
 bun add --global serve-sim@0.1.50
@@ -118,11 +118,13 @@ Select **Live** in the Grid refresh menu to stream visible devices, or press **L
 
 Grid refreshes visible screens every three seconds by default. Press **/** to filter, **F** to focus or **R** to refresh. Pick a screen and use **←** and **→** to move through matching devices. Enable **Follow** for one-second snapshots while idle. See the [dashboard guide](docs/lanes.md#dashboard-and-background-behavior) for controls and sharing.
 
+In Live Grid, arm **Grid tap** to click one device. To send the same normalized tap to several devices, select their checkboxes, press **Sync tap**, then click a selected screen. Check each result before trying again. In Detail, drag while armed to swipe. The inspector can save or copy a PNG, record a short clip and display accessibility bounds.
+
 Press **L** to toggle Live. In Detail, use **T** for one click or **Shift+T** for repeated taps while streaming. Press **Esc** to disarm.
 
 ### Performance
 
-Run `simgleis stats` to see per-lane timings and failure counts. Export a timeline with `simgleis trace > trace.json`. From a checkout, run `just bench 2 20` for two parallel fixture lanes with 20 warm taps each. Compare runs with `just bench-compare OLD_REPORT NEW_REPORT`. Use `just profile bench 2 20` to sample the same workload with Samply on macOS or perf on Linux. Linux uses simulator doubles to measure the CLI and local transport. See [benchmarks and profiling](docs/performance.md).
+Run `just bench-dashboard 8` for an isolated browser benchmark or `just bench-size` to compare release sizes. Run `simgleis stats` to see per-lane timings and failure counts. Export a timeline with `simgleis trace > trace.json`. From a checkout, run `just bench 2 20` for two parallel fixture lanes with 20 warm taps each. Compare runs with `just bench-compare OLD_REPORT NEW_REPORT`. Use `just profile bench 2 20` to sample the same workload with Samply on macOS or perf on Linux. Linux uses simulator doubles to measure the CLI and local transport. See [benchmarks and profiling](docs/performance.md).
 
 ### Batch runs
 

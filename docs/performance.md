@@ -76,3 +76,16 @@ just bench-compare before.json after.json
 ```
 
 The summary includes per-run medians and p95s, the pooled metrics and sample count. It rejects duplicate lane sets and mixed revisions or host identifiers. Compare equal numbers of runs. A dirty Git label cannot distinguish edits to the same checkout, so record the exact builds separately.
+
+## Browser and distribution benchmarks
+
+Run `just bench-dashboard 8` from the checkout. Set `CHROMIUM` to an installed Chromium executable or install the Playwright browser. Both macOS and Linux use isolated process doubles and the real release server. Choose 1–16 lanes. The report is written to `build/dashboard.*/report.json`. The aliases `bench-startup`, `bench-video`, `bench-memory` and `bench-idle` run this same scenario so the samples are comparable.
+
+- Startup measures navigation through the last tile's snapshot. First and all frame times start at Live selection. Startup retries and reconnects during a quick Grid–Detail round trip are reported separately.
+- FPS counts received frames per tile over two seconds. Sequence gaps count skipped mock JPEGs, including deliberate backpressure. Frame age is measured at Playwright receipt using the synthetic producer timestamp.
+- One synchronized center tap changes white screens to black. ACK time ends when all replies appear in the UI. Change time ends when every image yields the changed pixel in a canvas read. Both include browser automation overhead. These are synthetic results and do not measure native display presentation.
+- CPU and RSS sample the server via ps. CPU averaging depends on the OS. Linux also reports voluntary context switches across server threads during a one-second idle window when procfs is available. This is a scheduling proxy, not a hardware wakeup count.
+
+Run `just bench-input 2 12` to exercise 40, 25, 16 and 8 ms touch durations with fresh helpers. `SIMGLEIS_TAP_MS` accepts integer values from 8 to 100 for the direct touch transport. The helper inherits this setting on startup. The default remains 40 ms. Compare recognition rates on native apps before shortening it. Each CLI report includes the hold duration. Failed mock benchmarks retain helper logs alongside the report directory.
+
+Run `just bench-size` to compare release executables for the same target. The last build uses the default dashboard feature. Run `cargo test --locked --no-default-features` to exercise the CLI-only configuration.

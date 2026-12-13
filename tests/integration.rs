@@ -46,6 +46,7 @@ suite!(
 suite!(
     input,
     helper_lifetime,
+    helper_port_retry,
     idle_helper_expires,
     verified_tap,
     element_tap,
@@ -53,6 +54,7 @@ suite!(
 
 suite!(registry, migrate_registry, telemetry);
 
+#[cfg(feature = "dashboard")]
 suite!(dashboard, view_only_dashboard, dashboard);
 
 suite!(
@@ -67,4 +69,20 @@ suite!(
     cancel,
 );
 
+#[cfg(feature = "dashboard")]
 suite!(demo, demo_lifecycle, plan_generation);
+
+#[cfg(not(feature = "dashboard"))]
+suite!(demo, plan_generation);
+
+#[cfg(not(feature = "dashboard"))]
+#[test]
+fn cli_only_help() {
+    let output = Command::new(env!("CARGO_BIN_EXE_simgleis"))
+        .arg("--help")
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let help = String::from_utf8(output.stdout).unwrap();
+    assert!(help.contains("tap") && !help.contains("dashboard"));
+}

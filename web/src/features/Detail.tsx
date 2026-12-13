@@ -2,14 +2,12 @@ import {
   ArrowLeft,
   ArrowRight,
   Camera,
-  FileDown,
   Fullscreen,
   Keyboard,
   MousePointerClick,
   Radio,
   RefreshCw,
   Repeat,
-  Scan,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -17,8 +15,10 @@ import type { Command, Lane } from "@/generated/protocol";
 import { short } from "@/lib/layout";
 import { useLayout } from "@/store";
 import { control } from "@/transport/control";
-import { api, target } from "@/transport/http";
+import { Inspector } from "./Inspector";
+import { MediaTools } from "./MediaTools";
 import { Screen, type ScreenHandle } from "./Screen";
+import { useDetailKeys } from "./useDetailKeys";
 
 export function Detail({
   lane,
@@ -48,9 +48,10 @@ export function Detail({
     [ready, setReady] = useState(false);
   const [mode, arm] = useState<"off" | "once" | "repeat">("off");
   const [message, note] = useState(""),
-    [timing, setTiming] = useState(""),
-    [tree, setTree] = useState("");
-  const [log, setLog] = useState<string[]>([]),
+    [timing, setTiming] = useState("");
+  const [zoom, setZoom] = useState(100),
+    [outline, setOutline] = useState("");
+  const [log, setLog] = useState<{ label: string; command?: Command }[]>([]),
     [text, setText] = useState("");
   const screen = useRef<ScreenHandle>(null),
     stage = useRef<HTMLDivElement>(null),
@@ -79,40 +80,25 @@ export function Detail({
       clearTimeout(later.current);
     };
   }, [disarm]);
+  const previousRefresh = useRef(refresh);
+  useEffect(() => {
+    if (previousRefresh.current !== refresh) {
+      previousRefresh.current = refresh;
+      clearTimeout(later.current);
+      disarm();
+      setOutline("");
+    }
+  }, [refresh, disarm]);
   const move = (delta: number) => {
     if (!busy) open(lanes[(lanes.indexOf(lane) + lanes.length + delta) % lanes.length]);
   };
-  useEffect(() => {
-    const hotkey = (e: KeyboardEvent) => {
-      if (
-        e.defaultPrevented ||
-        e.isComposing ||
-        e.repeat ||
-        e.metaKey ||
-        e.ctrlKey ||
-        e.altKey ||
-        busy ||
-        document.querySelector("dialog[open]") ||
-        (e.target as Element).matches("input,select,textarea")
-      )
-        return;
-      if (e.key === "Escape") {
-        if (mode !== "off") disarm();
-        else back();
-      } else if (e.key === "ArrowRight") move(1);
-      else if (e.key === "ArrowLeft") move(-1);
-      else if (e.key === "l") document.getElementById("live")?.click();
-      else if (e.key === "t") document.getElementById("tap")?.click();
-      else if (e.key === "T") document.getElementById("repeat")?.click();
-    };
-    window.addEventListener("keydown", hotkey);
-    return () => window.removeEventListener("keydown", hotkey);
-  });
+  useDetailKeys(busy, mode, disarm, back, move);
   const base = { lane: lane.name, lease: lane.lease };
   async function send(command: Command) {
     if (!canInput) return;
     if (command.method !== "input.tap") arm("off");
     clearTimeout(later.current);
+    setOutline("");
     setBusy(true);
     note("Sending…");
     setTiming("");
@@ -129,7 +115,13 @@ export function Detail({
       const dispatch = performance.now() - start;
       let elapsed = `Dispatch ${Math.round(dispatch)} ms`;
       setLog((old) =>
-        [`${command.method.slice(6)} · ${Math.round(dispatch)} ms`, ...old].slice(0, 10),
+        [
+          {
+            label: `${command.method.slice(6)} · ${Math.round(dispatch)} ms`,
+            command: command.method === "input.type" ? undefined : command,
+          },
+          ...old,
+        ].slice(0, 10),
       );
       if (!live) {
         const t = performance.now();
@@ -150,24 +142,6 @@ export function Detail({
     } catch (e) {
       arm("off");
       note(sent ? "Input sent. Capture failed. Verify before retrying." : String(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-  async function inspect(op: "inspect" | "stats" | "trace") {
-    disarm();
-    setBusy(true);
-    try {
-      const r = await api({ op, ...target(lane) });
-      if (op === "trace") {
-        const a = document.createElement("a");
-        a.href = URL.createObjectURL(await r.blob());
-        a.download = `${lane.name}.trace.json`;
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-      } else setTree(JSON.stringify(await r.json(), null, 2));
-    } catch (e) {
-      note(String(e));
     } finally {
       setBusy(false);
     }
@@ -220,6 +194,7 @@ export function Detail({
                 disarm();
                 clearTimeout(later.current);
                 setReady(false);
+                setOutline("");
                 setLive(!live);
                 setFollow(false);
               }}
@@ -264,7 +239,7 @@ export function Detail({
                 onClick={() => {
                   clearTimeout(later.current);
                   arm(mode === "once" ? "off" : "once");
-                  note(mode === "once" ? "" : "Click the screen to tap once");
+                  note(mode === "once" ? "" : "Click to tap or drag to swipe");
                 }}
               >
                 <MousePointerClick />
@@ -288,19 +263,25 @@ export function Detail({
           )}
         </div>
         <div ref={stage} className="viewport">
-          <Screen
-            key={String(live)}
-            detail
-            ref={screen}
-            lane={lane}
-            live={live}
-            interval={follow ? 1000 : 0}
-            paused={mode !== "off" || busy}
-            refresh={refresh}
-            armed={mode !== "off" && canInput}
-            onReady={onReady}
-            onTap={(x, y) => send({ method: "input.tap", params: { ...base, x, y, raw: live } })}
-          />
+          <div style={{ width: `${zoom}%`, height: `${zoom}%` }}>
+            <Screen
+              key={String(live)}
+              detail
+              ref={screen}
+              lane={lane}
+              live={live}
+              interval={follow ? 1000 : 0}
+              paused={mode !== "off" || busy}
+              refresh={refresh}
+              armed={mode !== "off" && canInput}
+              onReady={onReady}
+              overlay={outline}
+              onSwipe={(from, to) =>
+                send({ method: "input.swipe", params: { ...base, from, to, raw: live } })
+              }
+              onTap={(x, y) => send({ method: "input.tap", params: { ...base, x, y, raw: live } })}
+            />
+          </div>
         </div>
         <div className="feedback">
           <span id="message" role="status">
@@ -311,8 +292,22 @@ export function Detail({
       </div>
       <aside>
         <h2>Inspector</h2>
+        <MediaTools name={lane.name} stage={stage} live={live} ready={ready} note={note} />
+        <label className="resize">
+          Zoom {zoom}%
+          <input
+            type="range"
+            min="100"
+            max="250"
+            step="25"
+            value={zoom}
+            onChange={(e) => setZoom(+e.target.value)}
+          />
+        </label>
+        {outline && <Button onClick={() => setOutline("")}>Hide bounds</Button>}
         <dl>
           {Object.entries({
+            "Last launch": lane.app,
             Device: short(lane.device),
             Runtime: short(lane.runtime),
             Agent: lane.owner?.agent,
@@ -381,25 +376,40 @@ export function Detail({
                 </Button>
               ))}
             </div>
-            <div className="toolbar">
-              <Button id="inspect" disabled={busy} onClick={() => inspect("inspect")}>
-                <Scan />
-                Inspect UI
-              </Button>
-              <Button disabled={busy} onClick={() => inspect("stats")}>
-                Stats
-              </Button>
-              <Button disabled={busy} onClick={() => inspect("trace")}>
-                <FileDown />
-                Trace
-              </Button>
-            </div>
-            {tree && <pre id="tree">{tree}</pre>}
+            <Inspector
+              busy={busy}
+              lane={lane}
+              setBusy={setBusy}
+              disarm={disarm}
+              note={note}
+              overlay={setOutline}
+            />
             {log.length > 0 && (
               <>
                 <h2>Recent input</h2>
                 {log.map((item, i) => (
-                  <div key={String(i) + item}>{item}</div>
+                  <div className="toolbar" key={String(i) + item.label}>
+                    {item.label}
+                    {item.command &&
+                      item.command.method !== "input.type" &&
+                      item.command.params.raw === live && (
+                        <Button
+                          size="sm"
+                          disabled={!canInput}
+                          onClick={() => {
+                            if (
+                              item.command &&
+                              window.confirm(
+                                `Replay ${item.command.method.slice(6)} on ${lane.name}?`,
+                              )
+                            )
+                              send(item.command);
+                          }}
+                        >
+                          Replay
+                        </Button>
+                      )}
+                  </div>
                 ))}
               </>
             )}

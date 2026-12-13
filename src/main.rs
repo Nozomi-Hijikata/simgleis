@@ -1,6 +1,7 @@
 mod atomic;
 mod batch;
 mod capacity;
+#[cfg(feature = "dashboard")]
 mod dashboard;
 mod driver;
 mod lanes;
@@ -71,7 +72,9 @@ fn main() -> ExitCode {
     // Only parallel batches and HTTP servers need a worker pool. Single
     // commands and per-device supervisors drive one lane at a time.
     let mut builder = match cli.command {
-        Action::Run { .. } | Action::Interactive(lanes::Action::Dashboard { .. }) => {
+        Action::Run { .. } => tokio::runtime::Builder::new_multi_thread(),
+        #[cfg(feature = "dashboard")]
+        Action::Interactive(lanes::Action::Dashboard { .. }) => {
             tokio::runtime::Builder::new_multi_thread()
         }
         _ => tokio::runtime::Builder::new_current_thread(),

@@ -16,6 +16,7 @@ Bun executes the TypeScript tests and Linux benchmark helper directly. Install N
 | `just fmt-check` | Report formatting differences without writing files. |
 | `just lint` | Run Cargo check and Clippy on all targets with the lockfile. |
 | `just typecheck` | Run TypeScript in strict mode without emitting JavaScript. |
+| `just bench-size` | Build CLI-only and default release binaries and compare byte counts. |
 | `just web-size` | Measure raw and gzip bytes for the checked-in dashboard and verify the 96 KiB compressed JS + CSS budget. |
 | `just test` | Run unit and integration suites. |
 | `just secrets` | Scan tracked and non-ignored untracked working files with Betterleaks. Skip symlinks and deleted files. |
@@ -33,7 +34,7 @@ Bun executes the TypeScript tests and Linux benchmark helper directly. Install N
 
 ## Dashboard development
 
-The [web workspace](../web/) uses React 19, Vite, TypeScript, Tailwind CSS, a shadcn-style Base UI button, Lucide, TanStack Query and Zustand. Keep simulator state on the server. Persist layout preferences only. See the [dashboard protocol](dashboard.md).
+The [web workspace](../web/) uses React 19, Vite, TypeScript, Tailwind CSS, a shadcn-style Base UI button, Lucide and Zustand. Keep simulator state on the server. Persist layout preferences only. See the [dashboard protocol](dashboard.md).
 
 1. Run `just web-server` in one terminal. Keep the URL private.
 2. Run `just web-dev` in another. Use the printed dashboard URL with only the port changed from `5174` to `5173`. Retain the fragment. Vite proxies HTTP and both socket routes to the Rust server.

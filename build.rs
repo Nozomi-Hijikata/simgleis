@@ -1,4 +1,8 @@
+#[cfg(not(feature = "dashboard"))]
+fn main() {}
+#[cfg(feature = "dashboard")]
 use flate2::{Compression, write::GzEncoder};
+#[cfg(feature = "dashboard")]
 use std::{
     env, fs,
     hash::{DefaultHasher, Hash, Hasher},
@@ -6,6 +10,7 @@ use std::{
     path::PathBuf,
 };
 
+#[cfg(feature = "dashboard")]
 fn main() -> io::Result<()> {
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
     for name in ["dashboard.js", "dashboard.css", "licenses.md"] {

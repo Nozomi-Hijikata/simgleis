@@ -1,3 +1,4 @@
+#[cfg(feature = "dashboard")]
 use super::Screens;
 use super::{Action, Entry, Owner, Phase, Registry, screens, warm};
 use crate::driver::{NORMAL, sim};
@@ -7,6 +8,16 @@ use std::fs::File;
 use std::io::Write;
 use std::path::PathBuf;
 use uuid::Uuid;
+
+async fn install(id: &str, app: &std::path::Path) -> Result<()> {
+    let app = app.canonicalize()?;
+    ensure!(
+        app.is_dir() && app.extension().is_some_and(|s| s == "app"),
+        "expected a Simulator .app"
+    );
+    sim(&["install", id, app.to_str().context("invalid path")?]).await?;
+    Ok(())
+}
 
 async fn input(reg: &Registry, entry: &Entry, id: &str, op: &Action) -> Result<Option<String>> {
     if let Action::Tap { x, y, .. } = op {
@@ -61,13 +72,24 @@ async fn input(reg: &Registry, entry: &Entry, id: &str, op: &Action) -> Result<O
     Ok(None)
 }
 
+#[cfg(feature = "dashboard")]
 pub struct LiveSource {
     pub port: u16,
     pub id: String,
     entry: Entry,
 }
 
+#[cfg(feature = "dashboard")]
 impl LiveSource {
+    pub fn matches(&self, entries: &[Entry], owner: &Owner) -> bool {
+        entries.iter().any(|e| {
+            e.key == self.entry.key
+                && e.lease == self.entry.lease
+                && e.name == self.entry.name
+                && e.udid == self.entry.udid
+                && e.allowed(owner)
+        })
+    }
     pub async fn current(&self, reg: &Registry, owner: &Owner) -> bool {
         self.entry.reload(reg).await.is_ok_and(|e| {
             e.name == self.entry.name
@@ -78,6 +100,7 @@ impl LiveSource {
     }
 }
 
+#[cfg(feature = "dashboard")]
 pub async fn live_source(
     reg: &Registry,
     owner: &Owner,
@@ -85,6 +108,7 @@ pub async fn live_source(
     lease: &str,
     screens: &Screens,
 ) -> Result<LiveSource> {
+    let _startup = screens.startup.acquire().await?;
     let (entry, _lock) = reg.find(name).await?;
     ensure!(
         entry.name == name && entry.lease == lease && entry.allowed(owner),
@@ -105,12 +129,14 @@ pub async fn live_source(
     })
 }
 
+#[cfg(feature = "dashboard")]
 pub async fn web_action(
     reg: &Registry,
     owner: &Owner,
     name: &str,
     lease: &str,
     op: Action,
+    screens: &Screens,
 ) -> Result<Vec<u8>> {
     let (mut e, _lock) = reg.find(name).await?;
     ensure!(
@@ -120,20 +146,23 @@ pub async fn web_action(
     if matches!(op, Action::Release { .. } | Action::Install { .. }) {
         ensure!(&e.owner == owner, "only the lane owner may manage devices");
         if let Action::Install { app } = op {
-            let path = app.canonicalize()?;
-            ensure!(
-                path.is_dir() && path.extension().is_some_and(|s| s == "app"),
-                "expected a Simulator .app"
-            );
-            let id = e.ready_id().await?;
-            sim(&["install", id, path.to_str().context("invalid path")?]).await?;
+            install(e.ready_id().await?, &app).await?;
             e.renew(reg).await?;
         } else {
             e.delete(reg).await?;
         }
         return Ok(b"{}".to_vec());
     }
-    let id = reg.stage(name, "verify-device", e.ready_id()).await?;
+    let id = reg
+        .stage(name, "verify-device", async {
+            let devices = screens.devices().await?;
+            ensure!(
+                e.verify_in(&devices)?.as_deref() == Some("Booted"),
+                "simulator unavailable. Resume with up"
+            );
+            e.udid.as_deref().context("missing device")
+        })
+        .await?;
     if let Action::Swipe { from, to, raw } = op {
         ensure!(
             from.iter()
@@ -207,20 +236,23 @@ pub(super) async fn operate(reg: &Registry, owner: &Owner, name: &str, op: Actio
     match &op {
         Action::Renew => {}
         Action::Install { app } => {
-            let app = app.canonicalize()?;
-            ensure!(
-                app.is_dir() && app.extension().is_some_and(|s| s == "app"),
-                "expected a Simulator .app"
-            );
-            sim(&["install", id, app.to_str().context("invalid path")?]).await?;
+            install(id, app).await?;
         }
         Action::Launch { bundle, args } => {
             let mut command = vec!["launch", id, bundle];
             command.extend(args.iter().map(String::as_str));
             println!("{}", sim(&command).await?);
+            e.app = Some(bundle.clone());
+            e.touch(reg).await?;
+            return Ok(());
         }
         Action::Terminate { bundle } => {
             sim(&["terminate", id, bundle]).await?;
+            if e.app.as_ref() == Some(bundle) {
+                e.app = None;
+                e.touch(reg).await?;
+                return Ok(());
+            }
         }
         Action::Screenshot { output } => {
             let path = output
@@ -247,6 +279,7 @@ pub(super) async fn operate(reg: &Registry, owner: &Owner, name: &str, op: Actio
     Ok(())
 }
 
+#[cfg(feature = "dashboard")]
 impl Registry {
     pub async fn check_lane(&self, owner: &Owner, name: &str, lease: &str) -> Result<()> {
         let (entry, _guard) = self.find(name).await?;

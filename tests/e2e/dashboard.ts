@@ -6,6 +6,10 @@ const browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
 try {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   const errors: string[] = [];
+  let subscriptions = 0;
+  page.on("websocket", (ws) => {
+    if (ws.url().includes("/ws/v1/video/")) subscriptions++;
+  });
   page.on("pageerror", (e) => errors.push(e.message));
   page.setDefaultTimeout(8000);
   await page.setContent(
@@ -111,6 +115,15 @@ try {
   assert(await page.getByLabel("Send text").isDisabled());
   assert.match(await page.getByRole("alert").innerText(), /printable ASCII/);
   await draft.fill("");
+  await page.click("#tap");
+  await Promise.all([
+    page.waitForRequest(
+      (r) => r.method() === "POST" && r.postDataJSON().op === "screen",
+    ),
+    page.click("#refresh"),
+  ]);
+  await page.waitForSelector('#tap[aria-pressed="false"]');
+  assert.equal(await page.getAttribute("#tap", "aria-pressed"), "false");
   await page.click("#follow");
   await page.locator("#message").filter({ hasText: "Following" }).waitFor();
   await page.keyboard.press("t");
@@ -134,6 +147,15 @@ try {
   );
   await page.click("#inspect");
   await page.locator("#tree").filter({ hasText: "buyer.cart" }).waitFor();
+  await page.locator(".bounds rect").first().waitFor();
+  await page.getByRole("button", { name: "Resources" }).click();
+  await page.locator("#message").filter({ hasText: "MiB RSS" }).waitFor();
+  const [png] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "Save PNG" }).click(),
+  ]);
+  assert(png.suggestedFilename().endsWith(".png"));
+  await page.locator("#inspect").focus();
   // Hold the first capture after switching so Escape always runs while it is pending.
   const pending = Promise.withResolvers<void>();
   const capturing = Promise.withResolvers<void>();
@@ -173,6 +195,13 @@ try {
         (t) => t.textContent === "Live",
       ),
   );
+  const beforeRefresh = subscriptions;
+  await page.click("#refresh");
+  await page.locator(".tile").first().click();
+  await page.waitForSelector("#screen");
+  await page.click("#grid");
+  await images.nth(7).waitFor();
+  assert.equal(subscriptions, beforeRefresh);
   const first = await images.first().getAttribute("src");
   await page.waitForFunction(
     (src) => document.querySelector<HTMLImageElement>(".tile img")?.src !== src,
@@ -188,8 +217,34 @@ try {
     (await page.textContent("#timing")) ?? "",
     /Dispatch [0-9]+ ms$/,
   );
+  await page.click("#tap");
+  const box = (await page.locator("#screen").boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height * 0.7);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height * 0.3);
+  await page.mouse.up();
+  await page.locator("#message").filter({ hasText: "Input sent" }).waitFor();
   await page.waitForSelector("#fps");
   assert.match((await page.textContent("#fps")) ?? "", /^\d+ fps$/);
+  if (await page.getByRole("button", { name: "Record", exact: true }).count()) {
+    await page.getByRole("button", { name: "Record", exact: true }).click();
+    // Record past the first MediaRecorder chunk boundary.
+    await page.waitForTimeout(1100);
+    const [clip] = await Promise.all([
+      page.waitForEvent("download"),
+      page.getByRole("button", { name: "Stop recording" }).click(),
+    ]);
+    assert.match(clip.suggestedFilename(), /\.(webm|mp4)$/);
+    assert(readFileSync(await clip.path()).length > 0);
+  }
+  page.once("dialog", (d) => d.accept());
+  await page.getByRole("button", { name: "Replay" }).first().click();
+  await page.waitForFunction(
+    () =>
+      Array.from(document.querySelectorAll("aside .toolbar")).filter((el) =>
+        el.textContent?.includes("swipe ·"),
+      ).length === 2,
+  );
   await page.keyboard.press("Shift+T");
   assert.equal(await page.getAttribute("#repeat", "aria-pressed"), "true");
   for (let i = 0; i < 2; i++) {
@@ -216,6 +271,19 @@ try {
   await page.keyboard.press("l");
   await page.waitForSelector("#screen");
   assert.equal(await page.getAttribute("#live", "aria-pressed"), "false");
+  await page.click("#grid");
+  await page.selectOption("#rate", "-1");
+  await images.nth(7).waitFor();
+  for (const i of [0, 1]) await page.locator(".tile input").nth(i).check();
+  await page.click("#gridTap");
+  await images.first().click();
+  await page
+    .locator(".group-input [role=status]")
+    .filter({
+      hasText: /buyer-demo-8ce0b6-0 · Sent.*buyer-demo-8ce0b6-1 · Sent/,
+    })
+    .waitFor();
+  assert.equal(await page.getAttribute("#gridTap", "aria-pressed"), "false");
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();
