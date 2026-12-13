@@ -5,7 +5,7 @@ import { chromium } from "playwright";
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
 try {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
-  const errors = [];
+  const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   page.setDefaultTimeout(8000);
   await page.setContent(
@@ -47,7 +47,7 @@ try {
           document.documentElement.scrollWidth <= innerWidth &&
           [...document.querySelectorAll(".tile img")].every((img) => {
             const p = img.getBoundingClientRect(),
-              t = img.closest(".tile").getBoundingClientRect();
+              t = img.closest(".tile")!.getBoundingClientRect();
             return (
               p.width > 0 &&
               p.left >= t.left &&
@@ -65,7 +65,7 @@ try {
   await page.selectOption("#columns", "4");
   await page.click("#focusGrid");
   assert(await page.isHidden("header"));
-  assert((await page.locator(".tile").first().boundingBox()).width > 240);
+  assert((await page.locator(".tile").first().boundingBox())!.width > 240);
   await page.keyboard.press("Escape");
   assert(await page.isVisible("header"));
   await page.keyboard.press("/");
@@ -92,29 +92,24 @@ try {
   await page.locator("#message").filter({ hasText: "Tap sent" }).waitFor();
   await page.waitForSelector("#timing");
   assert.match(
-    await page.textContent("#timing"),
+    (await page.textContent("#timing")) ?? "",
     /Dispatch [0-9]+ ms · First capture [0-9]+ ms/,
   );
   await page.click("#inspect");
   await page.locator("#tree").filter({ hasText: "buyer.cart" }).waitFor();
   // Hold the first capture after switching so Escape always runs while it is pending.
-  let release, started;
-  const pending = new Promise((resolve) => {
-    release = resolve;
-  });
-  const capturing = new Promise((resolve) => {
-    started = resolve;
-  });
+  const pending = Promise.withResolvers<void>();
+  const capturing = Promise.withResolvers<void>();
   await page.route("**/api", async (route) => {
     if (route.request().postDataJSON().op === "screen") {
-      started();
-      await pending;
+      capturing.resolve();
+      await pending.promise;
     }
     await route.continue();
   });
   await page.keyboard.press("ArrowLeft");
   await Promise.race([
-    capturing,
+    capturing.promise,
     new Promise((_, reject) =>
       setTimeout(() => reject(Error("No capture started")), 5000).unref(),
     ),
@@ -122,7 +117,7 @@ try {
   assert(await page.isHidden("#timing"));
   await page.keyboard.press("Escape");
   assert.equal(await page.locator(".tile").count(), 4);
-  release();
+  pending.resolve();
   await page.locator(".tile img").first().waitFor();
   assert(await page.isHidden("#screen"));
   await page.setViewportSize({ width: 1920, height: 1080 });
@@ -137,7 +132,7 @@ try {
   );
   const first = await images.first().getAttribute("src");
   await page.waitForFunction(
-    (src) => document.querySelector(".tile img").src !== src,
+    (src) => document.querySelector<HTMLImageElement>(".tile img")?.src !== src,
     first,
   );
   await page.locator(".tile").nth(1).click();
@@ -146,9 +141,12 @@ try {
   await page.click("#tap");
   await page.click("#screen");
   await page.locator("#message").filter({ hasText: "Tap sent" }).waitFor();
-  assert.match(await page.textContent("#timing"), /Dispatch [0-9]+ ms$/);
+  assert.match(
+    (await page.textContent("#timing")) ?? "",
+    /Dispatch [0-9]+ ms$/,
+  );
   await page.waitForSelector("#fps");
-  assert.match(await page.textContent("#fps"), /^\d+ fps$/);
+  assert.match((await page.textContent("#fps")) ?? "", /^\d+ fps$/);
   await page.keyboard.press("Shift+T");
   assert.equal(await page.getAttribute("#repeat", "aria-pressed"), "true");
   for (let i = 0; i < 2; i++) {

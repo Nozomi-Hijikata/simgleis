@@ -1,0 +1,100 @@
+use super::cli::Pool;
+use super::{Action, Owner, Registry, Selector, lifecycle, operations};
+use crate::dashboard;
+use anyhow::Result;
+use tokio::sync::watch;
+use uuid::Uuid;
+
+use lifecycle::{Request, acquire, prune};
+use operations::operate;
+pub async fn dispatch(op: Action, sel: Selector, abort: watch::Receiver<bool>) -> Result<bool> {
+    let reg = Registry::open().await?;
+    if let Action::Stats { limit } | Action::Trace { limit } = op {
+        let history = reg
+            .history(
+                sel.lane.as_deref(),
+                limit,
+                matches!(op, Action::Trace { .. }),
+            )
+            .await?;
+        println!("{}", serde_json::to_string_pretty(&history)?);
+        return Ok(true);
+    }
+    let owner = Owner::current(&sel)?;
+    let name = owner.name(&sel)?;
+    reg.measure(
+        &name,
+        "cli",
+        op.label(),
+        execute(reg.clone(), owner, &name, op, abort),
+    )
+    .await
+}
+
+async fn execute(
+    reg: Registry,
+    owner: Owner,
+    name: &str,
+    op: Action,
+    abort: watch::Receiver<bool>,
+) -> Result<bool> {
+    match op {
+        Action::Dashboard { port, view_only } => {
+            dashboard::serve(reg, owner, port, view_only, abort).await?
+        }
+        Action::Status => println!(
+            "{}",
+            serde_json::to_string_pretty(&reg.status(&owner).await?)?
+        ),
+        Action::Pool {
+            action: Pool::Drain,
+        } => prune(&reg, true, false).await?,
+        Action::Prune { idle } => prune(&reg, idle, true).await?,
+        Action::Pool {
+            action: Pool::Warm { count, spec },
+        } => {
+            for _ in 0..count {
+                if *abort.borrow() {
+                    break;
+                }
+                if !acquire(
+                    &reg,
+                    Request {
+                        owner: &owner,
+                        name: &format!("warm-{}", Uuid::new_v4()),
+                        spec: &spec,
+                        ttl: None,
+                        share: None,
+                        warm: Some(count),
+                    },
+                )
+                .await?
+                {
+                    break;
+                }
+            }
+            println!("{}", reg.status(&owner).await?);
+        }
+        Action::Up {
+            spec,
+            ttl,
+            share,
+            private,
+        } => {
+            acquire(
+                &reg,
+                Request {
+                    owner: &owner,
+                    name,
+                    spec: &spec,
+                    ttl,
+                    share: (share || private).then_some(share),
+                    warm: None,
+                },
+            )
+            .await?;
+        }
+        _ => operate(&reg, &owner, name, op).await?,
+    }
+    Ok(true)
+}

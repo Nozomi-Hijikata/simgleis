@@ -164,7 +164,7 @@ just fmt
 just check
 ```
 
-See [local development](docs/development.md) for prerequisites, hook behavior and browser tests.
+Run `just unit`, `just integration` or `just e2e` to select a layer. Use `just check-all` to include Chromium. See the [test pyramid](docs/development.md#test-pyramid) for setup and focused reruns.
 
 ## License
 

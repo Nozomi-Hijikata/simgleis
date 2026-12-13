@@ -4,13 +4,15 @@ pre-commit:
     secrets:
       run: just staged
     formatting:
-      glob: "*.{rs,css,html,js,mjs,sh}"
+      glob: "*.{rs,css,html,js,ts,sh}"
       run: just fmt-check
 
 pre-push:
   commands:
     lint:
       run: just lint
+    typecheck:
+      run: just typecheck
     tests:
       run: just test
 

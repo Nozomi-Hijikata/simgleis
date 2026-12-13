@@ -1,83 +1,11 @@
-use crate::input::Input;
+use super::{Group, Input, NORMAL, command, run};
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::Value;
-use std::{fs::File, net::TcpListener, path::Path, process::Stdio, time::Duration};
+use std::{fs::File, net::TcpListener, path::Path, time::Duration};
 use tokio::{
-    io::{AsyncBufReadExt, AsyncReadExt, BufReader},
-    process::{Child, Command},
+    io::{AsyncBufReadExt, BufReader},
     time::{Instant, sleep, timeout},
 };
-
-pub const NORMAL: Duration = Duration::from_secs(30);
-
-// Every invocation owns a new process group, including the Node helper's children.
-pub struct Group(Child);
-impl Drop for Group {
-    fn drop(&mut self) {
-        if let Some(pid) = self.0.id() {
-            // SAFETY: the unreaped child is the leader of this private group.
-            unsafe {
-                libc::kill(-(pid as i32), libc::SIGKILL);
-            }
-        }
-    }
-}
-
-fn command(tool: &str) -> Command {
-    let mut cmd = Command::new(tool);
-    cmd.process_group(0)
-        .kill_on_drop(true)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    if tool == "serve-sim" {
-        for (name, _) in std::env::vars_os() {
-            if name.to_string_lossy().starts_with("SERVE_SIM_") {
-                cmd.env_remove(name);
-            }
-        }
-        cmd.env("SERVE_SIM_CONTROL", "0");
-    }
-    cmd
-}
-
-pub async fn run(tool: &str, args: &[&str], limit: Duration) -> Result<String> {
-    let action = args.first().copied().unwrap_or("");
-    let mut child = Group(
-        command(tool)
-            .args(args)
-            .spawn()
-            .with_context(|| format!("cannot start {tool}"))?,
-    );
-    let mut stdout = child.0.stdout.take().unwrap();
-    let mut stderr = child.0.stderr.take().unwrap();
-    let mut out = Vec::new();
-    let mut err = Vec::new();
-    let (status, _, _) = timeout(limit, async {
-        tokio::try_join!(
-            child.0.wait(),
-            stdout.read_to_end(&mut out),
-            stderr.read_to_end(&mut err)
-        )
-    })
-    .await
-    .with_context(|| format!("{tool} {action} timed out"))??;
-    ensure!(
-        status.success(),
-        "{tool} {action} {status}: {}",
-        String::from_utf8_lossy(&err).trim()
-    );
-    Ok(String::from_utf8_lossy(&out).trim().to_owned())
-}
-
-pub async fn sim(args: &[&str]) -> Result<String> {
-    let limit = if args.first() == Some(&"bootstatus") {
-        Duration::from_secs(120)
-    } else {
-        NORMAL
-    };
-    run("xcrun", &[&["simctl"][..], args].concat(), limit).await
-}
 
 pub struct Helper {
     child: Option<Group>,
@@ -177,36 +105,7 @@ impl Helper {
 
     pub async fn tap_id(&mut self, identifier: &str) -> Result<()> {
         let snap: Value = serde_json::from_str(&self.request(&["ax"], NORMAL).await?)?;
-        let mut matches = snap["elements"]
-            .as_array()
-            .context("missing AX elements")?
-            .iter()
-            .filter(|e| e["id"] == identifier);
-        let element = matches
-            .next()
-            .context("no matching accessibility element")?;
-        ensure!(
-            matches.next().is_none(),
-            "ambiguous accessibility identifier"
-        );
-        ensure!(element["enabled"] == true, "element is disabled");
-        let center = |axis: &str, extent: &str| -> Result<f64> {
-            let origin = element["frame"][axis]
-                .as_f64()
-                .context("missing element position")?;
-            let size = element["frame"][extent]
-                .as_f64()
-                .context("missing element size")?;
-            let screen = snap["screen"][extent]
-                .as_f64()
-                .context("missing screen dimensions")?;
-            ensure!(size > 0.0 && screen > 0.0, "invalid dimensions");
-            let value = (origin + size / 2.0) / screen;
-            ensure!((0.0..=1.0).contains(&value), "element center is off screen");
-            Ok(value)
-        };
-        self.tap([center("x", "width")?, center("y", "height")?])
-            .await
+        self.tap(element_center(&snap, identifier)?).await
     }
 
     pub async fn wait_for(&mut self, id: &str) -> Result<()> {
@@ -251,3 +150,38 @@ impl Helper {
         }
     }
 }
+
+fn element_center(snap: &Value, identifier: &str) -> Result<[f64; 2]> {
+    let mut matches = snap["elements"]
+        .as_array()
+        .context("missing AX elements")?
+        .iter()
+        .filter(|e| e["id"] == identifier);
+    let element = matches
+        .next()
+        .context("no matching accessibility element")?;
+    ensure!(
+        matches.next().is_none(),
+        "ambiguous accessibility identifier"
+    );
+    ensure!(element["enabled"] == true, "element is disabled");
+    let center = |axis: &str, extent: &str| -> Result<f64> {
+        let origin = element["frame"][axis]
+            .as_f64()
+            .context("missing element position")?;
+        let size = element["frame"][extent]
+            .as_f64()
+            .context("missing element size")?;
+        let screen = snap["screen"][extent]
+            .as_f64()
+            .context("missing screen dimensions")?;
+        ensure!(size > 0.0 && screen > 0.0, "invalid dimensions");
+        let value = (origin + size / 2.0) / screen;
+        ensure!((0.0..=1.0).contains(&value), "element center is off screen");
+        Ok(value)
+    };
+    Ok([center("x", "width")?, center("y", "height")?])
+}
+
+#[cfg(test)]
+mod tests;

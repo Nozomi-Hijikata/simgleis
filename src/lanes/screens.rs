@@ -1,6 +1,13 @@
 //! Concurrent dashboard reads share only in-flight inventory lookups.
 //! Input and lifecycle operations always request a fresh device list.
-use super::*;
+use super::{Owner, Registry};
+use crate::driver::sim;
+use anyhow::{Context, Result, ensure};
+use serde_json::Value;
+use std::fs;
+use std::path::PathBuf;
+use uuid::Uuid;
+
 use std::sync::{Arc, Weak};
 use tokio::sync::{Mutex, OnceCell, Semaphore};
 

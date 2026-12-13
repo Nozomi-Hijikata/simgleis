@@ -28,7 +28,7 @@ just bench 2 20
 just bench-compare build/bench-FIRST/report.json build/bench-SECOND/report.json
 ```
 
-On macOS the benchmark runs the UIKit fixture on real iOS Simulators. Linux runs the release CLI, SQLx registry, supervisor and WebSocket transport against isolated process doubles. It requires Bash, jq, Git, Node.js, Bun dependencies and Rust. The helper double includes a synthetic input response. Linux results measure the local orchestration path and cannot establish native Simulator latency. The Linux harness supports 1 to 16 devices.
+On macOS the benchmark runs the UIKit fixture on real iOS Simulators. Linux runs the release CLI, SQLx registry, supervisor and WebSocket transport against isolated process doubles. It requires Bash, jq, Git, Rust and Bun with the locked dependencies. Bun runs the TypeScript helper directly. The helper double includes a synthetic input response. Linux results measure the local orchestration path and cannot establish native Simulator latency. The Linux harness supports 1 to 16 devices.
 
 Replace FIRST and SECOND with the printed directory suffixes. The default is two lanes and 20 warm samples each. Use 1 to 999 samples. The demo builds the release binary and fixture, creates temporary lanes, waits for the initial counter and issues CLI taps concurrently across lanes. Each lane has a separate first tap with the helper already started. Subsequent taps reuse the input connection. The final counter must equal one plus the requested sample count. The exit handler releases the demo lanes.
 
@@ -64,3 +64,15 @@ For detailed operation spans without a CPU sampler, set `SIMGLEIS_TRACE_FILE` to
 SIMGLEIS_TRACE_FILE=run.jsonl simgleis dashboard
 jq -s '{traceEvents:sort_by(.ts)}' run.jsonl > run.trace.json
 ```
+
+## Comparing repeated runs
+
+Alternate the order of two builds on the same host. Keep the lane count, warm samples and profiling settings fixed. Collect each revision's report files in its own directory. Pool the original samples to avoid averaging percentiles.
+
+```sh
+just bench-summary before/*/report.json > before.json
+just bench-summary after/*/report.json > after.json
+just bench-compare before.json after.json
+```
+
+The summary includes per-run medians and p95s, the pooled metrics and sample count. It rejects duplicate lane sets and mixed revisions or host identifiers. Compare equal numbers of runs. A dirty Git label cannot distinguish edits to the same checkout, so record the exact builds separately.

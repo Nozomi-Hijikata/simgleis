@@ -1,0 +1,99 @@
+#!/usr/bin/env bash
+
+persistent() {
+    first=$(sg acquire --name one)
+    id=$(field .udid "$first")
+    assert_json '.name=="one" and .state=="ready"' <<< "$first"
+    sg up --lane one | assert_json ".udid==\"$id\""
+    reject up --lane one --agent other
+    reject tap --lane one --agent other .5 .5
+    reject release --lane one --agent other
+    sg --lane one install Fixture.app
+    sg --lane one launch dev.simgleis.LaneFixture -- --scenario buyer
+    sg inspect --lane one | assert_json '.elements[0].id=="buyer.open"'
+    reject tap --lane one 1.1 0
+    sg tap --lane one .5 .5
+    sg wait --lane one buyer.cart
+    sg screenshot --lane one -o proof.png
+    [[ $(tail -c 36 proof.png) == "$id" ]] || fail_assertion
+    reject screenshot --lane one -o proof.png
+    sg terminate --lane one dev.simgleis.LaneFixture
+    sg release --lane one
+    sg status | assert_json '.lanes==[]'
+}
+
+exclusive_device_lock() {
+    sg up; sg up --lane other
+    MODE=block "$binary" install Fixture.app &
+    child=$!
+    wait_file waiting
+    reject release
+    sg renew --lane other
+    touch unblock
+    wait "$child"
+    child=''
+    sg release
+}
+
+two_worktrees() {
+    git init -q
+    git -c user.name=Simulator -c user.email=test@example.org -c commit.gpgsign=false commit -q --allow-empty -m test
+    git worktree add -q --detach second HEAD
+    first=$(sg up)
+    second=$(cd second && sg up)
+    [[ $(field .name "$first") != "$(field .name "$second")" && $(field .udid "$first") != "$(field .udid "$second")" ]] || fail_assertion
+    [[ $(cd Fixture.app && sg renew | jq -r .name) == "$(field .name "$first")" ]] || fail_assertion
+    (cd second; reject release --lane "$(field .name "$first")"; sg release)
+    sg release
+}
+
+pool() {
+    warm=$(sg pool warm 1 | jq '.lanes[0]')
+    sg pool warm 1
+    [[ $(field .state "$warm") == idle ]] || fail_assertion
+    first=$(sg up --agent a --share)
+    id=$(field .udid "$first")
+    [[ $id == "$(field .udid "$warm")" ]] || fail_assertion
+    sg launch --agent a app -- buyer
+    sg release --agent a --pool
+    second=$(sg up --agent b)
+    [[ $(field .udid "$second") == "$id" && $(field .lease "$first") != "$(field .lease "$second")" ]] || fail_assertion
+    assert_json '.shared==false' <<< "$second"
+    [[ ! -e devices/$id/role ]] || fail_assertion
+    sg pool drain; sg renew --agent b; sg release --agent b --pool
+    sg pool drain
+    sg status | assert_json '.lanes==[]'
+    [[ $(grep -c '^create ' events) == 1 ]] || fail_assertion
+}
+
+resource_admission() {
+    export SIMGLEIS_MAX_LANES=2
+    sg up --agent one
+    sg run plan.json
+    [[ $(event_order 'create|delete') == 'create create delete create delete' ]] || fail_assertion
+    sg up --agent two
+    reject up --agent three
+    reject run plan.json
+    sg release --agent one
+    export SIMGLEIS_RESERVE_MB=999999999
+    reject up --agent three
+    sg status | assert_json '.capacity.free==0'
+    sg release --agent two
+}
+
+expiry_and_identity() {
+    id=$(sg up --ttl 1 | jq -r .udid)
+    sleep 1.1
+    reject renew
+    sg status | assert_json '.lanes[0].state=="expired"'
+    name=devices/$id/name
+    cp "$name" original
+    echo 'Other device' > "$name"
+    reject prune
+    [[ -f $name ]] || fail_assertion
+    mv original "$name"
+    sg prune
+    [[ ! -e $name ]] || fail_assertion
+}
+
+# Save binary responses directly. Never put PNG bytes in a shell variable.

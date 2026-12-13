@@ -9,13 +9,15 @@ import { WebSocketServer } from "ws";
 import assert from "node:assert/strict";
 const port = Number(process.argv[2]),
   device = process.argv[3];
-const event = (name) => appendFileSync("events", name + " " + device + "\n");
+const event = (name: string) =>
+  appendFileSync("events", name + " " + device + "\n");
 const path = "/helper/" + device;
 const server = createServer((req, res) => {
   assert.equal(req.url, path + "/stream.mjpeg");
   res.writeHead(200, {
     "Content-Type": "multipart/x-mixed-replace; boundary=frame",
   });
+  assert(process.env.TEST_JPEG);
   const data = readFileSync(process.env.TEST_JPEG);
   event("stream");
   const timer = setInterval(() => {
@@ -35,15 +37,16 @@ const server = createServer((req, res) => {
 });
 new WebSocketServer({ server, path: path + "/ws" }).on("connection", (ws) => {
   event("socket");
-  const send = (tag, obj) =>
+  const send = (tag: number, obj: object) =>
     ws.send(
       Buffer.concat([Buffer.from([tag]), Buffer.from(JSON.stringify(obj))]),
     );
   send(0x82, { width: 390, height: 844, orientation: "portrait" });
   let begin = true;
   ws.on("message", (buf) => {
+    assert(Buffer.isBuffer(buf));
     assert.equal(buf[0], 3);
-    const { type, x, y, ack } = JSON.parse(buf.subarray(1));
+    const { type, x, y, ack } = JSON.parse(buf.subarray(1).toString());
     assert.equal(type, begin ? "begin" : "end");
     assert(Math.abs(x - 0.5) < 0.01 && Math.abs(y - 0.5) < 0.01);
     begin = !begin;

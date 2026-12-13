@@ -1,3 +1,4 @@
+use crate::names::valid_name;
 use anyhow::{Context, Result, ensure};
 use serde::Deserialize;
 use std::{
@@ -37,13 +38,6 @@ pub enum Step {
     Screenshot(String),
 }
 
-pub fn valid_name(s: &str) -> bool {
-    s.len() <= 48
-        && s.starts_with(|c: char| c.is_ascii_lowercase())
-        && s.bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'_' | b'-'))
-}
-
 impl Lane {
     pub fn input(&self) -> bool {
         self.steps.iter().any(|s| !matches!(s, Step::Screenshot(_)))
@@ -52,9 +46,13 @@ impl Lane {
 
 impl Plan {
     pub fn load(path: &Path) -> Result<Self> {
-        let mut p: Self = serde_json::from_slice(
+        let plan: Self = serde_json::from_slice(
             &fs::read(path).with_context(|| format!("reading {}", path.display()))?,
         )?;
+        plan.validate(path.parent().unwrap_or(Path::new(".")))
+    }
+    fn validate(self, base: &Path) -> Result<Self> {
+        let mut p = self;
         ensure!(p.version == 1, "expected version 1");
         ensure!(!p.lanes.is_empty(), "empty plan");
         for value in [&p.device_type, &p.runtime, &p.bundle_id] {
@@ -99,10 +97,10 @@ impl Plan {
             p.app.extension().is_some_and(|s| s == "app"),
             "expected an .app directory"
         );
-        p.app = path.parent().unwrap_or(Path::new(".")).join(&p.app);
+        p.app = base.join(&p.app);
         if let Some(profile) = &mut p.slim_profile {
             ensure!(!profile.as_os_str().is_empty(), "empty slimProfile");
-            *profile = path.parent().unwrap_or(Path::new(".")).join(&profile);
+            *profile = base.join(&profile);
         }
         ensure!(
             p.requires.is_empty() || p.slim_profile.is_some(),
@@ -115,3 +113,6 @@ impl Plan {
         Ok(p)
     }
 }
+
+#[cfg(test)]
+mod tests;

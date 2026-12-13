@@ -8,9 +8,12 @@ import WebSocket from "ws";
 const [binary, name, mode] = process.argv.slice(2);
 const url = new URL(readFileSync("server.log", "utf8").trim());
 const token = url.hash.slice(1);
-const { lease } = JSON.parse(execFileSync(binary, ["status"])).lanes.find(
-  (l) => l.name === name,
+const { lanes }: { lanes: { name: string; lease: string }[] } = JSON.parse(
+  execFileSync(binary, ["status"], { encoding: "utf8" }),
 );
+const lane = lanes.find((l) => l.name === name);
+assert(lane, "expected active lane");
+const { lease } = lane;
 const connect = () =>
   new WebSocket("ws://" + url.host + "/live", { origin: url.origin });
 const deadline = setTimeout(() => {

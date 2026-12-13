@@ -14,30 +14,49 @@ setup:
 # Format Rust and dashboard sources.
 fmt:
     cargo fmt --all
-    bun run prettier --write src/dashboard tests/*.mjs
+    bun run --bun prettier --write src/dashboard/web tests tsconfig.json
 
 # Check formatting without modifying the working tree.
 fmt-check:
     if git ls-files --cached --others --exclude-standard -- '*.py' | grep .; then echo 'Use Bash for repository scripts' >&2; exit 1; fi
-    for script in scripts/*.sh tests/*.sh .claude/skills/simgleis/scripts/*.sh; do bash -n "$script"; done
+    for script in scripts/*.sh tests/*/*.sh .claude/skills/simgleis/scripts/*.sh; do bash -n "$script"; done
     cargo fmt --all -- --check
-    bun run prettier --check src/dashboard tests/*.mjs
+    bun run --bun prettier --check src/dashboard/web tests tsconfig.json
 
 # Check every Rust target and deny Clippy warnings.
 lint:
     cargo check --locked --all-targets
     cargo clippy --locked --all-targets -- -D warnings
 
-# Run the process-level simulator doubles. No Xcode required.
-test:
-    cargo test --locked
-    bash tests/commit_msg.sh
-    bash tests/profile.sh
+# Type-check every TypeScript test and simulator double without emitting JS.
+typecheck:
+    bun run --bun tsc --noEmit
 
-# Run the optional Chromium suite with Playwright.
-browser:
+# Test pure Rust behavior without external tools or simulators.
+unit:
+    cargo test --locked --bin simgleis
+
+# Exercise CLI, SQLite, transport and developer tools without a browser.
+integration:
+    cargo test --locked --test integration -- --test-threads=4
+    bash tests/integration/transport.sh "${CARGO_TARGET_DIR:-target}/debug/simgleis"
+    bash tests/integration/benchmark.sh "${CARGO_TARGET_DIR:-target}/debug/simgleis"
+    bash tests/integration/commit_msg.sh
+    bash tests/integration/profile.sh
+
+# Run the default browser-free test pyramid.
+test: unit integration
+
+# Exercise the real dashboard in Chromium against eight simulated devices.
+e2e:
     cargo build --locked
-    bash tests/dashboard.sh target/debug/simgleis
+    bash tests/e2e/dashboard.sh "${CARGO_TARGET_DIR:-target}/debug/simgleis"
+
+alias browser := e2e
+
+# Run the UIKit fixture on actual iOS Simulators on Apple Silicon.
+e2e-native:
+    bun run demo --stress
 
 # Check the current project files, including new non-ignored files.
 secrets:
@@ -48,7 +67,10 @@ staged:
     if betterleaks stdin --help | grep -F -- '--git-diff' >/dev/null; then git diff --cached --no-ext-diff --no-textconv --no-color -U0 | betterleaks stdin --git-diff --redact; else betterleaks git --pre-commit --staged --redact; fi
 
 # Run local checks without changing source files.
-check: fmt-check lint secrets test
+check: fmt-check lint typecheck secrets test
+
+# Include Chromium in the local checks.
+check-all: check e2e
 
 # Install the current checkout into Cargo's bin directory.
 install:
@@ -72,7 +94,7 @@ dashboard *args:
 
 # Compare two benchmark reports. Negative latency deltas mean faster calls.
 bench-compare baseline candidate:
-    jq -s -f scripts/compare.jq {{quote(baseline)}} {{quote(candidate)}}
+    jq -L scripts -s -f scripts/compare.jq {{quote(baseline)}} {{quote(candidate)}}
 
 # Summarize recent local operations, optionally filtered by lane.
 [positional-arguments]
@@ -92,3 +114,8 @@ profile *args="dashboard":
 # Inspect the recording directory printed by just profile.
 profile-report directory:
     bash scripts/profile.sh report {{quote(directory)}}
+
+# Pool raw samples across matching runs. The resulting JSON supports bench-compare.
+[positional-arguments]
+bench-summary +reports:
+    jq -L scripts -s -f scripts/summary.jq -- "$@"
