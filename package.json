@@ -1,6 +1,8 @@
 {
   "name": "simgleis",
+  "packageManager": "bun@1.4.5",
   "private": true,
+  "workspaces": ["web"],
   "scripts": {
     "demo": "bash scripts/demo.sh",
     "simgleis": "cargo run --locked --release --"

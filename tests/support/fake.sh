@@ -95,6 +95,14 @@ case ${0##*/} in
         esac
         action=$1
         shift
+        if [[ $action == gesture ]]; then
+            jq -e 'length==13 and .[0].type=="begin" and .[-1].type=="end"' <<<"$1" >/dev/null
+            [[ $2 == --raw && $3 == --url && $5 == -d ]] || exit 1
+            exit 0
+        elif [[ $action == type ]]; then
+            [[ $1 == --stdin && $2 == --url && $4 == -d && $(cat) == "hello test" ]] || exit 1
+            exit 0
+        fi
         if [[ $action == tap ]]; then
             jq -ne --argjson x "$1" --argjson y "$2" '$x>0.49 and $x<0.51 and $y>0.49 and $y<0.51' >/dev/null
             shift 2

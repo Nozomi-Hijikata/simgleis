@@ -1,4 +1,5 @@
 mod api;
+mod control;
 mod live;
 use crate::lanes::{Owner, Registry, Screens};
 use anyhow::Result;
@@ -16,6 +17,7 @@ use uuid::Uuid;
 
 #[derive(Clone)]
 struct App {
+    updates: watch::Sender<serde_json::Value>,
     feeds: Arc<live::Feeds>,
     screens: Arc<Screens>,
     reg: Registry,
@@ -26,6 +28,16 @@ struct App {
     abort: watch::Receiver<bool>,
 }
 
+impl App {
+    fn local(&self, headers: &HeaderMap) -> bool {
+        headers
+            .get(header::HOST)
+            .is_some_and(|h| h == self.host.as_str())
+            && headers
+                .get(header::ORIGIN)
+                .is_some_and(|h| h == format!("http://{}", self.host).as_str())
+    }
+}
 async fn index(State(app): State<App>) -> impl IntoResponse {
     const POLICY: &str = concat!(
         "default-src 'none'; script-src 'self'; style-src 'self'; ",
@@ -39,7 +51,7 @@ async fn index(State(app): State<App>) -> impl IntoResponse {
             ),
             (header::REFERRER_POLICY, "no-referrer".to_owned()),
         ],
-        Html(include_str!("web/index.html")),
+        Html(include_str!("dist/index.html")),
     )
 }
 
@@ -64,41 +76,47 @@ pub async fn serve(
     let host = listener.local_addr()?.to_string();
     let token = Uuid::new_v4().to_string();
     let url = format!("http://{host}/#{token}");
+    let updates = control::monitor(reg.clone(), owner.clone(), abort.clone());
     let router = Router::new()
         .route("/", get(index))
         .route(
             "/dashboard.css",
-            get(async || asset("text/css; charset=utf-8", include_str!("web/dashboard.css"))),
+            get(async || {
+                asset(
+                    "text/css; charset=utf-8",
+                    include_str!("dist/dashboard.css"),
+                )
+            }),
         )
         .route(
             "/dashboard.js",
             get(async || {
                 asset(
                     "text/javascript; charset=utf-8",
-                    concat!(
-                        include_str!("web/common.js"),
-                        "\n",
-                        include_str!("web/grid.js"),
-                        "\n",
-                        include_str!("web/detail.js"),
-                        "\n",
-                        include_str!("web/app.js")
-                    ),
+                    include_str!("dist/dashboard.js"),
                 )
             }),
         )
         .route(
-            "/live.js",
+            "/licenses",
             get(async || {
                 asset(
-                    "text/javascript; charset=utf-8",
-                    include_str!("web/live.js"),
+                    "text/plain; charset=utf-8",
+                    concat!(
+                        include_str!("dist/licenses.md"),
+                        "\n\n## Tailwind CSS\n\n",
+                        include_str!("tailwind.LICENSE")
+                    ),
                 )
             }),
         )
         .route("/api", post(api::handle))
+        .route("/api/v1", post(api::handle))
+        .route("/ws/v1/control", get(control::open))
+        .route("/ws/v1/video/{lane}", get(live::open))
         .route("/live", get(live::open))
         .with_state(App {
+            updates,
             abort: abort.clone(),
             feeds: Arc::default(),
             screens: Arc::new(Screens::new()),

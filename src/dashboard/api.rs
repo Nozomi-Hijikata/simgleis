@@ -1,5 +1,6 @@
 use super::App;
 use crate::lanes::{Action, web_action};
+use crate::protocol::Request;
 use anyhow::Result;
 use axum::{
     Json,
@@ -7,31 +8,7 @@ use axum::{
     http::{HeaderMap, StatusCode, header},
     response::{IntoResponse, Response},
 };
-use serde::Deserialize;
 use std::hash::{DefaultHasher, Hasher};
-
-#[derive(Deserialize)]
-#[serde(tag = "op", rename_all = "lowercase", deny_unknown_fields)]
-pub(super) enum Request {
-    List,
-    Screen {
-        name: String,
-        lease: String,
-    },
-    Inspect {
-        name: String,
-        lease: String,
-    },
-    Tap {
-        name: String,
-        lease: String,
-        x: f64,
-        y: f64,
-        #[serde(default)]
-        raw: bool,
-    },
-}
-
 pub(super) async fn handle(
     State(app): State<App>,
     headers: HeaderMap,
@@ -50,11 +27,24 @@ pub(super) async fn handle(
         return StatusCode::FORBIDDEN.into_response();
     }
     let result: Result<Response> = async {
+        let trace = matches!(req, Request::Trace { .. });
         let (name, lease, action) = match req {
             Request::List => {
                 let mut status = app.reg.status(&app.owner).await?;
                 status["viewOnly"] = app.view_only.into();
                 return Ok(Json(status).into_response());
+            }
+            Request::Create { name } => {
+                app.reg.create_lane(&app.owner, &name).await?;
+                return Ok(Json(serde_json::json!({})).into_response());
+            }
+            Request::Release { name, lease } => (name, lease, Action::Release { pool: false }),
+            Request::Install { name, lease, app } => {
+                (name, lease, Action::Install { app: app.into() })
+            }
+            Request::Stats { name, lease } | Request::Trace { name, lease } => {
+                app.reg.check_lane(&app.owner, &name, &lease).await?;
+                return Ok(Json(app.reg.history(Some(&name), 100, trace).await?).into_response());
             }
             Request::Screen { name, lease } => {
                 let data = app

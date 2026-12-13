@@ -60,6 +60,7 @@ async fn execute(
                 if !acquire(
                     &reg,
                     Request {
+                        create_only: false,
                         owner: &owner,
                         name: &format!("warm-{}", Uuid::new_v4()),
                         spec: &spec,
@@ -84,6 +85,7 @@ async fn execute(
             acquire(
                 &reg,
                 Request {
+                    create_only: false,
                     owner: &owner,
                     name,
                     spec: &spec,

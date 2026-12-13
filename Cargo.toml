@@ -27,3 +27,6 @@ sqlx = { version = "0.8.6", default-features = false, features = ["sqlite", "run
 inherits = "release"
 debug = 1
 strip = false
+
+[dev-dependencies]
+ts-rs = { version="11", features=["no-serde-warnings"] }

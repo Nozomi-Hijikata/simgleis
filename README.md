@@ -109,6 +109,8 @@ For multiple agents in the same worktree, set a different `SIMGLEIS_AGENT` in ea
 
 ### Dashboard
 
+Press **⌘K** or **Ctrl+K** to find a device or switch themes. Drag a grip to reorder lanes. Check multiple tiles to install an app or release owned devices. Release deletes device data. Use the inspector for swipes, ASCII input, per-lane stats and trace downloads.
+
 Select **Live** in the Grid refresh menu to stream visible devices, or press **Live** in Detail to watch just one. Tap mode keeps the video running. The first tap opens an input connection that subsequent CLI and dashboard taps reuse for that lease.
 
 Grid refreshes visible screens every three seconds by default. Press **/** to filter, **F** to focus or **R** to refresh. Pick a screen and use **←** and **→** to move through matching devices. Enable **Follow** for one-second snapshots while idle. See the [dashboard guide](docs/lanes.md#dashboard-and-background-behavior) for controls and sharing.
@@ -164,10 +166,12 @@ just fmt
 just check
 ```
 
-Run `just unit`, `just integration` or `just e2e` to select a layer. Use `just check-all` to include Chromium. See the [test pyramid](docs/development.md#test-pyramid) for setup and focused reruns.
+Run `just unit`, `just integration` or `just e2e` to select a layer. Use `just check-all` to include Chromium. See [dashboard development](docs/development.md#dashboard-development) and the [test pyramid](docs/development.md#test-pyramid) for setup and focused reruns.
 
 ## License
 
+
+The embedded React console includes [third-party notices](src/dashboard/dist/licenses.md) and the [Tailwind CSS license](src/dashboard/tailwind.LICENSE). The running dashboard serves these at `/licenses`.
 
 The original simgleis code is [MIT licensed](LICENSE). The repository contains dependency manifests and lockfiles. Users install the tools below separately. Their licenses still apply. Review the [Xcode and Apple SDKs Agreement](https://www.apple.com/legal/sla/docs/xcode.pdf) for your use of Apple software. The input helper in serve-sim 0.1.50 loads private Apple frameworks. The view-only dashboard uses simctl directly.
 
