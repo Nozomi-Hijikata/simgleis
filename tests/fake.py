@@ -37,6 +37,9 @@ elif tool == "xcrun":
     simctl, action, arg, *rest = args
     assert simctl == "simctl"
     if action == "list":
+        if mode == "inventory":
+            event("inventory")
+            time.sleep(0.2)
         data = {"devicetypes": [{"identifier": plan["deviceType"]}],
                 "runtimes": [{"identifier": plan["runtime"], "isAvailable": mode != "missing"}],
                 "devices": {"ios": snapshot()}}
@@ -126,6 +129,8 @@ elif tool == "serve-sim":
                 sys.exit(1)
         else:
             assert args[0] == "ax"
+            if mode == "broken-ax":
+                sys.exit(1)
             key = "open"
             if (device / "tap").exists():
                 key = {"buyer": "cart", "seller": "inventory"}[role]

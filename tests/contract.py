@@ -2,6 +2,7 @@
 import json
 import http.client
 from urllib.parse import urlsplit
+from concurrent.futures import ThreadPoolExecutor
 import runpy
 import os
 from pathlib import Path
@@ -116,6 +117,20 @@ class Contract(unittest.TestCase):
         self.invoke("inspect", code=2)
         self.invoke("release")
 
+    def test_verified_tap(self):
+        self.invoke("up")
+        self.invoke("launch", "app", "--", "buyer")
+        self.invoke("tap-id", "buyer.open", "--wait-for", "buyer.cart")
+        self.assertEqual([e.split()[0] for e in self.events()
+                          if e.startswith(("helper ", "tap ", "ax "))],
+                         ["helper", "ax", "tap", "ax"])
+        self.invoke("release")
+        self.invoke("up")
+        self.invoke("launch", "app", "--", "buyer")
+        self.invoke("tap", ".5", ".5", "--wait-for", "buyer.cart", mode="broken-ax", code=2)
+        self.assertEqual(sum(e.startswith("tap ") for e in self.events()), 2)
+        self.invoke("release")
+
     def test_element_tap(self):
         self.invoke("up")
         self.invoke("launch", "app", "--", "buyer")
@@ -151,7 +166,7 @@ demo=runpy.run_path(sys.argv[1])
 demo['interactive'].__globals__.update(BINARY=Path(sys.argv[2]), APP=Path('Fixture.app'))
 plan=demo['demo_plan']('com.apple.CoreSimulator.SimRuntime.iOS-18-5',
                        'com.apple.CoreSimulator.SimDeviceType.iPhone-16',False)
-demo['interactive'](plan,2)
+demo['interactive'](plan,2,devices=4)
 """
         with sp.Popen([sys.executable, "-c", script, ROOT / "scripts/demo.py", BIN],
                       cwd=self.root, env=self.env, stdout=sp.PIPE, text=True) as proc:
@@ -161,7 +176,7 @@ demo['interactive'](plan,2)
                         break
                 else:
                     self.fail("demo dashboard did not start")
-                self.assertEqual(len(json.loads(self.invoke("status"))["lanes"]), 2)
+                self.assertEqual(len(json.loads(self.invoke("status"))["lanes"]), 4)
                 proc.send_signal(signal.SIGINT)
                 self.assertEqual(proc.wait(timeout=10), 0)
                 self.assertEqual(json.loads(self.invoke("status"))["lanes"], [])
@@ -237,11 +252,12 @@ demo['interactive'](plan,2)
     def test_view_only_dashboard(self):
         (self.root / "serve-sim").unlink()
         lanes = [json.loads(self.invoke("up", "--lane", n)) for n in ("buyer","seller")]
-        with sp.Popen([BIN, "dashboard", "--view-only"], cwd=self.root, env=self.env,
+        with sp.Popen([BIN, "dashboard", "--view-only"], cwd=self.root, env=dict(self.env, MODE="inventory"),
                       stdout=sp.PIPE, text=True) as proc:
             try:
                 url = urlsplit(proc.stdout.readline().strip())
-                def request(op, lane=None, expected=200):
+                tags = {}
+                def request(op, lane=None, expected=200, tag=""):
                     conn = http.client.HTTPConnection(url.hostname, url.port, timeout=8)
                     body = {"op": op}
                     if lane:
@@ -249,19 +265,25 @@ demo['interactive'](plan,2)
                     if op == "tap":
                         body.update(x=0.5, y=0.5)
                     conn.request("POST", "/api", json.dumps(body),
-                                 {"Content-Type": "application/json", "X-Simgleis": url.fragment})
+                                 {"Content-Type": "application/json", "X-Simgleis": url.fragment, "X-Simgleis-Frame": tag})
                     resp = conn.getresponse()
+                    if lane and resp.getheader("X-Simgleis-Frame"):
+                        tags[lane["name"]] = resp.getheader("X-Simgleis-Frame")
                     data = resp.read()
                     conn.close()
                     self.assertEqual(resp.status, expected, data)
                     return data
                 self.assertTrue(json.loads(request("list"))["viewOnly"])
-                for lane in lanes:
-                    self.assertTrue(request("screen", lane).endswith(lane["udid"].encode()))
+                with ThreadPoolExecutor(max_workers=2) as pool:
+                    frames = list(pool.map(lambda lane: request("screen", lane), lanes))
+                self.assertEqual(self.events().count("inventory"), 1)
+                for lane, frame in zip(lanes, frames):
+                    self.assertTrue(frame.endswith(lane["udid"].encode()))
+                    self.assertEqual(request("screen", lane, 204, tags[lane["name"]]), b"")
                     request("tap", lane, 403)
                     request("inspect", lane, 403)
                 self.invoke("release", "--lane", "buyer")
-                request("screen", lanes[0], 409)
+                request("screen", lanes[0], 409, tags["buyer"])
                 self.assertTrue(request("screen", lanes[1]).endswith(lanes[1]["udid"].encode()))
             finally:
                 proc.terminate()

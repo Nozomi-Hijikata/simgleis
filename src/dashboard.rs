@@ -1,4 +1,4 @@
-use crate::lanes::{Action, Owner, Registry, web_action};
+use crate::lanes::{Action, Owner, Registry, Screens, web_action};
 use anyhow::Result;
 use axum::{
     Json, Router,
@@ -8,11 +8,16 @@ use axum::{
     routing::{get, post},
 };
 use serde::Deserialize;
+use std::{
+    hash::{DefaultHasher, Hasher},
+    sync::Arc,
+};
 use tokio::{net::TcpListener, sync::watch};
 use uuid::Uuid;
 
 #[derive(Clone)]
 struct App {
+    screens: Arc<Screens>,
     reg: Registry,
     owner: Owner,
     token: String,
@@ -60,19 +65,50 @@ async fn api(State(app): State<App>, headers: HeaderMap, Json(req): Json<Request
                 status["viewOnly"] = app.view_only.into();
                 return Ok(Json(status).into_response());
             }
-            Request::Screen { name, lease } => (name, lease, Action::Screenshot { output: None }),
+            Request::Screen { name, lease } => {
+                let data = app
+                    .screens
+                    .read(&app.reg, &app.owner, &name, &lease)
+                    .await?;
+                // A freshness hint only. Always authorize and capture before comparing.
+                let mut digest = DefaultHasher::new();
+                digest.write(lease.as_bytes());
+                digest.write(&data);
+                let tag = format!("{:016x}", digest.finish());
+                if headers
+                    .get("x-simgleis-frame")
+                    .is_some_and(|v| v == tag.as_str())
+                {
+                    return Ok(StatusCode::NO_CONTENT.into_response());
+                }
+                return Ok((
+                    [
+                        (header::CONTENT_TYPE, "image/png"),
+                        (header::CACHE_CONTROL, "no-store"),
+                        (
+                            header::HeaderName::from_static("x-simgleis-frame"),
+                            tag.as_str(),
+                        ),
+                    ],
+                    data,
+                )
+                    .into_response());
+            }
             Request::Inspect { name, lease } => (name, lease, Action::Inspect),
-            Request::Tap { name, lease, x, y } => (name, lease, Action::Tap { x, y }),
-        };
-        let mime = if matches!(action, Action::Screenshot { .. }) {
-            "image/png"
-        } else {
-            "application/json"
+            Request::Tap { name, lease, x, y } => (
+                name,
+                lease,
+                Action::Tap {
+                    x,
+                    y,
+                    wait_for: None,
+                },
+            ),
         };
         let data = web_action(&app.reg, &app.owner, &name, &lease, action).await?;
         Ok((
             [
-                (header::CONTENT_TYPE, mime),
+                (header::CONTENT_TYPE, "application/json"),
                 (header::CACHE_CONTROL, "no-store"),
             ],
             data,
@@ -85,7 +121,7 @@ async fn api(State(app): State<App>, headers: HeaderMap, Json(req): Json<Request
 
 async fn index() -> impl IntoResponse {
     const POLICY: &str = concat!(
-        "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; ",
+        "default-src 'none'; script-src 'self'; style-src 'self'; ",
         "img-src blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'"
     );
     (
@@ -93,7 +129,17 @@ async fn index() -> impl IntoResponse {
             (header::CONTENT_SECURITY_POLICY, POLICY),
             (header::REFERRER_POLICY, "no-referrer"),
         ],
-        Html(include_str!("dashboard.html")),
+        Html(include_str!("dashboard/index.html")),
+    )
+}
+
+fn asset(mime: &'static str, content: &'static str) -> impl IntoResponse {
+    (
+        [
+            (header::CONTENT_TYPE, mime),
+            (header::CACHE_CONTROL, "no-cache"),
+        ],
+        content,
     )
 }
 
@@ -110,8 +156,27 @@ pub async fn serve(
     let url = format!("http://{host}/#{token}");
     let router = Router::new()
         .route("/", get(index))
+        .route(
+            "/dashboard.css",
+            get(async || {
+                asset(
+                    "text/css; charset=utf-8",
+                    include_str!("dashboard/dashboard.css"),
+                )
+            }),
+        )
+        .route(
+            "/dashboard.js",
+            get(async || {
+                asset(
+                    "text/javascript; charset=utf-8",
+                    include_str!("dashboard/dashboard.js"),
+                )
+            }),
+        )
         .route("/api", post(api))
         .with_state(App {
+            screens: Arc::new(Screens::new()),
             reg,
             owner,
             token,

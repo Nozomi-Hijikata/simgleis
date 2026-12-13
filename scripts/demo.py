@@ -68,10 +68,11 @@ def demo_plan(runtime, device, stress):
     return plan
 
 
-def interactive(plan, jobs, view_only=False):
+def interactive(plan, jobs, view_only=False, devices=2):
     """Stage the fixture on fresh named lanes. Only release this demo's devices."""
     suffix = uuid.uuid4().hex[:10]
-    names = [f"{lane['name']}-{suffix}" for lane in plan["lanes"]]
+    lanes = [plan["lanes"][i % len(plan["lanes"])] for i in range(devices)]
+    names = [f"{lane['name']}-{suffix}-{i + 1}" for i, lane in enumerate(lanes)]
 
     def stage(item):
         name, lane = item
@@ -85,8 +86,8 @@ def interactive(plan, jobs, view_only=False):
     print("Demo lanes:", *names, flush=True)
     try:
         with ThreadPoolExecutor(max_workers=jobs) as pool:
-            list(pool.map(stage, zip(names, plan["lanes"])))
-        print("Open the local URL below. Ctrl-C releases both demo lanes.", flush=True)
+            list(pool.map(stage, zip(names, lanes)))
+        print("Open the local URL below. Ctrl-C releases the demo lanes.", flush=True)
         # The Rust server handles SIGINT and finishes any in-flight action.
         server = sp.Popen([BINARY, "dashboard"] + (["--view-only"] if view_only else []))
         try:
@@ -109,8 +110,9 @@ def interactive(plan, jobs, view_only=False):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--interactive", action="store_true", help="stage two devices and serve the dashboard")
-    parser.add_argument("--view-only", action="store_true", help="stage two devices with simctl only and print a read-only dashboard URL")
+    parser.add_argument("--interactive", action="store_true", help="stage devices and serve the dashboard")
+    parser.add_argument("--view-only", action="store_true", help="stage devices with simctl only and print a read-only dashboard URL")
+    parser.add_argument("--devices", type=int, help="dashboard device count (default 2)")
     parser.add_argument("--jobs", type=int, default=2)
     parser.add_argument("--stress", action="store_true", help="assert all 30 buyer and 35 seller taps")
     parser.add_argument("--runtime", help="exact iOS runtime identifier")
@@ -119,6 +121,8 @@ def main():
     args = parser.parse_args()
     if args.view_only:
         args.interactive = True
+    if args.devices is not None and (not args.interactive or args.devices < 1):
+        parser.error("--devices requires a positive count and --interactive or --view-only")
     if args.interactive and (args.stress or args.prepare_only):
         parser.error("--interactive cannot be combined with --stress or --prepare-only")
     if sys.platform != "darwin":
@@ -144,7 +148,7 @@ def main():
     path.write_text(json.dumps(plan, indent=2) + "\n")
     sp.run([BINARY, "check", path], check=True)
     if args.interactive:
-        interactive(plan, args.jobs, args.view_only)
+        interactive(plan, args.jobs, args.view_only, args.devices or 2)
     elif not args.prepare_only:
         os.execv(BINARY, [str(BINARY), "run", str(path), "--jobs", str(args.jobs)])
 

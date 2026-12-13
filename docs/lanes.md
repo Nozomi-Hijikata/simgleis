@@ -22,8 +22,7 @@ simgleis install "$APP_PATH"
 simgleis launch "$BUNDLE_ID" -- --scenario buyer
 simgleis inspect
 simgleis wait buyer.open
-simgleis tap-id buyer.open
-simgleis wait buyer.cart
+simgleis tap-id buyer.open --wait-for buyer.cart
 simgleis screenshot -o cart.png
 simgleis terminate "$BUNDLE_ID"
 simgleis release
@@ -55,20 +54,37 @@ simgleis release --lane login-flow --pool
 | --- | --- |
 | `up` or `acquire` | Resume the same lease or claim a compatible clean device. Otherwise create one. Use `--device` and `--runtime` with exact identifiers to override the default iPhone on the newest available iOS runtime. |
 | `status` or `list` | Print JSON for persistent devices, ownership, state, expiry and capacity. Batch slots appear as a count. |
-| `tap X Y` | Send one normalized tap. Top left is (0, 0), bottom right is (1, 1). |
+| `tap X Y [--wait-for ID]` | Send one normalized tap. Top left is (0, 0), bottom right is (1, 1). |
 | `inspect` | Print a fresh serve-sim accessibility snapshot as JSON. |
-| `tap-id ID` | Resolve one enabled element in a fresh snapshot and tap its center. Missing, ambiguous or off-screen centers fail. Verify the effect with a separate assertion. |
+| `tap-id ID [--wait-for RESULT]` | Resolve one enabled element in a fresh snapshot and tap its center. Missing, ambiguous or off-screen centers fail. Use --wait-for to verify an expected identifier. |
 | `wait ID` | Poll for an exact accessibility identifier for up to ten seconds. |
 | `release` or `down` | Shut down and delete the selected device. `--pool` erases its data and reboots it for reuse. |
 | `pool warm 2` | Bring the number of matching ready reserves up to two. Accepts the same runtime and device flags as up. |
 | `pool drain` | Delete idle reserves across the registry. |
 | `prune` | Delete expired lanes, skipping busy devices. Add `--idle` to also delete all idle reserves. |
 
+### Verify a tap
+
+`simgleis tap 0.5 0.5 --wait-for buyer.cart` and `simgleis tap-id buyer.open --wait-for buyer.cart` hold one lane lock from dispatch through verification. The wait polls for an exact accessibility identifier for up to ten seconds. Pick an identifier that only appears after the transition. If the result is already present, an immediate match cannot prove the tap caused it. After any failure, inspect the current state before deciding whether to retry. The CLI never repeats a tap automatically.
+
 ## Dashboard and background behavior
 
 Run `simgleis dashboard` and open the printed loopback URL including its fragment. Use `--port 8484` for a fixed port. Keep this URL private. Each server generates a new random access token. Ctrl-C stops the server and leaves persistent devices in place. The interactive demo additionally releases its own temporary lanes on exit.
 
 The device list refreshes every five seconds. **Grid** opens by default when at least two ready lanes are accessible. Grid uses the full window width and chooses the column count from the available width and height. Screens keep their aspect ratio. Narrow tiles move the agent name to the hover tooltip and keep the device and capture time below the screen. On smaller displays, scroll vertically to see additional rows. Only your own and explicitly shared ready devices appear. The grid requests independent screenshots, so capture times can differ. It refreshes every three seconds by default. Choose an auto-refresh interval of 1, 3 or 5 seconds or select **Auto-refresh off**. This setting applies only to Grid. **Refresh** requests another set of images even while paused. Hidden tabs suspend automatic captures.
+
+| Control | Effect |
+| --- | --- |
+| `/` | Filter Grid by lane name, agent, model, runtime or UDID. |
+| Auto layout | Pick a column count or let Grid choose. Narrow screens cap the count to keep devices legible. |
+| `F` | Hide the header and metrics to give the screens more room. |
+| `R` | Refresh visible devices or the selected Detail screen when input is disarmed. |
+| `←` and `→` | Switch between matching devices in Detail. |
+| Follow | Check Detail every second while idle. Pauses during input, while armed and in hidden tabs. Switching devices stops Follow. |
+| `T` | Arm or cancel a single tap in an interactive dashboard. |
+| `Esc` | Cancel an armed tap first, then return to Grid or exit Focus. |
+
+Grid loads a tile when it becomes visible. Filtered and offscreen tiles skip periodic work. Each visible refresh still captures a new PNG. When its bytes are identical, the browser keeps the decoded image and updates the capture time.
 
 Select a card to open **Detail**. The selection itself sends no input. Use **Capture** for a fresh still or **Inspect UI** for accessibility data. **Tap mode** arms a single click and starts a capture immediately after dispatch. For fast captures, a second still around 450 ms after dispatch helps show completed animations. You can act on the first image immediately. Switching devices or starting another action discards any pending update. A still can become stale if the app moves. Check the result before issuing another tap.
 

@@ -1,0 +1,15 @@
+pre-commit:
+  parallel: true
+  commands:
+    secrets:
+      run: just staged
+    formatting:
+      glob: "*.{rs,css,html,js}"
+      run: just fmt-check
+
+pre-push:
+  commands:
+    lint:
+      run: just lint
+    tests:
+      run: just test

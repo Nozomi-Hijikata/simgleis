@@ -1,12 +1,59 @@
 # simgleis
 
-Give each coding agent a persistent iOS Simulator on one Mac. Run commands from a Git worktree to resume its device, inspect the app and send taps. Use disposable lanes for repeatable multi-device tests. *Gleis* is German for railway track.
+One iOS Simulator per coding agent.
 
-**0.2.0 · Experimental.** The CLI and local dashboard have been tested with simulator doubles. Native input, UIKit and desktop focus still need verification on a Mac.
+Run several agents on the same Mac, give each Git worktree its own device, and watch them side by side in your browser.
+
+```sh
+cargo install --locked --git https://github.com/Nozomi-Hijikata/simgleis.git --branch main simgleis
+simgleis up
+simgleis dashboard --view-only
+```
+
+![Four simulator lanes in the local dashboard](docs/dashboard.png)
+
+*Dashboard preview with simulated buyer and seller screens.*
+
+A **lane** keeps a simulator, its owner and its lease together. Run `simgleis up` again in the same worktree to resume it. Open the URL printed by the dashboard to see the screen. Run `simgleis release` when you're done.
+
+## Features
+
+- Keep a device across CLI calls. Install, launch, inspect, tap and capture screenshots.
+- Watch several lanes in Grid or follow one agent in Detail. Filter by lane, agent, device, runtime or UDID.
+- Tap an accessibility identifier and wait for the result under one lane lock.
+- Reuse erased, prebooted simulators and limit new allocations based on available memory.
+- Run disposable test plans in parallel and keep screenshots, logs and a JSON report.
+- Monitor devices with Xcode alone using `--view-only`. The dashboard binds to loopback.
+
+## Why?
+
+Two agents working on checkout and inventory can both have a booted iPhone. A command targeting whichever device happens to be booted can send a tap to the wrong app. simgleis records the device ID and checks its generated name before acting. An agent in another worktree gets a separate lane by default.
+
+## Install
+
+Use a Mac with full Xcode selected, an installed iOS Simulator runtime and Rust 1.90 or newer. Open Xcode once to install its components. Check `xcrun simctl list runtimes` before starting a lane.
+
+The Cargo command above installs the CLI and embedded dashboard. For taps, accessibility queries and waits, install Node.js 22 or 24 and the pinned input helper on Apple Silicon.
+
+```sh
+bun add --global serve-sim@0.1.50
+export PATH="$HOME/.cargo/bin:$HOME/.bun/bin:$PATH"
+simgleis --version
+serve-sim --version
+```
+
+### Update
+
+```sh
+cargo install --locked --force --git https://github.com/Nozomi-Hijikata/simgleis.git --branch main simgleis
+simgleis --version
+```
+
+Restart running dashboards to load the new UI. Check `which -a simgleis` if an older checkout takes precedence. To install a specific revision, replace `--branch main` with `--rev COMMIT_SHA`. From a checkout, use `just install` for local changes or `just update` for the latest main.
 
 ## Try two simulators
 
-Use an Apple Silicon Mac with full Xcode selected, an installed iOS Simulator runtime (iOS 16+), Rust 1.90+ with Cargo, Python 3.9+, Bun 1.3+, and Node.js 22 or 24. Open Xcode once to finish installing components. Check that `xcrun simctl list runtimes` lists an available iOS runtime.
+The [demo](scripts/demo.py) builds and signs a [UIKit fixture](fixture/LaneFixture.swift) for an installed iOS 16+ runtime. It needs Python 3.9+ and Bun 1.3+ for the interactive workflow. The checkout uses its local copy of serve-sim.
 
 ```sh
 git clone https://github.com/Nozomi-Hijikata/simgleis.git
@@ -15,21 +62,35 @@ bun install --frozen-lockfile
 bun run demo --interactive
 ```
 
-Bun installs the pinned serve-sim package and runs the project scripts. The serve-sim executable uses Node.js.
+Open the printed URL. Select the buyer, press **T**, then click **Open cart**. Check that the buyer counter advances and the seller stays unchanged. Press **Esc** to return to Grid. Ctrl-C releases the demo lanes.
 
-The [demo](scripts/demo.py) builds the release CLI and a [UIKit app](fixture/LaneFixture.swift), signs the app locally, and generates `build/demo.json` for an installed iPhone type and runtime. No Xcode project, signing team, or physical phone is needed.
+```sh
+# Eight devices, with two setup jobs at a time. Memory limits still apply.
+SIMGLEIS_MAX_LANES=8 bun run demo --interactive --devices 8 --jobs 2
 
-Open the local URL printed by the demo. **Grid** shows both screens together, refreshing every three seconds. Select a device to open **Detail**, enable **Tap mode** and click the center button. Check the counter and use **Inspect UI** to read the accessibility tree. Ctrl-C shuts down the server and releases the demo devices.
+# Read-only demo without Bun, Node.js or serve-sim
+python3 scripts/demo.py --view-only --devices 2
 
-### Monitor without input tools
+# Repeatable two-lane test with automatic cleanup
+bun run demo
+```
 
-For a read-only two-device demo, run `python3 scripts/demo.py --view-only`. It builds and launches the fixture with Xcode and serves local simctl snapshots. This path skips Bun, Node.js, serve-sim and simslim. It cannot perform accessibility assertions or tap an app.
+## CLI
 
-To monitor existing persistent lanes, run `simgleis dashboard --view-only`. The grid shows your own and explicitly shared ready devices. Choose a 1, 3 or 5 second interval, or pause and refresh manually. See [dashboard controls](docs/lanes.md#dashboard-and-background-behavior).
+| Command | Purpose |
+| --- | --- |
+| `simgleis up` | Acquire or resume the current lane |
+| `simgleis status` | Show all leases and capacity as JSON |
+| `simgleis dashboard` | Print a private dashboard URL |
+| `simgleis inspect` | Read the current accessibility tree |
+| `simgleis tap-id ID --wait-for RESULT` | Tap once and verify a visible identifier |
+| `simgleis screenshot -o proof.png` | Save a PNG without overwriting a file |
+| `simgleis release --pool` | Erase the device and keep it warm |
+| `simgleis release` | Delete the current device |
 
-## Drive an agent lane
+### Examples
 
-From the checkout, prepare the fixture and expose the CLI and its input helper to the current shell.
+Run the buyer flow from the checkout. The fixture build also generates `build/demo.json` for the installed runtime.
 
 ```sh
 bun run demo --prepare-only
@@ -38,56 +99,33 @@ simgleis up
 simgleis install build/LaneFixture.app
 simgleis launch dev.simgleis.LaneFixture -- --scenario buyer
 simgleis wait buyer.open
-simgleis tap-id buyer.open
-simgleis wait buyer.cart
+simgleis tap-id buyer.open --wait-for buyer.cart
 simgleis screenshot
 simgleis release
 ```
 
-Run `simgleis up` from different Git worktrees to allocate independent devices. Set a distinct `SIMGLEIS_AGENT` in each shell if agents share a worktree. Use `simgleis status` to see leases and memory headroom. Start `simgleis dashboard` to inspect existing lanes. See [persistent lanes, sharing and capacity](docs/lanes.md).
+For multiple agents in the same worktree, set a different `SIMGLEIS_AGENT` in each shell. Use `simgleis up --share` to let another local dashboard owner see and control a lane. Revoke access with `simgleis up --private`.
 
-## Run disposable tests
+### Dashboard
 
-Run `bun run demo` for an automated two-lane check. The buyer opens a cart and the seller opens inventory. Each lane checks its scenario, taps the center button, waits for exactly one tap and verifies the resulting page. The run deletes the devices it created and keeps the results. Look for two lines with `passed  cleanup=passed` and a path to `report.json`.
+Grid refreshes visible screens every three seconds by default. Press **/** to filter, **F** to focus or **R** to refresh. Pick a screen and use **←** and **→** to move through matching devices. Enable **Follow** for one-second snapshots while idle. See the [dashboard guide](docs/lanes.md#dashboard-and-background-behavior) for controls and sharing.
 
-| Output relative to the run directory | What to check |
-| --- | --- |
-| `buyer/cart.png` | Buyer, Taps: 1, Cart opened |
-| `seller/inventory.png` | Seller, Taps: 1, Inventory opened |
-| `report.json` | Distinct UDIDs, overlapping lane intervals and successful cleanup |
-| `<lane>/helper.log` | Helper diagnostics if input fails |
+### Batch runs
 
-### Repeat or diagnose
-
-```sh
-bun run demo --prepare-only  # build without allocating devices
-bun run demo --jobs 1        # sequential baseline
-bun run demo --stress        # verify every tap, 30 buyer and 35 seller
-```
-
-Use `--runtime ID` and `--device ID` to override automatic selection. After an interrupted run, use the exact directory printed at startup.
-
-```sh
-./target/release/simgleis cleanup runs/<run-id>
-```
-
-Replace `<run-id>` with the actual UUID. Cleanup checks both UDID and generated name, refuses active runs and leaves artifacts intact. See [troubleshooting](docs/validation.md) if a run fails.
-
-## Use your own app
-
-Start with [two-lanes.json](examples/two-lanes.json). Set the installed runtime and device identifiers, Simulator build path, bundle ID, arguments and accessibility identifiers for your app. Paths in the plan are relative to its file. The example uses illustrative runtime IDs. The generated demo plan uses your local ones.
+Adapt [two-lanes.json](examples/two-lanes.json) for your app. Use separate accounts or fixtures when devices share a backend. Paths in a plan are relative to the plan file.
 
 ```sh
 bun run simgleis check examples/two-lanes.json
-bun run demo --prepare-only
 bun run simgleis run build/demo.json --jobs 2 --output runs
+bun run demo --jobs 1  # sequential baseline
+bun run demo --stress  # verify 30 buyer and 35 seller taps
 ```
 
-The `bun run simgleis` script invokes Cargo with the local tools on PATH. To run the compiled binary directly, add `$PWD/node_modules/.bin` to PATH first.
+Check the printed run directory for `report.json`, `buyer/cart.png`, `seller/inventory.png` and each lane's `helper.log`. After an interruption, run `simgleis cleanup runs/<run-id>` with the recorded UUID. See the [batch CLI reference](docs/cli.md) and [troubleshooting guide](docs/validation.md).
 
-The batch plan supports `waitFor`, normalized `tap` and `screenshot`. One worker executes a lane in order. Independent workers run concurrently. Use separate accounts or backend fixtures when app data is shared outside the simulator.
+## Connectors
 
-## Agent skill
+### Agent skill
 
 Open this checkout in Codex or Claude Code. Both use the same [simgleis skill](.claude/skills/simgleis/SKILL.md) through a repository-local directory link. No global installation is needed.
 
@@ -102,22 +140,25 @@ The bundled report checker runs offline. Pass the path printed by the runner. Us
 python3 .claude/skills/simgleis/scripts/report.py "$REPORT" --require-overlap
 ```
 
+## How it works
+
+The Rust CLI uses `xcrun simctl` for device lifecycle and PNG capture. A per-lane lock serializes input. The first input or accessibility request starts a local serve-sim helper that subsequent commands reuse for that lease. The browser receives still images and skips unchanged frames. See [architecture and recovery](docs/architecture.md).
+
+**Experimental.** Linux tests use simulator doubles. Verify UIKit input, performance and desktop focus on your Mac and Xcode version.
+
 ## Development
 
 ```sh
-cargo test --locked
-cargo fmt --check
-cargo clippy --locked --all-targets -- -D warnings
+brew install just lefthook betterleaks
+just setup
+just fmt
+just check
 ```
 
-The tests run on Linux and macOS with Python 3. They replace external commands in temporary directories and never touch real devices.
+See [local development](docs/development.md) for prerequisites, hook behavior and browser tests.
 
-- [Interactive CLI and dashboard](docs/lanes.md)
-- [Batch CLI and JSON reference](docs/cli.md)
-- [Architecture and recovery](docs/architecture.md)
-- [Validation and troubleshooting](docs/validation.md)
+## License
 
-## Dependencies and license
 
 The original simgleis code is [MIT licensed](LICENSE). The repository contains dependency manifests and lockfiles. Users install the tools below separately. Their licenses still apply. Review the [Xcode and Apple SDKs Agreement](https://www.apple.com/legal/sla/docs/xcode.pdf) for your use of Apple software. The input helper in serve-sim 0.1.50 loads private Apple frameworks. The view-only dashboard uses simctl directly.
 

@@ -76,6 +76,10 @@ fn available() -> Result<usize> {
 
 impl Capacity {
     pub fn read(reg: &Registry) -> Result<Self> {
+        Self::with_count(reg, reg.entries()?.len())
+    }
+
+    pub fn with_count(reg: &Registry, managed: usize) -> Result<Self> {
         let maximum = setting("SIMGLEIS_MAX_LANES", 4)?;
         let per_lane_mb = setting("SIMGLEIS_LANE_MB", 1536)?;
         let reserve_mb = setting("SIMGLEIS_RESERVE_MB", 1024)?;
@@ -84,7 +88,6 @@ impl Capacity {
             "maximum and lane memory must be positive"
         );
         let available_mb = available()?;
-        let managed = reg.entries()?.len();
         let mut batch = 0;
         for file in fs::read_dir(&reg.root)? {
             let path = file?.path();

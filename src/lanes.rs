@@ -1,5 +1,6 @@
 //! Persistent simulators. The catalog lock covers admission and lookup, never device I/O.
 //! A separate lock per device serializes commands, recycling and lease transitions.
+mod screens;
 pub(crate) mod warm;
 use crate::{
     capacity::Capacity,
@@ -10,6 +11,7 @@ use crate::{
 };
 use anyhow::{Context, Result, bail, ensure};
 use clap::{Args, Subcommand};
+pub use screens::Screens;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
@@ -75,9 +77,20 @@ pub enum Action {
     /// Query the accessibility tree.
     Inspect,
     /// Tap normalized coordinates on the current device.
-    Tap { x: f64, y: f64 },
+    Tap {
+        x: f64,
+        y: f64,
+        /// Verify this identifier within ten seconds while holding the lane lock.
+        #[arg(long, value_parser=clap::builder::NonEmptyStringValueParser::new())]
+        wait_for: Option<String>,
+    },
     /// Tap the center of one enabled, on-screen accessibility element.
-    TapId { identifier: String },
+    TapId {
+        identifier: String,
+        /// Verify this identifier within ten seconds while holding the lane lock.
+        #[arg(long, value_parser=clap::builder::NonEmptyStringValueParser::new())]
+        wait_for: Option<String>,
+    },
     /// Wait for an accessibility identifier.
     Wait { identifier: String },
     /// Save a PNG without overwriting existing files.
@@ -242,7 +255,7 @@ impl Registry {
             .iter()
             .map(|e| e.view(owner))
             .collect::<Vec<_>>();
-        Ok(json!({"capacity":Capacity::read(self)?,"lanes":lanes,"now":now()}))
+        Ok(json!({"capacity":Capacity::with_count(self,lanes.len())?,"lanes":lanes,"now":now()}))
     }
     fn find(&self, name: &str) -> Result<(Entry, File)> {
         let _guard = self.guard()?;
@@ -316,7 +329,9 @@ impl Entry {
     }
     // Only use the recorded identifier after confirming the exact generated name.
     async fn verify(&self) -> Result<Option<String>> {
-        let all: Value = serde_json::from_str(&sim(&["list", "devices", "--json"]).await?)?;
+        self.verify_in(&screens::inventory().await?)
+    }
+    fn verify_in(&self, all: &Value) -> Result<Option<String>> {
         let mut state = None;
         for group in all["devices"]
             .as_object()
@@ -594,42 +609,36 @@ async fn prune(reg: &Registry, idle: bool, expired: bool) -> Result<()> {
     Ok(())
 }
 
-async fn capture(reg: &Registry, id: &str) -> Result<Vec<u8>> {
-    let path = reg.root.join(format!("{}.png", Uuid::new_v4()));
-    let result = sim(&[
-        "io",
-        id,
-        "screenshot",
-        "--type=png",
-        path.to_str().context("invalid path")?,
-    ])
-    .await;
-    let bytes = fs::read(&path);
-    let _ = fs::remove_file(path);
-    result?;
-    let bytes = bytes?;
-    ensure!(
-        bytes.starts_with(b"\x89PNG\r\n\x1a\n"),
-        "invalid screenshot"
-    );
-    Ok(bytes)
-}
-
 async fn input(reg: &Registry, entry: &Entry, id: &str, op: &Action) -> Result<Option<String>> {
-    if let Action::Tap { x, y } = op {
+    if let Action::Tap { x, y, .. } = op {
         ensure!(
             (0.0..=1.0).contains(x) && (0.0..=1.0).contains(y),
             "coordinates must be in [0,1]"
         );
     }
     let mut h = warm::connect(reg, entry, id).await?;
-    match op {
-        Action::Tap { x, y } => h.tap([*x, *y]).await.map(|_| None),
-        Action::TapId { identifier } => h.tap_id(identifier).await.map(|_| None),
-        Action::Inspect => h.request(&["ax"], NORMAL).await.map(Some),
-        Action::Wait { identifier } => h.wait_for(identifier).await.map(|_| None),
+    let expected = match op {
+        Action::Tap { x, y, wait_for } => {
+            h.tap([*x, *y]).await?;
+            wait_for
+        }
+        Action::TapId {
+            identifier,
+            wait_for,
+        } => {
+            h.tap_id(identifier).await?;
+            wait_for
+        }
+        Action::Inspect => return h.request(&["ax"], NORMAL).await.map(Some),
+        Action::Wait { identifier } => return h.wait_for(identifier).await.map(|_| None),
         _ => bail!("invalid input operation"),
+    };
+    if let Some(identifier) = expected {
+        h.wait_for(identifier)
+            .await
+            .context("tap sent, verification failed. Inspect before retrying")?;
     }
+    Ok(None)
 }
 
 pub async fn web_action(
@@ -639,28 +648,6 @@ pub async fn web_action(
     lease: &str,
     op: Action,
 ) -> Result<Vec<u8>> {
-    // Periodic snapshots must never monopolize the agent's command lock.
-    // Recheck the generation after I/O in case the device was recycled.
-    if matches!(op, Action::Screenshot { .. }) {
-        let entry = {
-            let _guard = reg.guard()?;
-            reg.entries()?
-                .into_iter()
-                .find(|entry| entry.name == name && entry.lease == lease && entry.allowed(owner))
-                .context("stale or inaccessible lease")?
-        };
-        let id = entry.ready_id().await?;
-        let bytes = capture(reg, id).await?;
-        let current = entry.reload(reg)?;
-        ensure!(
-            current.lease == lease
-                && current.name == name
-                && current.udid == entry.udid
-                && current.allowed(owner),
-            "lease changed during capture"
-        );
-        return Ok(bytes);
-    }
     let (mut e, _lock) = reg.find(name)?;
     ensure!(
         e.name == name && e.lease == lease && e.allowed(owner),
@@ -715,7 +702,7 @@ async fn operate(reg: &Registry, owner: &Owner, name: &str, op: Action) -> Resul
             let path = output
                 .clone()
                 .unwrap_or_else(|| PathBuf::from(format!("{name}-{}.png", Uuid::new_v4())));
-            let data = capture(reg, id).await?;
+            let data = screens::capture(reg, id).await?;
             File::create_new(&path)?.write_all(&data)?;
             println!("{}", path.display());
         }

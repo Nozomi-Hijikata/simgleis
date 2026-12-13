@@ -1,6 +1,6 @@
 # Architecture
 
-**0.2.0** · [Overview](../README.md) · [CLI contract](cli.md) · [Validation](validation.md)
+**0.1.0** · [Overview](../README.md) · [CLI contract](cli.md) · [Validation](validation.md)
 
 Build a single Rust CLI with Cargo. Use Tokio for asynchronous child processes, a bounded set of worker tasks and cooperative cancellation. The coordinator joins workers after cleanup. Keep the scheduler and plan parser independent of macOS so they can run against fake drivers on Linux. Use a local registry for persistent devices and shared capacity. Keep batch artifacts in independent run directories.
 
@@ -84,3 +84,9 @@ Batch runs request two slots by default. Reserve slots for the lifetime of each 
 Use `license = "MIT"` in the Cargo manifest. Resolve external tools at runtime and report missing capabilities before starting a run. Keep all integrations at the CLI boundary. Do not copy proprietary code or assets.
 
 Before distributing a release, review the locked Rust dependency graph and applicable Apple terms. If distribution expands to include third-party code or binaries, review the exact versions and ship the required license texts, attribution and applicable NOTICE material. Identify modifications to Apache-licensed files. See the [Apache redistribution terms](https://www.apache.org/licenses/LICENSE-2.0#redistribution) and the [MIT license](https://opensource.org/license/mit).
+
+## Dashboard capture path
+
+The embedded HTML, CSS and JavaScript live in `src/dashboard/`. The Rust server compiles the assets into the binary and serves them from the same loopback origin. It accepts a maximum of four concurrent captures per server across tabs. Each client also limits concurrency to four, prioritizes the least recently requested visible screen and ignores responses for discarded tiles.
+
+Overlapping reads share an in-flight device inventory query. Once callers finish the lookup, the weak reference retains no device list. Every capture checks the lane before and after I/O. Only then does the server compare a lease-specific frame fingerprint with the browser's previous value. A match returns HTTP 204 without a PNG body. The fingerprint is a bandwidth optimization and grants no access. Input, lifecycle operations and CLI screenshots always verify device identity independently.

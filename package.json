@@ -6,6 +6,7 @@
     "simgleis": "cargo run --locked --release --"
   },
   "devDependencies": {
+    "prettier": "3.6.2",
     "serve-sim": "0.1.50"
   }
 }

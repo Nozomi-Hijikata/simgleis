@@ -1,0 +1,102 @@
+//! Concurrent dashboard reads share only in-flight inventory lookups.
+//! Input and lifecycle operations always request a fresh device list.
+use super::*;
+use std::sync::{Arc, Weak};
+use tokio::sync::{Mutex, OnceCell, Semaphore};
+
+pub(super) async fn inventory() -> Result<Value> {
+    Ok(serde_json::from_str(
+        &sim(&["list", "devices", "--json"]).await?,
+    )?)
+}
+
+pub struct Screens {
+    slots: Semaphore,
+    pending: Mutex<Weak<OnceCell<Arc<Value>>>>,
+}
+
+impl Screens {
+    pub fn new() -> Self {
+        Self {
+            slots: Semaphore::new(4),
+            pending: Mutex::default(),
+        }
+    }
+
+    async fn devices(&self) -> Result<Arc<Value>> {
+        let cell = {
+            let mut pending = self.pending.lock().await;
+            if let Some(active) = pending.upgrade() {
+                active
+            } else {
+                let next = Arc::new(OnceCell::new());
+                *pending = Arc::downgrade(&next);
+                next
+            }
+        };
+        cell.get_or_try_init(|| async { inventory().await.map(Arc::new) })
+            .await
+            .cloned()
+    }
+
+    pub async fn read(
+        &self,
+        reg: &Registry,
+        owner: &Owner,
+        name: &str,
+        lease: &str,
+    ) -> Result<Vec<u8>> {
+        // Periodic snapshots must never monopolize the agent's command lock.
+        // Recheck the generation after I/O in case the device was recycled.
+        let _slot = self.slots.acquire().await?;
+        let entry = {
+            let _guard = reg.guard()?;
+            reg.entries()?
+                .into_iter()
+                .find(|entry| entry.name == name && entry.lease == lease && entry.allowed(owner))
+                .context("stale or inaccessible lease")?
+        };
+        let devices = self.devices().await?;
+        ensure!(
+            entry.verify_in(&devices)?.as_deref() == Some("Booted"),
+            "simulator unavailable. Resume with up"
+        );
+        let id = entry.udid.as_deref().context("missing device")?;
+        let bytes = capture(reg, id).await?;
+        let current = entry.reload(reg)?;
+        ensure!(
+            current.lease == lease
+                && current.name == name
+                && current.udid == entry.udid
+                && current.allowed(owner),
+            "lease changed during capture"
+        );
+        Ok(bytes)
+    }
+}
+
+struct TemporaryPng(PathBuf);
+impl Drop for TemporaryPng {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.0);
+    }
+}
+
+pub(super) async fn capture(reg: &Registry, id: &str) -> Result<Vec<u8>> {
+    let path = reg.root.join(format!("{}.png", Uuid::new_v4()));
+    let _cleanup = TemporaryPng(path.clone());
+    sim(&[
+        "io",
+        id,
+        "screenshot",
+        "--type=png",
+        path.to_str().context("invalid path")?,
+    ])
+    .await?;
+    let bytes = fs::read(&path)?;
+    ensure!(
+        bytes.starts_with(b"\x89PNG\r\n\x1a\n"),
+        "invalid screenshot"
+    );
+    Ok(bytes)
+}
