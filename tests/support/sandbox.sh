@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Shared test environment. Source this file before changing directories.
 set -euo pipefail
-repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 binary=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
 base_path=$PATH
 
@@ -22,8 +22,9 @@ start_case() {
     export TEST_ROOT SIMGLEIS_HOME="$TEST_ROOT/state" SIMGLEIS_AGENT=default
     export SIMGLEIS_LANE_MB=1 SIMGLEIS_MAX_LANES=4 SIMGLEIS_RESERVE_MB=0
     export SERVE_SIM_URL=https://invalid.example PATH="$TEST_ROOT:$base_path"
+    unset TEST_LIVE TEST_JPEG TEST_BENCH SIMGLEIS_TRACE_FILE SIMGLEIS_STATS
     unset MODE TEST_SCREEN GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX
-    for tool in xcrun plutil serve-sim uuidgen; do ln -s "$repo/tests/fake.sh" "$tool"; done
+    for tool in xcrun plutil serve-sim uuidgen; do ln -s "$repo/tests/support/fake.sh" "$tool"; done
     mkdir -p Fixture.app devices/untouched
     echo 'Developer phone' > devices/untouched/name
     jq '.app="Fixture.app"' "$repo/examples/two-lanes.json" > plan.json
@@ -45,4 +46,10 @@ read_url() {
     done
     url=$(grep '^http://127.0.0.1:' server.log)
     token=${url##*#}
+}
+
+# Bash 3.2 can continue after a failed [[ ... ]] even with errexit enabled.
+fail_assertion() {
+    echo "Assertion failed at ${BASH_SOURCE[1]}:${BASH_LINENO[0]}" >&2
+    exit 1
 }

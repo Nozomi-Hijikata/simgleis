@@ -113,3 +113,6 @@ impl Plan {
         Ok(p)
     }
 }
+
+#[cfg(test)]
+mod tests;

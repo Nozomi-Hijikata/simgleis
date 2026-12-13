@@ -28,7 +28,7 @@ just bench 2 20
 just bench-compare build/bench-FIRST/report.json build/bench-SECOND/report.json
 ```
 
-On macOS the benchmark runs the UIKit fixture on real iOS Simulators. Linux runs the release CLI, SQLx registry, supervisor and WebSocket transport against isolated process doubles. It requires Bash, jq, Git, Node.js, Bun dependencies and Rust. The helper double includes a synthetic input response. Linux results measure the local orchestration path and cannot establish native Simulator latency. The Linux harness supports 1 to 16 devices.
+On macOS the benchmark runs the UIKit fixture on real iOS Simulators. Linux runs the release CLI, SQLx registry, supervisor and WebSocket transport against isolated process doubles. It requires Bash, jq, Git, Rust and Bun with the locked dependencies. Bun runs the TypeScript helper directly. The helper double includes a synthetic input response. Linux results measure the local orchestration path and cannot establish native Simulator latency. The Linux harness supports 1 to 16 devices.
 
 Replace FIRST and SECOND with the printed directory suffixes. The default is two lanes and 20 warm samples each. Use 1 to 999 samples. The demo builds the release binary and fixture, creates temporary lanes, waits for the initial counter and issues CLI taps concurrently across lanes. Each lane has a separate first tap with the helper already started. Subsequent taps reuse the input connection. The final counter must equal one plus the requested sample count. The exit handler releases the demo lanes.
 

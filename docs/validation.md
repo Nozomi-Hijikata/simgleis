@@ -4,7 +4,7 @@
 
 ## Local checks
 
-Run `cargo test --locked` for process-level integration tests. Run `bun run demo` on an Apple Silicon Mac after [setup](../README.md). The demo has not yet been qualified on macOS.
+Run [the portable suites](development.md#test-pyramid) with `just check-all`. Use `just e2e-native` on an Apple Silicon Mac after [setup](../README.md) to run a two-lane stress plan. The demo has not yet been qualified on macOS.
 
 | Symptom | Next check |
 | --- | --- |

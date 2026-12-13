@@ -182,3 +182,6 @@ fn element_center(snap: &Value, identifier: &str) -> Result<[f64; 2]> {
     };
     Ok([center("x", "width")?, center("y", "height")?])
 }
+
+#[cfg(test)]
+mod tests;

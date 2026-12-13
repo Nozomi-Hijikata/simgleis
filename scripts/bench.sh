@@ -7,7 +7,8 @@ case $(uname -s) in
     Linux) ;;
     *) echo "Benchmarks require macOS or Linux." >&2; exit 2 ;;
 esac
-[[ $devices =~ ^([1-9]|1[0-6])$ && $samples =~ ^[1-9][0-9]{0,2}$ ]] || {
+device_pattern='^([1-9]|1[0-6])$'
+[[ $devices =~ $device_pattern && $samples =~ ^[1-9][0-9]{0,2}$ ]] || {
     echo "Expected 1 to 16 simulated devices and 1 to 999 warm samples." >&2
     exit 2
 }
@@ -16,10 +17,10 @@ echo "Linux benchmark using simulator doubles. Timings include simulated input."
 source scripts/demo.sh
 build_cli
 mkdir -p "$build"
-# shellcheck source=tests/sandbox.sh
-source tests/sandbox.sh "$bin"
+# shellcheck source=tests/support/sandbox.sh
+source tests/support/sandbox.sh "$bin"
 start_case
-export TEST_LIVE="$repo/tests/transport.mjs" TEST_BENCH=1 SIMGLEIS_STATS=0 SIMGLEIS_MAX_LANES="$devices"
+export TEST_LIVE="$repo/tests/support/transport.ts" TEST_BENCH=1 SIMGLEIS_STATS=0 SIMGLEIS_MAX_LANES="$devices"
 runtime=mock device=mock
 suffix=$(uuidgen | cut -c1-10)
 names=()

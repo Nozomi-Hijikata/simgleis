@@ -223,3 +223,6 @@ impl Entry {
         self.udid.as_deref().context("missing device")
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -23,7 +23,7 @@ case ${0##*/} in
         else /usr/bin/uuidgen; fi ;;
     plutil) echo dev.simgleis.LaneFixture ;;
     xcrun)
-        [[ $1 == simctl ]]
+        [[ $1 == simctl ]] || exit 1
         action=$2 id=$3
         if [[ $action == list ]]; then
             if [[ $mode == inventory ]]; then event inventory; sleep 0.2; fi
@@ -40,55 +40,55 @@ case ${0##*/} in
         fi
         d=devices/$id
         name=$(<"$d/name")
-        [[ $name == simgleis-* ]]
+        [[ $name == simgleis-* ]] || exit 1
         event "$action" "$id"
         case $action in
             boot)
                 touch "$d/booted"
                 if [[ $mode == overlap ]]; then
                     until [[ $(snapshot | jq '.devices.ios|length') -ge 3 ]]; do
-                        (( SECONDS < 6 )); sleep 0.02
+                        (( SECONDS < 6 )) || exit 1; sleep 0.02
                     done
                 fi ;;
             bootstatus) ;;
             shutdown) rm -f "$d/booted" ;;
-            erase) [[ ! -e $d/booted ]]; rm -f "$d/tap" "$d/role" ;;
+            erase) [[ ! -e $d/booted ]] || exit 1; rm -f "$d/tap" "$d/role" ;;
             install|delete)
                 if [[ $mode == fail && $name == *-buyer-* ]]; then exit 1; fi
                 if [[ $action == delete ]]; then rm "$d/name"
                 elif [[ $mode == block ]]; then
                     touch waiting
-                    until [[ -f unblock ]]; do (( SECONDS < 8 )); sleep 0.02; done
+                    until [[ -f unblock ]]; do (( SECONDS < 8 )) || exit 1; sleep 0.02; done
                 elif [[ $mode == interrupt ]]; then touch waiting; exec sleep 20; fi ;;
             launch) echo "${!#}" > "$d/role" ;;
             terminate) ;;
             io)
-                [[ $4 == screenshot && $5 == --type=png ]]
+                [[ $4 == screenshot && $5 == --type=png ]] || exit 1
                 if [[ -n ${TEST_SCREEN:-} ]]; then cp "$TEST_SCREEN" "$6"
                 else printf '\211PNG\r\n\032\n%s' "$id" > "$6"; fi ;;
             *) exit 2 ;;
         esac ;;
     simslim)
         if [[ $1 == --help ]]; then exit 0; fi
-        [[ -f devices/$2/name ]]
+        [[ -f devices/$2/name ]] || exit 1
         case $1 in
             doctor) [[ $# == 4 && $3 == --requires && $4 == push,storekit ]] ;;
             on|verify)
-                [[ $* == *' --profile profile.json' ]]
+                [[ $* == *' --profile profile.json' ]] || exit 1
                 if [[ $1 == on ]]; then [[ $* == *' --no-reboot '* ]]; fi ;;
             *) exit 2 ;;
         esac
         event "$1" "$2" ;;
     serve-sim)
-        [[ -z ${SERVE_SIM_URL+x} ]]
+        [[ -z ${SERVE_SIM_URL+x} ]] || exit 1
         case $1 in
             --version) echo 0.1.50; exit 0 ;;
             --no-preview)
-                [[ $2 == --quiet && $3 == --port && $# == 5 ]]
+                [[ $2 == --quiet && $3 == --port && $# == 5 ]] || exit 1
                 event helper "$5"
                 echo "$4" > "devices/$5/port"
                 uid=$5
-                if [[ -n ${TEST_LIVE:-} ]]; then exec node "$TEST_LIVE" "$4" "$5"; fi
+                if [[ -n ${TEST_LIVE:-} ]]; then exec bun "$TEST_LIVE" "$4" "$5"; fi
                 if [[ $mode == wrong ]]; then uid=other; fi
                 printf '{"device":"%s","port":%s}\n' "$uid" "$4"
                 exec sleep 30 ;;
@@ -100,14 +100,14 @@ case ${0##*/} in
             shift 2
         fi
         d=devices/$4
-        [[ $1 == --url && $2 == "http://127.0.0.1:$(<"$d/port")" && $3 == -d ]]
+        [[ $1 == --url && $2 == "http://127.0.0.1:$(<"$d/port")" && $3 == -d ]] || exit 1
         role=$(<"$d/role")
         event "$action" "$4"
         if [[ $action == tap ]]; then
             (set -C; : > "$d/tap")
-            [[ $mode != uncertain ]]
+            [[ $mode != uncertain ]] || exit 1
         else
-            [[ $action == ax && $mode != broken-ax ]]
+            [[ $action == ax && $mode != broken-ax ]] || exit 1
             if [[ -n ${TEST_BENCH:-} ]]; then
                 count=$(grep -c "^tap $4$" events || :)
                 jq -n --arg id "$role.count.$count" '{elements:[{id:$id}]}'
