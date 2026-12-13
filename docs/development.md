@@ -16,6 +16,7 @@ Bun executes the TypeScript tests and Linux benchmark helper directly. Install N
 | `just fmt-check` | Report formatting differences without writing files. |
 | `just lint` | Run Cargo check and Clippy on all targets with the lockfile. |
 | `just typecheck` | Run TypeScript in strict mode without emitting JavaScript. |
+| `just web-size` | Measure raw and gzip bytes for the checked-in dashboard and verify the 96 KiB compressed JS + CSS budget. |
 | `just test` | Run unit and integration suites. |
 | `just secrets` | Scan tracked and non-ignored untracked working files with Betterleaks. Skip symlinks and deleted files. |
 | `just staged` | Scan staged changes with Betterleaks. Output is redacted. |
@@ -39,6 +40,8 @@ The [web workspace](../web/) uses React 19, Vite, TypeScript, Tailwind CSS, a sh
 3. Run `just web-test` for Vitest and Testing Library. Use `just bindings` after changing Rust wire types.
 4. Run `just web-build` before committing UI changes. Commit the generated types and embedded files with their sources. Cargo consumers need no frontend build tools.
 5. Run `just web-check` to compare a clean Vite build with the checked-in assets. `just check-all` also covers the browser flows. Use the pinned Bun version for reproducible builds.
+
+Cargo compresses the generated JavaScript, CSS and third-party notices in `build.rs`. Run `just web-build` before measuring local frontend changes with `just web-size`. The size test verifies that decompression reproduces the original files. The budget applies to scripts and styles on first load. Notices load only when requested.
 
 ## Hooks
 

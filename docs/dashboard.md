@@ -15,6 +15,8 @@ The legacy `/api` and `/live` routes remain available. Only send requests to the
 
 ## HTTP
 
+The dashboard serves `/dashboard.js`, `/dashboard.css` and `/licenses` with gzip when the client advertises it. Other clients receive the original bytes. Each resource uses a content-based ETag and varies by `Accept-Encoding`. A matching `If-None-Match` returns `304` without a body.
+
 Send `{"op":"list"}` to obtain capacity, device metadata, lease generations and `viewOnly`. Use the returned `name` and `lease` for device requests. Re-read the list when the lease changes. A stale generation must never be substituted into an outstanding command.
 
 | Operation | Additional fields | Result |
