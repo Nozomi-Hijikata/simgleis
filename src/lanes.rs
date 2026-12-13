@@ -102,6 +102,9 @@ pub enum Action {
     },
     /// Serve the local dashboard without opening a window.
     Dashboard {
+        /// Allow only device listing and simctl screenshots.
+        #[arg(long)]
+        view_only: bool,
         #[arg(long, default_value_t = 0)]
         port: u16,
     },
@@ -639,15 +642,34 @@ pub async fn web_action(
     lease: &str,
     op: Action,
 ) -> Result<Vec<u8>> {
+    // Periodic snapshots must never monopolize the agent's command lock.
+    // Recheck the generation after I/O in case the device was recycled.
+    if matches!(op, Action::Screenshot { .. }) {
+        let entry = {
+            let _guard = reg.guard()?;
+            reg.entries()?
+                .into_iter()
+                .find(|entry| entry.name == name && entry.lease == lease && entry.allowed(owner))
+                .context("stale or inaccessible lease")?
+        };
+        let id = entry.ready_id().await?;
+        let bytes = capture(reg, id).await?;
+        let current = entry.reload(reg)?;
+        ensure!(
+            current.lease == lease
+                && current.name == name
+                && current.udid == entry.udid
+                && current.allowed(owner),
+            "lease changed during capture"
+        );
+        return Ok(bytes);
+    }
     let (mut e, _lock) = reg.find(name)?;
     ensure!(
         e.name == name && e.lease == lease && e.allowed(owner),
         "stale or inaccessible lease"
     );
     let id = e.ready_id().await?;
-    if matches!(op, Action::Screenshot { .. }) {
-        return capture(reg, id).await;
-    }
     let result = input(reg, id, &op).await?;
     if matches!(op, Action::Tap { .. }) {
         e.touch(reg)?;
@@ -719,7 +741,9 @@ pub async fn dispatch(op: Action, sel: Selector, abort: watch::Receiver<bool>) -
     let owner = Owner::current(&sel)?;
     let name = owner.name(&sel)?;
     match op {
-        Action::Dashboard { port } => dashboard::serve(reg, owner, port, abort).await?,
+        Action::Dashboard { port, view_only } => {
+            dashboard::serve(reg, owner, port, view_only, abort).await?
+        }
         Action::Status => println!("{}", serde_json::to_string_pretty(&reg.status(&owner)?)?),
         Action::Pool {
             action: Pool::Drain,

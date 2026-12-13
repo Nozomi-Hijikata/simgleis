@@ -19,7 +19,13 @@ Bun installs the pinned serve-sim package and runs the project scripts. The serv
 
 The [demo](scripts/demo.py) builds the release CLI and a [UIKit app](fixture/LaneFixture.swift), signs the app locally, and generates `build/demo.json` for an installed iPhone type and runtime. No Xcode project, signing team, or physical phone is needed.
 
-Open the local URL printed by the demo. Select the buyer or seller, enable **Tap mode** and click the center button. Check the counter and use **Inspect UI** to read the accessibility tree. Ctrl-C shuts down the server and releases the demo devices.
+Open the local URL printed by the demo. **Grid** shows both screens together, refreshing every three seconds. Select a device to open **Detail**, enable **Tap mode** and click the center button. Check the counter and use **Inspect UI** to read the accessibility tree. Ctrl-C shuts down the server and releases the demo devices.
+
+### Monitor without input tools
+
+For a read-only two-device demo, run `python3 scripts/demo.py --view-only`. It builds and launches the fixture with Xcode and serves local simctl snapshots. This path skips Bun, Node.js, serve-sim and simslim. It cannot perform accessibility assertions or tap an app.
+
+To monitor existing persistent lanes, run `simgleis dashboard --view-only`. The grid shows your own and explicitly shared ready devices. Choose a 1, 3 or 5 second interval, or pause and refresh manually. See [dashboard controls](docs/lanes.md#dashboard-and-background-behavior).
 
 ## Drive an agent lane
 
@@ -113,7 +119,7 @@ The tests run on Linux and macOS with Python 3. They replace external commands i
 
 ## Dependencies and license
 
-simgleis is [MIT licensed](LICENSE). It invokes separately installed tools and does not bundle them.
+The original simgleis code is [MIT licensed](LICENSE). The repository contains dependency manifests and lockfiles. Users install the tools below separately. Their licenses still apply. Review the [Xcode and Apple SDKs Agreement](https://www.apple.com/legal/sla/docs/xcode.pdf) for your use of Apple software. The input helper in serve-sim 0.1.50 loads private Apple frameworks. The view-only dashboard uses simctl directly.
 
 | Tool | Use | License |
 | --- | --- | --- |

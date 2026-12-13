@@ -21,7 +21,7 @@ stateDiagram-v2
     Deleting --> [*]
 ```
 
-A failed transition leaves a record for recovery. Expiration is evaluated from the lease deadline. The optional Axum dashboard uses the same locks, device identity checks and operations. It validates the current lease generation for every device request.
+A failed transition leaves a record for recovery. Expiration is evaluated from the lease deadline. The optional Axum dashboard uses the same locks, device identity checks and operations. It validates the current lease generation for every device request. Read-only captures check the lease before and after simctl I/O without taking the command lock. This lets an agent operate a device while a dashboard watches it. Each grid page limits captures to four concurrent requests, with at most one in flight per tile. Switching modes or losing a lease discards the corresponding images.
 
 ## Batch ownership and ordering
 

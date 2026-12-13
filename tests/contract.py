@@ -196,6 +196,39 @@ demo['interactive'](plan,2)
         self.invoke("prune")
         self.assertFalse(name.exists())
 
+    def test_view_only_dashboard(self):
+        (self.root / "serve-sim").unlink()
+        lanes = [json.loads(self.invoke("up", "--lane", n)) for n in ("buyer","seller")]
+        with sp.Popen([BIN, "dashboard", "--view-only"], cwd=self.root, env=self.env,
+                      stdout=sp.PIPE, text=True) as proc:
+            try:
+                url = urlsplit(proc.stdout.readline().strip())
+                def request(op, lane=None, expected=200):
+                    conn = http.client.HTTPConnection(url.hostname, url.port, timeout=8)
+                    body = {"op": op}
+                    if lane:
+                        body.update(name=lane["name"], lease=lane["lease"])
+                    if op == "tap":
+                        body.update(x=0.5, y=0.5)
+                    conn.request("POST", "/api", json.dumps(body),
+                                 {"Content-Type": "application/json", "X-Simgleis": url.fragment})
+                    resp = conn.getresponse()
+                    data = resp.read()
+                    conn.close()
+                    self.assertEqual(resp.status, expected, data)
+                    return data
+                self.assertTrue(json.loads(request("list"))["viewOnly"])
+                for lane in lanes:
+                    self.assertTrue(request("screen", lane).endswith(lane["udid"].encode()))
+                    request("tap", lane, 403)
+                    request("inspect", lane, 403)
+                self.invoke("release", "--lane", "buyer")
+                request("screen", lanes[0], 409)
+                self.assertTrue(request("screen", lanes[1]).endswith(lanes[1]["udid"].encode()))
+            finally:
+                proc.terminate()
+                proc.wait(timeout=5)
+
     def test_dashboard(self):
         lane = json.loads(self.invoke("up"))
         self.invoke("launch", "app", "--", "buyer")

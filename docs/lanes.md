@@ -68,7 +68,11 @@ simgleis release --lane login-flow --pool
 
 Run `simgleis dashboard` and open the printed loopback URL including its fragment. Use `--port 8484` for a fixed port. Keep this URL private. Each server generates a new random access token. Ctrl-C stops the server and leaves persistent devices in place. The interactive demo additionally releases its own temporary lanes on exit.
 
-The list refreshes every five seconds. Choose a lane, use **Capture** for a fresh still or **Inspect UI** for accessibility data. **Tap mode** arms a single click and captures another still after dispatch. A still can become stale if the app moves. Check the result before issuing another tap.
+The device list refreshes every five seconds. **Grid** opens by default when at least two ready lanes are accessible. Each card shows the device, owner label and last capture time. Only your own and explicitly shared ready devices appear. The grid requests independent screenshots, so capture times can differ. It refreshes every three seconds by default. Choose 1, 3 or 5 seconds or **Paused**. **Refresh** requests another set of images even while paused. Hidden tabs suspend automatic captures.
+
+Select a card to open **Detail**. The selection itself sends no input. Use **Capture** for a fresh still or **Inspect UI** for accessibility data. **Tap mode** arms a single click and captures another still after dispatch. A still can become stale if the app moves. Check the result before issuing another tap.
+
+Use `simgleis dashboard --view-only` to restrict this server to listing and screenshots. The server rejects taps and accessibility queries even if requested directly. The demo equivalent is `python3 scripts/demo.py --view-only`. Both skip serve-sim. Other clients with the same owner can still issue CLI commands.
 
 Other worktrees see metadata only by default. From each owner, use `simgleis up --share` to grant local dashboards capture, inspection and tap access. Use `up --private` to revoke access. CLI ownership stays with the original agent. Changing sharing or reassigning a device rotates the lease ID so a stale page cannot tap its replacement.
 

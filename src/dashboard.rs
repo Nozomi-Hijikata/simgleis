@@ -17,6 +17,7 @@ struct App {
     owner: Owner,
     token: String,
     host: String,
+    view_only: bool,
 }
 
 #[derive(Deserialize)]
@@ -49,9 +50,16 @@ async fn api(State(app): State<App>, headers: HeaderMap, Json(req): Json<Request
     {
         return StatusCode::FORBIDDEN.into_response();
     }
+    if app.view_only && !matches!(req, Request::List | Request::Screen { .. }) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
     let result: Result<Response> = async {
         let (name, lease, action) = match req {
-            Request::List => return Ok(Json(app.reg.status(&app.owner)?).into_response()),
+            Request::List => {
+                let mut status = app.reg.status(&app.owner)?;
+                status["viewOnly"] = app.view_only.into();
+                return Ok(Json(status).into_response());
+            }
             Request::Screen { name, lease } => (name, lease, Action::Screenshot { output: None }),
             Request::Inspect { name, lease } => (name, lease, Action::Inspect),
             Request::Tap { name, lease, x, y } => (name, lease, Action::Tap { x, y }),
@@ -93,6 +101,7 @@ pub async fn serve(
     reg: Registry,
     owner: Owner,
     port: u16,
+    view_only: bool,
     mut abort: watch::Receiver<bool>,
 ) -> Result<()> {
     let listener = TcpListener::bind(("127.0.0.1", port)).await?;
@@ -107,6 +116,7 @@ pub async fn serve(
             owner,
             token,
             host,
+            view_only,
         });
     println!("{url}");
     axum::serve(listener, router)
