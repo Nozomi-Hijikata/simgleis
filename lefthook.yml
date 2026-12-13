@@ -4,7 +4,7 @@ pre-commit:
     secrets:
       run: just staged
     formatting:
-      glob: "*.{rs,css,html,js,ts,sh}"
+      glob: "*.{rs,css,html,js,ts,tsx,sh}"
       run: just fmt-check
 
 pre-push:

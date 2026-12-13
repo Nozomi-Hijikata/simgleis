@@ -120,6 +120,7 @@ pub(super) struct Request<'a> {
     pub(super) ttl: Option<NonZeroU64>,
     pub(super) share: Option<bool>,
     pub(super) warm: Option<usize>,
+    pub(super) create_only: bool,
 }
 pub(super) async fn acquire(reg: &Registry, q: Request<'_>) -> Result<bool> {
     let choice = resolve(q.spec).await;
@@ -130,6 +131,7 @@ pub(super) async fn acquire(reg: &Registry, q: Request<'_>) -> Result<bool> {
             .iter()
             .position(|e| e.phase != Phase::Idle && e.name == q.name);
         let (mut e, file) = if let Some(i) = existing {
+            ensure!(!q.create_only, "lane already exists");
             let old = entries.swap_remove(i);
             let f = old.lock(reg)?;
             let e = old.reload(reg).await?;
@@ -211,7 +213,9 @@ pub(super) async fn acquire(reg: &Registry, q: Request<'_>) -> Result<bool> {
     } else {
         e.phase = Phase::Ready;
         e.touch(reg).await?;
-        println!("{}", e.view(q.owner));
+        if !q.create_only {
+            println!("{}", e.view(q.owner));
+        }
     }
     Ok(true)
 }

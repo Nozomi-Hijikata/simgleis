@@ -7,6 +7,7 @@ use std::{
     fs::{self, File},
 };
 
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Capacity {

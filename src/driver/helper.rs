@@ -1,6 +1,7 @@
 use super::{Group, Input, NORMAL, command, run};
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::Value;
+use std::process::Stdio;
 use std::{fs::File, net::TcpListener, path::Path, time::Duration};
 use tokio::{
     io::{AsyncBufReadExt, BufReader},
@@ -86,6 +87,25 @@ impl Helper {
         run("serve-sim", &[args, &target].concat(), limit).await
     }
 
+    pub async fn type_text(&self, text: &str) -> Result<()> {
+        use tokio::io::AsyncWriteExt;
+        let mut child = Group(
+            command("serve-sim")
+                .args(["type", "--stdin", "--url", &self.url, "-d", &self.device])
+                .stdin(Stdio::piped())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()?,
+        );
+        timeout(NORMAL, async {
+            let mut pipe = child.0.stdin.take().context("missing stdin")?;
+            pipe.write_all(text.as_bytes()).await?;
+            drop(pipe);
+            ensure!(child.0.wait().await?.success(), "typing failed");
+            Ok(())
+        })
+        .await?
+    }
     pub async fn tap(&mut self, point: [f64; 2]) -> Result<()> {
         self.tap_point(point, false).await
     }

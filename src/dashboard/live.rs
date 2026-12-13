@@ -29,15 +29,9 @@ pub(super) async fn open(
     State(app): State<App>,
     headers: HeaderMap,
     ws: WebSocketUpgrade,
+    lane: Option<axum::extract::Path<String>>,
 ) -> Response {
-    if app.view_only
-        || headers
-            .get(header::HOST)
-            .is_none_or(|h| h != app.host.as_str())
-        || headers
-            .get(header::ORIGIN)
-            .is_none_or(|h| h != format!("http://{}", app.host).as_str())
-    {
+    if app.view_only || !app.local(&headers) {
         return StatusCode::FORBIDDEN.into_response();
     }
     ws.max_message_size(4096)
@@ -46,18 +40,21 @@ pub(super) async fn open(
             let mut abort = app.abort.clone();
             tokio::select! {
                 _ = abort.changed() => {},
-                _ = subscribe(&app, &mut socket) => {},
+                _ = subscribe(&app, &mut socket,lane.map(|l|l.0)) => {},
             }
             let _ = socket.send(Message::Close(None)).await;
         })
 }
 
-async fn subscribe(app: &App, socket: &mut WebSocket) -> Result<()> {
+async fn subscribe(app: &App, socket: &mut WebSocket, lane: Option<String>) -> Result<()> {
     let msg = timeout(Duration::from_secs(5), socket.recv())
         .await?
         .context("closed")??;
     let sub: Subscription = serde_json::from_str(msg.to_text()?)?;
-    ensure!(sub.token == app.token, "invalid subscription");
+    ensure!(
+        lane.is_none_or(|name| name == sub.name) && sub.token == app.token,
+        "invalid subscription"
+    );
     let slot = app.feeds.slot(sub.name.clone(), sub.lease.clone()).await;
     let name = sub.name.clone();
     let feed = app

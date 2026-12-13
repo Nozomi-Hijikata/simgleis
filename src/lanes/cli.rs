@@ -74,6 +74,14 @@ pub enum Action {
         #[arg(long, value_parser=clap::builder::NonEmptyStringValueParser::new())]
         wait_for: Option<String>,
     },
+    #[command(skip)]
+    Swipe {
+        from: [f64; 2],
+        to: [f64; 2],
+        raw: bool,
+    },
+    #[command(skip)]
+    Type { text: String },
     /// Tap the center of one enabled, on-screen accessibility element.
     TapId {
         identifier: String,

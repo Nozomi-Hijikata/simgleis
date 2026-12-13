@@ -117,7 +117,67 @@ pub async fn web_action(
         e.name == name && e.lease == lease && e.allowed(owner),
         "stale or inaccessible lease"
     );
+    if matches!(op, Action::Release { .. } | Action::Install { .. }) {
+        ensure!(&e.owner == owner, "only the lane owner may manage devices");
+        if let Action::Install { app } = op {
+            let path = app.canonicalize()?;
+            ensure!(
+                path.is_dir() && path.extension().is_some_and(|s| s == "app"),
+                "expected a Simulator .app"
+            );
+            let id = e.ready_id().await?;
+            sim(&["install", id, path.to_str().context("invalid path")?]).await?;
+            e.renew(reg).await?;
+        } else {
+            e.delete(reg).await?;
+        }
+        return Ok(b"{}".to_vec());
+    }
     let id = reg.stage(name, "verify-device", e.ready_id()).await?;
+    if let Action::Swipe { from, to, raw } = op {
+        ensure!(
+            from.iter()
+                .chain(to.iter())
+                .all(|v| (0.0..=1.0).contains(v)),
+            "invalid swipe"
+        );
+        let steps = (0..=12)
+            .map(|i| {
+                let t = i as f64 / 12.;
+                let kind = match i {
+                    0 => "begin",
+                    12 => "end",
+                    _ => "move",
+                };
+                json!({
+                    "type":kind,
+                    "x":from[0]+(to[0]-from[0])*t,
+                    "y":from[1]+(to[1]-from[1])*t,
+                    "delayMs":16
+                })
+            })
+            .collect::<Vec<_>>();
+        let body = serde_json::to_string(&steps)?;
+        let mut args = vec!["gesture", &body];
+        if raw {
+            args.push("--raw");
+        }
+        warm::connect(reg, &e, id)
+            .await?
+            .request(&args, NORMAL)
+            .await?;
+        e.renew(reg).await?;
+        return Ok(b"{}".to_vec());
+    }
+    if let Action::Type { text } = op {
+        ensure!(
+            !text.is_empty() && text.len() <= 1024 && text.bytes().all(|b| (32..=126).contains(&b)),
+            "expected printable ASCII"
+        );
+        warm::connect(reg, &e, id).await?.type_text(&text).await?;
+        e.renew(reg).await?;
+        return Ok(b"{}".to_vec());
+    }
     let result = input(reg, &e, id, &op).await?;
     if matches!(op, Action::Tap { .. }) {
         e.renew(reg).await?;
@@ -185,4 +245,36 @@ pub(super) async fn operate(reg: &Registry, owner: &Owner, name: &str, op: Actio
         println!("{}", e.view(owner));
     }
     Ok(())
+}
+
+impl Registry {
+    pub async fn check_lane(&self, owner: &Owner, name: &str, lease: &str) -> Result<()> {
+        let (entry, _guard) = self.find(name).await?;
+        ensure!(
+            entry.lease == lease && entry.allowed(owner),
+            "inactive lease"
+        );
+        Ok(())
+    }
+    pub async fn create_lane(&self, owner: &Owner, name: &str) -> Result<()> {
+        use super::{
+            cli::Spec,
+            lifecycle::{Request, acquire},
+        };
+        ensure!(crate::names::valid_name(name), "invalid lane name");
+        acquire(
+            self,
+            Request {
+                owner,
+                name,
+                spec: &Spec::default(),
+                ttl: None,
+                share: None,
+                warm: None,
+                create_only: true,
+            },
+        )
+        .await?;
+        Ok(())
+    }
 }

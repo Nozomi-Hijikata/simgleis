@@ -22,6 +22,8 @@ impl Action {
             Self::Terminate { .. } => Some("terminate"),
             Self::Inspect { .. } => Some("inspect"),
             Self::Tap { .. } => Some("tap"),
+            Self::Swipe { .. } => Some("swipe"),
+            Self::Type { .. } => Some("type"),
             Self::TapId { .. } => Some("tap-id"),
             Self::Wait { .. } => Some("wait"),
             Self::Screenshot { .. } => Some("screenshot"),

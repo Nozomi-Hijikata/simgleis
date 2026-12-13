@@ -14,6 +14,7 @@ pub use dispatch::dispatch;
 pub use operations::{LiveSource, live_source, web_action};
 pub use screens::Screens;
 
+use crate::protocol::{Catalog, Lane};
 use crate::{capacity::Capacity, names::valid_name};
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
@@ -32,6 +33,7 @@ fn now() -> u64 {
         .unwrap_or_default()
         .as_secs()
 }
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Serialize, Deserialize, Clone, PartialEq)]
 pub struct Owner {
     worktree: PathBuf,
@@ -107,15 +109,26 @@ impl Registry {
             .create(&root)?;
         Self::connect(root).await
     }
+    // The monitor needs a single consistent SQLite read, without a capacity
+    // scan or the system memory probe used by full status requests.
+    pub async fn lane_views(&self, owner: &Owner) -> Result<Value> {
+        let entries = self.entries().await?;
+        Ok(serde_json::to_value(
+            entries
+                .iter()
+                .map(|entry| entry.lane(owner))
+                .collect::<Vec<_>>(),
+        )?)
+    }
     pub async fn status(&self, owner: &Owner) -> Result<Value> {
         let _guard = self.guard().await?;
-        let lanes = self
-            .entries()
-            .await?
-            .iter()
-            .map(|e| e.view(owner))
-            .collect::<Vec<_>>();
-        Ok(json!({"capacity":Capacity::with_count(self,lanes.len())?,"lanes":lanes,"now":now()}))
+        let entries = self.entries().await?;
+        let lanes = entries.iter().map(|e| e.lane(owner)).collect::<Vec<_>>();
+        Ok(serde_json::to_value(Catalog {
+            capacity: Capacity::with_count(self, lanes.len())?,
+            lanes,
+            now: now(),
+        })?)
     }
     async fn find(&self, name: &str) -> Result<(Entry, File)> {
         let _guard = self.guard().await?;
@@ -162,11 +175,32 @@ impl Entry {
     fn allowed(&self, owner: &Owner) -> bool {
         self.phase == Phase::Ready && !self.expired() && (&self.owner == owner || self.shared)
     }
+    fn lane(&self, owner: &Owner) -> Lane<'_> {
+        Lane {
+            name: &self.name,
+            udid: self.udid.as_deref(),
+            device: &self.device,
+            runtime: &self.runtime,
+            owner: (self.phase != Phase::Idle).then_some(&self.owner),
+            state: if self.expired() {
+                "expired"
+            } else {
+                match self.phase {
+                    Phase::Ready => "ready",
+                    Phase::Deleting => "deleting",
+                    Phase::Preparing => "preparing",
+                    Phase::Recycling => "recycling",
+                    Phase::Idle => "idle",
+                }
+            },
+            expires: self.expires,
+            shared: self.shared,
+            controllable: self.allowed(owner),
+            lease: &self.lease,
+        }
+    }
     fn view(&self, owner: &Owner) -> Value {
-        json!({"name":self.name,"udid":self.udid,"device":self.device,"runtime":self.runtime,
-            "owner":if self.phase==Phase::Idle{None}else{Some(&self.owner)},
-            "state":if self.expired(){json!("expired")}else{json!(self.phase)},
-            "expires":self.expires,"shared":self.shared,"controllable":self.allowed(owner),"lease":self.lease})
+        json!(self.lane(owner))
     }
     // Ordinary commands only renew the lease. Acquisition must always save
     // because it can also change ownership, visibility or lifecycle state.

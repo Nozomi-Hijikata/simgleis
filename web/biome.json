@@ -1,0 +1,5 @@
+{
+  "files": { "includes": ["src/**/*.ts", "src/**/*.tsx", "vite.config.ts", "!src/generated"] },
+  "formatter": { "enabled": true, "indentStyle": "space", "lineWidth": 100 },
+  "linter": { "enabled": true, "rules": { "preset": "recommended" } }
+}

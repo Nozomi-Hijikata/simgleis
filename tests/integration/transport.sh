@@ -26,6 +26,8 @@ tap
 touch reject
 if tap 2>error; then exit 1; fi
 grep -q 'rejected touch' error
+rm reject
+bun "$repo/tests/integration/control.ts"
 bun "$repo/tests/integration/live.ts" "$binary" "$lane"
 kill -TERM "$child"
 wait "$child" || :
@@ -34,3 +36,4 @@ wait "$child" || :
 child=$!
 read_url
 bun "$repo/tests/integration/live.ts" "$binary" secondary view-only
+bun "$repo/tests/integration/control.ts" view-only

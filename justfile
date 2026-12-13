@@ -11,17 +11,42 @@ setup:
     betterleaks version
     lefthook install
 
+# Export shared types from the Rust protocol.
+bindings:
+    SIMGLEIS_EXPORT_TYPES=1 cargo test --locked --bin simgleis protocol::bindings
+
+# Rebuild the checked-in console for cargo install.
+web-build: bindings
+    cd web && bun run --bun vite build
+
+# Detect stale assets without writing to the working tree.
+web-check:
+    bash scripts/check-web.sh
+
+# Start Vite with HMR. Run just web-server in another terminal.
+web-dev:
+    cd web && bun run --bun vite
+
+web-server:
+    cargo run --locked -- dashboard --port 5174
+
+# Run Vitest under Bun.
+web-test:
+    cd web && bun run --bun vitest run
+
 # Format Rust and dashboard sources.
 fmt:
     cargo fmt --all
-    bun run --bun prettier --write src/dashboard/web tests tsconfig.json
+    bun run --bun prettier --write tests tsconfig.json web/src/styles.css
+    cd web && bun run --bun biome check --write .
 
 # Check formatting without modifying the working tree.
 fmt-check:
     if git ls-files --cached --others --exclude-standard -- '*.py' | grep .; then echo 'Use Bash for repository scripts' >&2; exit 1; fi
     for script in scripts/*.sh tests/*/*.sh .claude/skills/simgleis/scripts/*.sh; do bash -n "$script"; done
     cargo fmt --all -- --check
-    bun run --bun prettier --check src/dashboard/web tests tsconfig.json
+    bun run --bun prettier --check tests tsconfig.json web/src/styles.css
+    cd web && bun run --bun biome check .
 
 # Check every Rust target and deny Clippy warnings.
 lint:
@@ -31,9 +56,10 @@ lint:
 # Type-check every TypeScript test and simulator double without emitting JS.
 typecheck:
     bun run --bun tsc --noEmit
+    cd web && bun run --bun tsc --noEmit
 
-# Test pure Rust behavior without external tools or simulators.
-unit:
+# Test the Rust core and React UI without a simulator.
+unit: web-test
     cargo test --locked --bin simgleis
 
 # Exercise CLI, SQLite, transport and developer tools without a browser.
@@ -70,7 +96,7 @@ staged:
 check: fmt-check lint typecheck secrets test
 
 # Include Chromium in the local checks.
-check-all: check e2e
+check-all: check web-check e2e
 
 # Install the current checkout into Cargo's bin directory.
 install:

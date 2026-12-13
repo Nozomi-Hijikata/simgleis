@@ -5,6 +5,7 @@ mod dashboard;
 mod driver;
 mod lanes;
 mod names;
+mod protocol;
 
 use anyhow::Result;
 use batch::Plan;

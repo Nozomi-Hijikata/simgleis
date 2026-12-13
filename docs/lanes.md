@@ -71,10 +71,11 @@ simgleis release --lane login-flow --pool
 
 Run `simgleis dashboard` and open the printed loopback URL including its fragment. Use `--port 8484` for a fixed port. Keep this URL private. Each server generates a new random access token. Ctrl-C stops the server and leaves persistent devices in place. The interactive demo additionally releases its own temporary lanes on exit.
 
-The device list refreshes every five seconds. **Grid** opens by default when at least two ready lanes are accessible. Grid uses the full window width and chooses the column count from the available width and height. Screens keep their aspect ratio. Narrow tiles move the agent name to the hover tooltip and keep the device and capture time below the screen. On smaller displays, scroll vertically to see additional rows. Only your own and explicitly shared ready devices appear. The grid requests independent screenshots, so capture times can differ. It refreshes every three seconds by default. Choose an auto-refresh interval of 1, 3 or 5 seconds or select **Auto-refresh off**. This setting applies only to Grid. **Refresh** requests another set of images even while paused. Hidden tabs suspend automatic captures.
+The [control channel](dashboard.md) notifies the browser when the device list changes. Active tabs also reconcile every 15 seconds and fall back to five-second polling when disconnected. **Grid** opens by default when at least two ready lanes are accessible. Grid uses the full window width and chooses the column count from the available width and height. Screens keep their aspect ratio. Narrow tiles move the agent name to the hover tooltip and keep the device and capture time below the screen. On smaller displays, scroll vertically to see additional rows. Only your own and explicitly shared ready devices appear. The grid requests independent screenshots, so capture times can differ. It refreshes every three seconds by default. Choose an auto-refresh interval of 1, 3 or 5 seconds or select **Manual**. This setting applies only to Grid. **Refresh** requests another set of images even while paused. Hidden tabs suspend automatic captures.
 
 | Control | Effect |
 | --- | --- |
+| `⌘K` or `Ctrl+K` | Open the command palette for device navigation, refresh and theme switching. |
 | `/` | Filter Grid by lane name, agent, model, runtime or UDID. |
 | Auto layout | Pick a column count or let Grid choose. Narrow screens cap the count to keep devices legible. |
 | `F` | Hide the header and metrics to give the screens more room. |
@@ -90,15 +91,19 @@ Live uses serve-sim 0.1.50. Opening a live tile carries video into Detail. Tap *
 
 In snapshot mode, Grid loads a tile when it becomes visible. Filtered and offscreen tiles skip periodic work. Each visible refresh still captures a new PNG. When its bytes are identical, the browser keeps the decoded image and updates the capture time.
 
-Select a card to open **Detail**. The selection itself sends no input. Use **Capture** for a fresh still or **Inspect UI** for accessibility data. **Tap mode** arms a single click. Live keeps video flowing during the tap. In snapshot mode the dashboard starts a capture immediately after dispatch. For fast captures, a second still around 450 ms after dispatch helps show completed animations. You can act on the first image immediately. Switching devices or starting another action discards any pending update. A still can become stale if the app moves. Check the result before issuing another tap.
+Select a card to open **Detail**. The selection itself sends no input. Use **Capture** for a fresh still or **Inspect UI** for accessibility data. **Tap mode** arms a single click. Live keeps video flowing during the tap. In snapshot mode the dashboard starts a capture immediately after dispatch. A second still around 450 ms after the first capture helps show completed animations. You can act on the first image immediately. Switching devices or starting another action discards any pending update. A still can become stale if the app moves. Check the result before issuing another tap.
 
-After a tap, **Dispatch** measures the browser request through the input response, including helper startup when needed. In snapshot mode, **First capture** measures the next screenshot request and any decoding before the browser updates the image. These timings exclude the follow-up capture and browser paint. A fast response does not prove that the app changed. Verify the resulting screen or accessibility identifier.
+After a tap, **Dispatch** measures the browser request through the input response, including helper startup when needed. In snapshot mode, **First capture** measures the next screenshot request through assignment of the image URL. These timings exclude the follow-up capture and browser paint. A fast response does not prove that the app changed. Verify the resulting screen or accessibility identifier.
 
 Use `simgleis dashboard --view-only` to restrict this server to listing and screenshots. The server rejects live streams, taps and accessibility queries even if requested directly. The demo equivalent is `bash scripts/demo.sh --view-only`. Both skip serve-sim. Other clients with the same owner can still issue CLI commands.
 
-Other worktrees see metadata only by default. From each owner, use `simgleis up --share` to grant local dashboards capture, inspection and tap access. Use `up --private` to revoke access. CLI ownership stays with the original agent. Changing sharing or reassigning a device rotates the lease ID so a stale page cannot tap its replacement.
+Other worktrees see metadata only by default. From each owner, use `simgleis up --share` to grant local dashboards capture, inspection, input and lane history access. Use `up --private` to revoke access. CLI ownership stays with the original agent. Changing sharing or reassigning a device rotates the lease ID so a stale page cannot tap its replacement.
 
 simgleis sends input to the UDID through a lease-specific serve-sim helper and takes screenshots via simctl. It never drives the Mac pointer or keyboard. The helper can start Simulator.app in the background. Desktop focus and headless support still need verification on the specific Xcode and runtime pair.
+
+### Managing devices
+
+**New lane** acquires a device with the default runtime and device type. Drag the grip to reorder cards or click it to move a card to the front. Check several tiles for **Install** or **Release**. Enter a host path to a Simulator .app. Confirm the device names before releasing them. This deletes their data. Only the owner can install or release. The inspector offers vertical swipes, printable ASCII typing, a recent input list, statistics and trace export. Layout preferences are local to the browser origin.
 
 ## Capacity and recovery
 

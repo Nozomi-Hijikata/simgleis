@@ -62,6 +62,24 @@ try {
     );
   }
   await page.setViewportSize({ width: 1440, height: 900 });
+  await page.keyboard.press("Control+k");
+  await page.locator("dialog[open] input").fill("switch theme");
+  await page
+    .locator("dialog button")
+    .filter({ hasText: "Switch theme" })
+    .click();
+  assert.equal(await page.getAttribute("html", "data-theme"), "dark");
+  await page.keyboard.press("Control+k");
+  await page.keyboard.press("Escape");
+  await page.locator(".tile input").first().check();
+  await page.locator(".tile input").nth(1).check();
+  await page.getByRole("button", { name: "Release", exact: true }).click();
+  assert.match(
+    await page.locator("dialog").innerText(),
+    /buyer-demo-8ce0b6-0, buyer-demo-8ce0b6-1/,
+  );
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("button", { name: "2 selected" }).click();
   await page.selectOption("#columns", "4");
   await page.click("#focusGrid");
   assert(await page.isHidden("header"));
@@ -100,7 +118,7 @@ try {
   // Hold the first capture after switching so Escape always runs while it is pending.
   const pending = Promise.withResolvers<void>();
   const capturing = Promise.withResolvers<void>();
-  await page.route("**/api", async (route) => {
+  await page.route("**/api/v1", async (route) => {
     if (route.request().postDataJSON().op === "screen") {
       capturing.resolve();
       await pending.promise;

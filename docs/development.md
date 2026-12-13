@@ -12,7 +12,7 @@ Bun executes the TypeScript tests and Linux benchmark helper directly. Install N
 
 | Recipe | Behavior |
 | --- | --- |
-| `just fmt` | Rewrite Rust and dashboard sources using rustfmt and the pinned Prettier. |
+| `just fmt` | Rewrite Rust and dashboard sources using rustfmt, Biome and Prettier. |
 | `just fmt-check` | Report formatting differences without writing files. |
 | `just lint` | Run Cargo check and Clippy on all targets with the lockfile. |
 | `just typecheck` | Run TypeScript in strict mode without emitting JavaScript. |
@@ -20,7 +20,7 @@ Bun executes the TypeScript tests and Linux benchmark helper directly. Install N
 | `just secrets` | Scan tracked and non-ignored untracked working files with Betterleaks. Skip symlinks and deleted files. |
 | `just staged` | Scan staged changes with Betterleaks. Output is redacted. |
 | `just check` | Run formatting, lint, type checks, working-file scanning and the browser-free tests. |
-| `just check-all` | Include the Chromium E2E suite in `just check`. |
+| `just check-all` | Check bundled assets and run both Chromium modes after `just check`. |
 | `just bench 2 20` | Measure first and warm taps on Simulator lanes (macOS) or process doubles (Linux). |
 | `just bench-compare OLD NEW` | Compare two report files. |
 | `just stats` / `just trace` | Summarize local operations or export their timeline. |
@@ -29,6 +29,16 @@ Bun executes the TypeScript tests and Linux benchmark helper directly. Install N
 | `just dashboard --view-only` | View existing devices using the checkout binary. |
 | `just install` | Install the current working tree with Cargo. |
 | `just update` | Install the latest GitHub main with Cargo. This leaves your checkout unchanged. |
+
+## Dashboard development
+
+The [web workspace](../web/) uses React 19, Vite, TypeScript, Tailwind CSS, a shadcn-style Base UI button, Lucide, TanStack Query and Zustand. Keep simulator state on the server. Persist layout preferences only. See the [dashboard protocol](dashboard.md).
+
+1. Run `just web-server` in one terminal. Keep the URL private.
+2. Run `just web-dev` in another. Use the printed dashboard URL with only the port changed from `5174` to `5173`. Retain the fragment. Vite proxies HTTP and both socket routes to the Rust server.
+3. Run `just web-test` for Vitest and Testing Library. Use `just bindings` after changing Rust wire types.
+4. Run `just web-build` before committing UI changes. Commit the generated types and embedded files with their sources. Cargo consumers need no frontend build tools.
+5. Run `just web-check` to compare a clean Vite build with the checked-in assets. `just check-all` also covers the browser flows. Use the pinned Bun version for reproducible builds.
 
 ## Hooks
 
@@ -44,7 +54,7 @@ Choose the lowest layer that can reproduce a failure.
 
 | Layer | Command | Scope |
 | --- | --- | --- |
-| Unit | `just unit` | Pure Rust tests beside the implementation in [src](../src/). Cover plan validation, device identity, lease access, coordinate transforms, accessibility targets and frame parsing. No simulator, sockets or subprocess fixtures. |
+| Unit | `just unit` | Vitest and Testing Library in `web/src` plus Rust tests beside the implementation in [src](../src/). Cover plan validation, device identity, lease access, coordinate transforms, accessibility targets and frame parsing. No simulator, sockets or subprocess fixtures. |
 | Integration | `just integration` | [Process contracts](../tests/integration.rs) run the compiled CLI against isolated registries, real SQLite and simulator doubles. [Additional checks](../tests/integration/) cover WebSocket behavior, benchmark reports, commit rules and profiler selection. |
 | Browser E2E | `just e2e` | [Playwright](../tests/e2e/) drives Chromium against the embedded dashboard. Eight synthetic lanes cover narrow and wide layouts, filtering, navigation, live reconnects, taps and handoff to the CLI. |
 | Native E2E | `just e2e-native` | Run the [UIKit fixture](../fixture/LaneFixture.swift) on iOS Simulators with Xcode on Apple Silicon. This separate stress run creates disposable devices. See [native validation](validation.md). |
@@ -64,4 +74,4 @@ bash tests/integration/benchmark.sh target/debug/simgleis
 
 Each process case gets a temporary working directory, registry and tool path from [tests/support](../tests/support/). Add a Bash function to the relevant suite and register its name in [integration.rs](../tests/integration.rs). Rust runs the cases independently and prints captured output on failure. Use explicit `|| fail_assertion` for Bash conditions so macOS Bash 3.2 reports failures reliably.
 
-Keep browser interactions in [dashboard.ts](../tests/e2e/dashboard.ts). Exercise transport behavior in [live.ts](../tests/integration/live.ts) with the shared [TypeScript helper](../tests/support/transport.ts). The Bash launchers prepare the fixture and server before invoking Bun. No TypeScript build step is required.
+Keep browser interactions in [dashboard.ts](../tests/e2e/dashboard.ts). Exercise transport behavior in [control.ts](../tests/integration/control.ts) and [live.ts](../tests/integration/live.ts) with the shared [TypeScript helper](../tests/support/transport.ts). The Bash launchers prepare the fixture and server before invoking Bun. No TypeScript build step is required.

@@ -1,0 +1,58 @@
+# Dashboard protocol v1
+
+The [React console](../web/src/) and the CLI use the same Rust lane registry and simulator drivers. A dashboard binds to loopback. Every startup prints a new private URL. Open it with the fragment intact. The browser keeps the access token in session storage and clears the fragment. Do not publish the URL.
+
+## Channels
+
+| Path | Transport | Purpose |
+| --- | --- | --- |
+| `/api/v1` | HTTP POST | Initial inventory, PNG capture, inspection, lifecycle and operation history |
+| `/ws/v1/control` | One WebSocket per tab | Input, acknowledgements, heartbeats and catalog invalidations |
+| `/ws/v1/video/{lane}` | One WebSocket per visible live device | JPEG frames with client backpressure |
+| `/licenses` | HTTP GET | Third-party frontend notices |
+
+The legacy `/api` and `/live` routes remain available. Only send requests to the dashboard origin printed by the CLI. Socket upgrades require a matching Host and Origin. Authenticate within five seconds. The HTTP API requires `X-Simgleis` and JSON content. The [Rust definitions](../src/protocol.rs) generate [TypeScript bindings](../web/src/generated/protocol.ts).
+
+## HTTP
+
+Send `{"op":"list"}` to obtain capacity, device metadata, lease generations and `viewOnly`. Use the returned `name` and `lease` for device requests. Re-read the list when the lease changes. A stale generation must never be substituted into an outstanding command.
+
+| Operation | Additional fields | Result |
+| --- | --- | --- |
+| `screen` | `name`, `lease` | PNG or HTTP 204 when the supplied `X-Simgleis-Frame` matches |
+| `inspect` | `name`, `lease` | Accessibility snapshot |
+| `stats`, `trace` | `name`, `lease` | Last 100 recorded operations for this lane name, including previous generations |
+| `create` | `name` | Acquire a new lane with the dashboard owner's defaults. Reject duplicate names. |
+| `install` | `name`, `lease`, `app` | Install a Simulator .app from the dashboard host. Use an absolute path. |
+| `release` | `name`, `lease` | Permanently delete the owned simulator and its data |
+| `tap` | `name`, `lease`, `x`, `y`, optional `raw` | Compatibility path for a single tap |
+
+A view-only server accepts only `list` and `screen` over HTTP. Sharing grants access to inspection, history and input. Install and release always require ownership. Group actions issue one request per selected lease and report partial failures individually.
+
+## Control
+
+Use the JSON-RPC 2.0 envelope with one request per text frame and increasing positive integer IDs after authentication. This protocol subset omits batches and client notifications. The first request uses ID zero.
+
+```json
+{"jsonrpc":"2.0","id":0,"method":"session.open","params":{"token":"TOKEN"}}
+```
+
+```json
+{"jsonrpc":"2.0","id":1,"method":"input.tap","params":{"lane":"buyer","lease":"LEASE","x":0.5,"y":0.6,"raw":true}}
+```
+
+```json
+{"jsonrpc":"2.0","id":1,"result":{"dispatchMs":52.4}}
+```
+
+Use normalized coordinates in [0, 1]. Set `raw` for native portrait coordinates on live frames. Snapshot taps use orientation mapping. `input.swipe` accepts `lane`, `lease`, `raw`, `from` and `to` with point pairs. `input.type` accepts `lane`, `lease` and `text` with 1–1024 printable ASCII characters. The supervisor reuses the tap connection. Swipes and typing invoke serve-sim gesture and type commands against the active helper. Text travels through stdin.
+
+The server accepts up to 16 concurrent operations per tab and one in-flight operation per lane. Match replies by ID. A busy lane returns `-32002`. View-only input returns `-32001`. Device errors use `-32000`. An invalid ID or envelope returns `-32600`. The client sends `session.ping` every 15 seconds and reconnects with capped backoff. A disconnect or missed input acknowledgement leaves the outcome uncertain. Inspect the device before retrying. The client never replays input.
+
+A single server task checks SQLite every two seconds while control clients are connected. `lane.updated` invalidates the catalog for all tabs. Each tab refreshes on connection and periodically reconciles capacity. This catches changes made by independent CLI processes. Input and screenshots always check the live lease.
+
+## Video
+
+The first text message contains `token`, `name` and `lease`. The path and message must name the same lane. The server sends one JPEG binary message and waits for `next` after browser decode. Each lane and lease shares one upstream feed across subscribers. Slow viewers skip intermediate frames. The client pauses offscreen subscriptions and caps grid demand at about 12 frames per second per tile. Detail requests the next frame immediately. Frame URLs are replaced directly on the image element. React handles status changes and FPS updates.
+
+See [local development](development.md#dashboard-development) for HMR, generation and tests.

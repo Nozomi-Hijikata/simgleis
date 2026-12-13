@@ -1,0 +1,407 @@
+import {
+  ArrowLeft,
+  ArrowRight,
+  Camera,
+  FileDown,
+  Fullscreen,
+  Keyboard,
+  MousePointerClick,
+  Radio,
+  RefreshCw,
+  Repeat,
+  Scan,
+} from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import type { Command, Lane } from "@/generated/protocol";
+import { short } from "@/lib/layout";
+import { useLayout } from "@/store";
+import { control } from "@/transport/control";
+import { api, target } from "@/transport/http";
+import { Screen, type ScreenHandle } from "./Screen";
+
+export function Detail({
+  lane,
+  lanes,
+  open,
+  refresh,
+  initialLive,
+  viewOnly,
+  online,
+  setBusy,
+  busy,
+  back,
+}: {
+  lane: Lane;
+  lanes: Lane[];
+  open: (l: Lane) => void;
+  refresh: number;
+  initialLive: boolean;
+  viewOnly: boolean;
+  online: boolean;
+  setBusy: (value: boolean) => void;
+  busy: boolean;
+  back: () => void;
+}) {
+  const [live, setLive] = useState(initialLive),
+    [follow, setFollow] = useState(false),
+    [ready, setReady] = useState(false);
+  const [mode, arm] = useState<"off" | "once" | "repeat">("off");
+  const [message, note] = useState(""),
+    [timing, setTiming] = useState(""),
+    [tree, setTree] = useState("");
+  const [log, setLog] = useState<string[]>([]),
+    [text, setText] = useState("");
+  const screen = useRef<ScreenHandle>(null),
+    stage = useRef<HTMLDivElement>(null),
+    later = useRef<number>(undefined);
+  const panel = useLayout((s) => s.panel);
+  const canInput = online && ready && !busy;
+  const disarm = useCallback(() => {
+    arm("off");
+    note("");
+  }, []);
+  const onReady = useCallback(
+    (value: boolean) => {
+      setReady(value);
+      if (!value) disarm();
+    },
+    [disarm],
+  );
+  useEffect(() => {
+    if (!online) disarm();
+  }, [online, disarm]);
+  useEffect(() => {
+    window.addEventListener("blur", disarm);
+    return () => {
+      window.removeEventListener("blur", disarm);
+      clearTimeout(later.current);
+    };
+  }, [disarm]);
+  const move = (delta: number) => {
+    if (!busy) open(lanes[(lanes.indexOf(lane) + lanes.length + delta) % lanes.length]);
+  };
+  useEffect(() => {
+    const hotkey = (e: KeyboardEvent) => {
+      if (
+        e.defaultPrevented ||
+        e.repeat ||
+        e.metaKey ||
+        e.ctrlKey ||
+        e.altKey ||
+        busy ||
+        document.querySelector("dialog[open]") ||
+        (e.target as Element).matches("input,select,textarea")
+      )
+        return;
+      if (e.key === "Escape") {
+        if (mode !== "off") disarm();
+        else back();
+      } else if (e.key === "ArrowRight") move(1);
+      else if (e.key === "ArrowLeft") move(-1);
+      else if (e.key === "l") document.getElementById("live")?.click();
+      else if (e.key === "t") document.getElementById("tap")?.click();
+      else if (e.key === "T") document.getElementById("repeat")?.click();
+    };
+    window.addEventListener("keydown", hotkey);
+    return () => window.removeEventListener("keydown", hotkey);
+  });
+  const base = { lane: lane.name, lease: lane.lease };
+  async function send(command: Command) {
+    if (!canInput) return;
+    if (command.method !== "input.tap") arm("off");
+    clearTimeout(later.current);
+    setBusy(true);
+    note("Sending…");
+    setTiming("");
+    if (mode !== "repeat") arm("off");
+    let sent = false;
+    try {
+      const start = performance.now();
+      await control.send(command);
+      sent = true;
+      const dispatch = performance.now() - start;
+      let elapsed = `Dispatch ${Math.round(dispatch)} ms`;
+      setLog((old) =>
+        [`${command.method.slice(6)} · ${Math.round(dispatch)} ms`, ...old].slice(0, 10),
+      );
+      if (!live) {
+        const t = performance.now();
+        await screen.current?.capture();
+        elapsed += ` · First capture ${Math.round(performance.now() - t)} ms`;
+        later.current = window.setTimeout(() => {
+          screen.current?.capture().catch(() => {});
+        }, 450);
+      }
+      setTiming(elapsed);
+      note(
+        mode === "repeat" && command.method === "input.tap"
+          ? "Repeat taps active · Esc to stop"
+          : command.method === "input.tap"
+            ? "Tap sent. Verify the result."
+            : "Input sent.",
+      );
+    } catch (e) {
+      arm("off");
+      note(sent ? "Input sent. Capture failed. Verify before retrying." : String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function inspect(op: "inspect" | "stats" | "trace") {
+    disarm();
+    setBusy(true);
+    try {
+      const r = await api({ op, ...target(lane) });
+      if (op === "trace") {
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(await r.blob());
+        a.download = `${lane.name}.trace.json`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      } else setTree(JSON.stringify(await r.json(), null, 2));
+    } catch (e) {
+      note(String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <section className="detail" style={{ gridTemplateColumns: `minmax(0,1fr) ${panel}px` }}>
+      <div className="workspace">
+        <nav>
+          <Button
+            size="icon"
+            variant="ghost"
+            aria-label="Previous device"
+            disabled={busy}
+            onClick={() => move(-1)}
+          >
+            <ArrowLeft />
+          </Button>
+          <strong id="current" className="truncate">
+            {lane.name}
+          </strong>
+          <Button
+            size="icon"
+            variant="ghost"
+            aria-label="Next device"
+            disabled={busy}
+            onClick={() => move(1)}
+          >
+            <ArrowRight />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="Fullscreen"
+            onClick={() =>
+              document.fullscreenElement
+                ? document.exitFullscreen()
+                : stage.current?.requestFullscreen()
+            }
+          >
+            <Fullscreen />
+          </Button>
+        </nav>
+        <div className="toolbar">
+          {!viewOnly && (
+            <Button
+              id="live"
+              aria-pressed={live}
+              disabled={busy}
+              onClick={() => {
+                disarm();
+                clearTimeout(later.current);
+                setReady(false);
+                setLive(!live);
+                setFollow(false);
+              }}
+            >
+              <Radio />
+              Live
+            </Button>
+          )}
+          {!live && (
+            <>
+              <Button
+                id="follow"
+                disabled={busy}
+                aria-pressed={follow}
+                onClick={() => {
+                  disarm();
+                  setFollow(!follow);
+                  note(follow ? "" : "Following every second");
+                }}
+              >
+                <RefreshCw />
+                Follow
+              </Button>
+              <Button
+                disabled={busy}
+                onClick={() => {
+                  disarm();
+                  screen.current?.capture().catch((e) => note(String(e)));
+                }}
+              >
+                <Camera />
+                Capture
+              </Button>
+            </>
+          )}
+          {!viewOnly && (
+            <>
+              <Button
+                id="tap"
+                aria-pressed={mode === "once"}
+                disabled={!canInput}
+                onClick={() => {
+                  arm(mode === "once" ? "off" : "once");
+                  note(mode === "once" ? "" : "Click the screen to tap once");
+                }}
+              >
+                <MousePointerClick />
+                Tap
+              </Button>
+              {live && (
+                <Button
+                  id="repeat"
+                  aria-pressed={mode === "repeat"}
+                  disabled={!canInput}
+                  onClick={() => {
+                    arm(mode === "repeat" ? "off" : "repeat");
+                    note(mode === "repeat" ? "" : "Click to tap · Esc to stop");
+                  }}
+                >
+                  <Repeat />
+                  Repeat
+                </Button>
+              )}
+            </>
+          )}
+        </div>
+        <div ref={stage} className="viewport">
+          <Screen
+            key={String(live)}
+            detail
+            ref={screen}
+            lane={lane}
+            live={live}
+            interval={follow ? 1000 : 0}
+            paused={mode !== "off" || busy}
+            refresh={refresh}
+            armed={mode !== "off" && canInput}
+            onReady={onReady}
+            onTap={(x, y) => send({ method: "input.tap", params: { ...base, x, y, raw: live } })}
+          />
+        </div>
+        <div className="feedback">
+          <span id="message" role="status">
+            {message || (viewOnly ? "View only" : "T to tap · ← → to switch lanes")}
+          </span>
+          {timing && <small id="timing">{timing}</small>}
+        </div>
+      </div>
+      <aside>
+        <h2>Inspector</h2>
+        <dl>
+          {Object.entries({
+            Device: short(lane.device),
+            Runtime: short(lane.runtime),
+            Agent: lane.owner?.agent,
+            Worktree: lane.owner?.worktree,
+            Lease: new Date(lane.expires * 1000).toLocaleTimeString(),
+            UDID: lane.udid,
+          }).map(([key, value]) => (
+            <div key={key}>
+              <dt>{key}</dt>
+              <dd>{value}</dd>
+            </div>
+          ))}
+        </dl>
+        {!viewOnly && (
+          <>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                disarm();
+                send({ method: "input.type", params: { ...base, text } });
+                setText("");
+              }}
+            >
+              <input
+                placeholder="Type ASCII text"
+                aria-label="Keyboard input"
+                value={text}
+                maxLength={1024}
+                onChange={(e) => setText(e.target.value)}
+              />
+              <Button
+                type="submit"
+                size="icon"
+                aria-label="Send text"
+                disabled={!canInput || !text}
+              >
+                <Keyboard />
+              </Button>
+            </form>
+            <div className="toolbar">
+              {[1, -1].map((dir) => (
+                <Button
+                  key={dir}
+                  disabled={!canInput}
+                  onClick={() => {
+                    disarm();
+                    send({
+                      method: "input.swipe",
+                      params: {
+                        ...base,
+                        from: [0.5, 0.5 + dir * 0.28],
+                        to: [0.5, 0.5 - dir * 0.28],
+                        raw: live,
+                      },
+                    });
+                  }}
+                >
+                  Swipe {dir === 1 ? "↑" : "↓"}
+                </Button>
+              ))}
+            </div>
+            <div className="toolbar">
+              <Button id="inspect" disabled={busy} onClick={() => inspect("inspect")}>
+                <Scan />
+                Inspect UI
+              </Button>
+              <Button disabled={busy} onClick={() => inspect("stats")}>
+                Stats
+              </Button>
+              <Button disabled={busy} onClick={() => inspect("trace")}>
+                <FileDown />
+                Trace
+              </Button>
+            </div>
+            {tree && <pre id="tree">{tree}</pre>}
+            {log.length > 0 && (
+              <>
+                <h2>Recent input</h2>
+                {log.map((item, i) => (
+                  <div key={String(i) + item}>{item}</div>
+                ))}
+              </>
+            )}
+          </>
+        )}
+        <label className="resize">
+          Panel width
+          <input
+            type="range"
+            min="260"
+            max="480"
+            value={panel}
+            onChange={(e) => useLayout.setState({ panel: Number(e.target.value) })}
+          />
+        </label>
+      </aside>
+    </section>
+  );
+}
