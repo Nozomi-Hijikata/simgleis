@@ -33,7 +33,7 @@ Two agents working on checkout and inventory can both have a booted iPhone. A co
 
 Use a Mac with full Xcode selected, an installed iOS Simulator runtime and Rust 1.90 or newer. Open Xcode once to install its components. Check `xcrun simctl list runtimes` before starting a lane.
 
-The Cargo command above installs the CLI and embedded dashboard. For taps, accessibility queries and waits, install Node.js 22 or 24 and the pinned input helper on Apple Silicon.
+The Cargo command above installs the CLI and embedded dashboard. For live video, taps, accessibility queries and waits, install Node.js 22 or 24 and the pinned input helper on Apple Silicon.
 
 ```sh
 bun add --global serve-sim@0.1.50
@@ -109,6 +109,8 @@ For multiple agents in the same worktree, set a different `SIMGLEIS_AGENT` in ea
 
 ### Dashboard
 
+Select **Live** in the Grid refresh menu to stream visible devices, or press **Live** in Detail to watch just one. Tap mode keeps the video running. The first tap opens an input connection that subsequent CLI and dashboard taps reuse for that lease.
+
 Grid refreshes visible screens every three seconds by default. Press **/** to filter, **F** to focus or **R** to refresh. Pick a screen and use **←** and **→** to move through matching devices. Enable **Follow** for one-second snapshots while idle. See the [dashboard guide](docs/lanes.md#dashboard-and-background-behavior) for controls and sharing.
 
 ### Batch runs
@@ -143,7 +145,7 @@ bash .claude/skills/simgleis/scripts/report.sh "$REPORT" --require-overlap
 
 ## How it works
 
-The Rust CLI uses `xcrun simctl` for device lifecycle and PNG capture. A per-lane lock serializes input. The first input or accessibility request starts a local serve-sim helper that subsequent commands reuse for that lease. The browser receives still images and skips unchanged frames. See [architecture and recovery](docs/architecture.md).
+The Rust CLI uses `xcrun simctl` for device lifecycle and PNG capture. A per-lane lock serializes input. The first live video, input or accessibility request starts a local serve-sim helper. Live forwards JPEG frames and drops outdated ones while the browser decodes. Snapshot mode skips unchanged PNGs. See [architecture and recovery](docs/architecture.md).
 
 **Experimental.** Linux tests use simulator doubles. Verify UIKit input, performance and desktop focus on your Mac and Xcode version.
 
@@ -166,5 +168,5 @@ The original simgleis code is [MIT licensed](LICENSE). The repository contains d
 | Tool | Use | License |
 | --- | --- | --- |
 | Xcode and simctl | Device lifecycle, app installation, launch and screenshots | Apple terms |
-| [serve-sim](https://github.com/EvanBacon/serve-sim) | Tap and accessibility steps on Apple Silicon | [Apache-2.0](https://github.com/EvanBacon/serve-sim/blob/main/LICENSE) |
+| [serve-sim](https://github.com/EvanBacon/serve-sim) | Live video, taps and accessibility on Apple Silicon | [Apache-2.0](https://github.com/EvanBacon/serve-sim/blob/main/LICENSE) |
 | [simslim](https://github.com/MobAI-App/simslim) | Optional, only for plans with a slim profile | [MIT](https://github.com/MobAI-App/simslim/blob/main/LICENSE) |

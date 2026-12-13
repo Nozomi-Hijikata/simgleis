@@ -2,6 +2,7 @@
 # shellcheck source=tests/sandbox.sh
 source "$(dirname "$0")/sandbox.sh"
 start_case
+export TEST_LIVE="$repo/tests/transport.mjs" TEST_JPEG="$TEST_ROOT/fixture.jpg"
 export TEST_SCREEN="$TEST_ROOT/fixture.png" SIMGLEIS_MAX_LANES=8
 for i in {0..7}; do
     role=buyer
@@ -14,5 +15,27 @@ done
 child=$!
 read_url
 node "$repo/tests/dashboard.mjs"
-[[ $(grep -c '^tap ' events) == 1 ]]
+lane=buyer-demo-8ce0b6-1
+tap() { "$binary" tap --lane "$lane" .5 .5; }
+tap
+tap
+[[ $(grep -c '^tap ' events) == 4 && $(grep -c '^socket ' events) == 1 ]]
+touch drop
+if tap 2>error; then exit 1; fi
+grep -q 'not confirmed' error
+rm drop
+[[ $(grep -c '^tap ' events) == 5 ]]
+tap
+[[ $(grep -c '^socket ' events) == 2 ]]
+touch reject
+if tap 2>error; then exit 1; fi
+grep -q 'rejected touch' error
+node "$repo/tests/live.mjs" "$binary" "$lane"
+kill -TERM "$child"
+wait "$child" || :
+: >server.log
+"$binary" dashboard --view-only >server.log &
+child=$!
+read_url
+node "$repo/tests/live.mjs" "$binary" buyer-demo-8ce0b6-0 view-only
 echo 'Dashboard checks passed'

@@ -1,0 +1,52 @@
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { setTimeout as delay } from "node:timers/promises";
+import WebSocket from "ws";
+
+const [binary, name, mode] = process.argv.slice(2);
+const url = new URL(readFileSync("server.log", "utf8").trim());
+const token = url.hash.slice(1);
+const { lease } = JSON.parse(execFileSync(binary, ["status"])).lanes.find(
+  (l) => l.name === name,
+);
+const connect = () =>
+  new WebSocket("ws://" + url.host + "/live", { origin: url.origin });
+const deadline = setTimeout(() => {
+  throw Error("Live channel timed out");
+}, 8000);
+if (mode === "view-only") {
+  const ws = connect();
+  const [, response] = await once(ws, "unexpected-response");
+  assert.equal(response.statusCode, 403);
+  response.destroy();
+} else {
+  for (const sub of [
+    { name, lease, token: "invalid" },
+    { name, lease: "old", token },
+  ]) {
+    const ws = connect();
+    ws.on("message", () =>
+      assert.fail("Rejected subscription received a frame"),
+    );
+    await once(ws, "open");
+    ws.send(JSON.stringify(sub));
+    await once(ws, "close");
+  }
+  const ws = connect();
+  let frames = 0;
+  ws.on("message", () => frames++);
+  await once(ws, "open");
+  ws.send(JSON.stringify({ name, token, lease }));
+  await once(ws, "message");
+  await delay(300);
+  assert.equal(frames, 1);
+  ws.send("next");
+  await once(ws, "message");
+  const closed = once(ws, "close");
+  execFileSync(binary, ["release", "--lane", name]);
+  await closed;
+  assert.equal(frames, 2);
+}
+clearTimeout(deadline);

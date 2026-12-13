@@ -43,7 +43,129 @@ async function api(body, previousFrame) {
 function navigationLocked() {
   return busy === "tap" || busy === "inspect";
 }
+function subscribe({ name, lease }, display, failed) {
+  const ws = new WebSocket("ws://" + location.host + "/live");
+  let active = true,
+    timer;
+  function stop() {
+    active = false;
+    clearTimeout(timer);
+    ws.close();
+  }
+  function fail() {
+    if (!active) return;
+    stop();
+    failed();
+  }
+  function watch() {
+    clearTimeout(timer);
+    timer = setTimeout(fail, 15000);
+  }
+  watch();
+  ws.onopen = () => {
+    if (active) ws.send(JSON.stringify({ name, lease, token }));
+  };
+  ws.onclose = fail;
+  ws.onmessage = async ({ data }) => {
+    if (!active) return;
+    const image = new Image();
+    image.alt = name + " screen";
+    const url = URL.createObjectURL(data.slice(0, data.size, "image/jpeg"));
+    image.src = url;
+    try {
+      await image.decode();
+    } catch {
+      URL.revokeObjectURL(url);
+      fail();
+      return;
+    }
+    if (!active) {
+      URL.revokeObjectURL(url);
+      return;
+    }
+    display(image, url);
+    watch();
+    if (ws.readyState === WebSocket.OPEN) ws.send("next");
+  };
+  return stop;
+}
+const liveGrid = () => $("rate").value === "-1";
+function syncVideo(card) {
+  if (!grid || !card.visible || document.hidden || !liveGrid()) {
+    card.stop?.();
+    card.stop = null;
+    if (card.stamp.textContent === "Live") card.stamp.textContent = "Paused";
+    return;
+  }
+  if (card.stop || card.failed) return;
+  card.stamp.textContent = "Connecting";
+  card.stop = subscribe(
+    card.lane,
+    (image, url) => {
+      card.frame.replaceChildren(image);
+      if (card.url) URL.revokeObjectURL(card.url);
+      card.url = url;
+      card.tag = null;
+      card.el.classList.remove("stale");
+      card.stamp.textContent = "Live";
+    },
+    () => {
+      card.stop = null;
+      card.failed = true;
+      card.el.classList.add("stale");
+      card.stamp.textContent = "Live unavailable";
+    },
+  );
+}
+let stopVideo = null,
+  resumeVideo = false;
+function stopLive() {
+  stopVideo?.();
+  stopVideo = null;
+  $("live").setAttribute("aria-pressed", "false");
+  $("live").classList.remove("active");
+}
+function startLive() {
+  clearScreen();
+  $("empty").textContent = "Connecting…";
+  note("Opening live video…");
+  $("live").setAttribute("aria-pressed", "true");
+  $("live").classList.add("active");
+  stopVideo = subscribe(
+    selected,
+    (_, url) => {
+      $("screen").src = url;
+      if (imageURL) URL.revokeObjectURL(imageURL);
+      imageURL = url;
+      if ($("screen").hidden) {
+        $("screen").hidden = false;
+        $("empty").hidden = true;
+        note("Live video connected.");
+        controls();
+      }
+    },
+    () => {
+      stopLive();
+      armed = false;
+      $("screen").hidden = true;
+      $("empty").hidden = false;
+      $("empty").textContent =
+        "Live video unavailable. Use Capture or retry Live.";
+      note("Live disconnected. Verify the screen before tapping.", true);
+      controls();
+    },
+  );
+  controls();
+}
+$("live").onclick = () => {
+  if (stopVideo) {
+    clearScreen();
+    action("screen");
+  } else startLive();
+};
+
 function controls() {
+  $("live").disabled = Boolean(busy) || !selected?.controllable;
   for (const id of ["snap", "inspect", "tap"])
     $(id).disabled =
       Boolean(busy) ||
@@ -52,7 +174,8 @@ function controls() {
   $("previous").disabled = $("next").disabled =
     navigationLocked() || visibleLanes().length < 2;
   $("back").disabled = navigationLocked();
-  $("follow").disabled = busy || !selected?.controllable;
+  if (stopVideo) $("snap").disabled = true;
+  $("follow").disabled = stopVideo || busy || !selected?.controllable;
   $("detail").disabled = grid && !visibleLanes().length;
   $("tap").setAttribute("aria-pressed", String(armed));
   $("tap").classList.toggle("active", armed);
@@ -60,6 +183,7 @@ function controls() {
 }
 let revision = 0;
 function clearScreen() {
+  stopLive();
   if (busy === "screen") busy = false;
   revision++;
   $("feedback").hidden = true;
@@ -76,6 +200,7 @@ function clearScreen() {
   $("tree").textContent = "";
 }
 function select(lane) {
+  const keepLive = Boolean(stopVideo) || (!selected && liveGrid());
   const changed =
     selected?.lease !== lane?.lease ||
     selected?.controllable !== lane?.controllable;
@@ -116,6 +241,7 @@ function select(lane) {
     return;
   }
   if (changed) {
+    if (keepLive) return startLive();
     $("empty").textContent = "Capturing screen…";
     action("screen");
   }
@@ -191,6 +317,7 @@ function fit() {
 }
 function discard(key) {
   const card = cards.get(key);
+  card.stop?.();
   observer.unobserve(card.el);
   card.el.remove();
   if (card.url) URL.revokeObjectURL(card.url);
@@ -291,6 +418,7 @@ const observer = new IntersectionObserver((entries) => {
     const card = cards.get(entry.target.dataset.lease);
     if (!card || card.el !== entry.target) continue;
     card.visible = entry.isIntersecting;
+    syncVideo(card);
     if (card.visible && !card.pending && (!card.url || Number($("rate").value)))
       card.due = true;
   }
@@ -304,14 +432,14 @@ async function snapshot(card) {
   let url;
   try {
     const frame = await api({ op: "screen", name, lease }, card.tag);
-    if (cards.get(lease) !== card) return;
+    if (cards.get(lease) !== card || liveGrid()) return;
     if (frame) {
       const img = new Image();
       img.alt = name + " screen";
       url = URL.createObjectURL(frame.blob);
       img.src = url;
       await img.decode();
-      if (cards.get(lease) !== card) return;
+      if (cards.get(lease) !== card || liveGrid()) return;
       card.frame.replaceChildren(img);
       if (card.url) URL.revokeObjectURL(card.url);
       card.url = url;
@@ -323,7 +451,7 @@ async function snapshot(card) {
     });
     card.el.classList.remove("stale");
   } catch (e) {
-    if (cards.get(lease) !== card) return;
+    if (cards.get(lease) !== card || liveGrid()) return;
     card.el.classList.add("stale");
     if (card.url) URL.revokeObjectURL(card.url);
     card.url = null;
@@ -338,6 +466,7 @@ async function snapshot(card) {
   }
 }
 function pump() {
+  if (liveGrid()) return;
   if (!grid || document.hidden) return;
   for (const card of [...cards.values()].sort(
     (a, b) => (a.last || 0) - (b.last || 0),
@@ -352,6 +481,13 @@ function pump() {
 }
 function captureGrid(force = false) {
   if (!grid || document.hidden) return;
+  if (liveGrid()) {
+    for (const card of cards.values()) {
+      if (force) card.failed = false;
+      syncVideo(card);
+    }
+    return;
+  }
   const interval = Number($("rate").value);
   if (!force && (!interval || Date.now() < nextCapture)) return;
   nextCapture = Date.now() + interval;
@@ -364,6 +500,7 @@ async function refresh(force = false) {
   loading = true;
   try {
     const { capacity: c, lanes, viewOnly } = await api({ op: "list" });
+    $("live").hidden = $("liveGrid").disabled = $("liveGrid").hidden = viewOnly;
     $("tap").hidden = $("inspect").hidden = viewOnly;
     document.querySelector("header small").textContent = viewOnly
       ? "View only"
@@ -496,7 +633,7 @@ async function captureDetail(name, lease, version) {
   }
 }
 async function action(op, extra = {}) {
-  if (busy || !selected?.controllable) return;
+  if (busy || !selected?.controllable || (stopVideo && op === "screen")) return;
   busy = op;
   const version = ++revision;
   let sent = false;
@@ -517,9 +654,16 @@ async function action(op, extra = {}) {
         $("tree").hidden = true;
         $("timing").hidden = true;
         const dispatchStart = performance.now();
-        await api({ op, name, lease, ...extra });
+        const live = Boolean(stopVideo);
+        await api({ op, name, lease, ...extra, raw: live });
         dispatchMs = Math.round(performance.now() - dispatchStart);
         sent = true;
+        if (live) {
+          $("timing").textContent = "Last tap · Dispatch " + dispatchMs + " ms";
+          $("timing").hidden = false;
+          note("Tap sent. Verify the result.");
+          return;
+        }
         note("Tap sent. Updating screen…");
       }
       const start = performance.now();
@@ -608,7 +752,11 @@ $("grid").onclick = () => mode(true);
 $("detail").onclick = () => mode(false);
 $("refresh").onclick = () => refresh(true);
 $("rate").onchange = () => {
-  for (const card of cards.values()) card.due = false;
+  for (const card of cards.values()) {
+    card.failed = false;
+    card.due = false;
+    syncVideo(card);
+  }
   nextCapture = 0;
   captureGrid();
 };
@@ -689,10 +837,21 @@ addEventListener("keydown", (e) => {
 });
 addEventListener("resize", fit);
 document.addEventListener("visibilitychange", () => {
+  for (const card of cards.values()) syncVideo(card);
   if (!document.hidden) {
+    if (resumeVideo && !grid && selected?.controllable && !busy) startLive();
+    resumeVideo = false;
     refresh();
     pump();
-  } else if (armed) $("tap").click();
+  } else {
+    resumeVideo = Boolean(stopVideo);
+    if (stopVideo) {
+      stopLive();
+      $("screen").hidden = true;
+      controls();
+    }
+    if (armed) $("tap").click();
+  }
 });
 refresh();
 setInterval(() => {

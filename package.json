@@ -8,6 +8,7 @@
   "devDependencies": {
     "playwright": "1.56.1",
     "prettier": "3.6.2",
-    "serve-sim": "0.1.50"
+    "serve-sim": "0.1.50",
+    "ws": "8.23.2"
   }
 }

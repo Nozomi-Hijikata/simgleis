@@ -40,4 +40,4 @@ bun run playwright install chromium
 just browser
 ```
 
-Set `CHROMIUM` to a local executable to reuse an installed browser. The test launches a loopback server with eight temporary lanes and synthetic images. It checks narrow and wide layouts, unchanged frames, filtering, Focus, Follow, switching devices and dispatching exactly one tap. Run [native validation](validation.md) on a Mac before drawing conclusions about Simulator latency.
+Set `CHROMIUM` to a local executable to reuse an installed browser. The test launches a loopback server with eight temporary lanes and synthetic images. It checks narrow and wide layouts, unchanged frames, filtering, Focus, Follow, switching devices and single-tap dispatch. A local protocol double exercises eight concurrent video subscriptions, slow viewers, lease retirement, view-only restrictions, input connection reuse, rejection and lost acknowledgements. Run [native validation](validation.md) on a Mac before drawing conclusions about Simulator latency.

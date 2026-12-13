@@ -1,3 +1,4 @@
+mod live;
 use crate::lanes::{Action, Owner, Registry, Screens, web_action};
 use anyhow::Result;
 use axum::{
@@ -23,6 +24,7 @@ struct App {
     token: String,
     host: String,
     view_only: bool,
+    abort: watch::Receiver<bool>,
 }
 
 #[derive(Deserialize)]
@@ -42,6 +44,8 @@ enum Request {
         lease: String,
         x: f64,
         y: f64,
+        #[serde(default)]
+        raw: bool,
     },
 }
 
@@ -95,12 +99,19 @@ async fn api(State(app): State<App>, headers: HeaderMap, Json(req): Json<Request
                     .into_response());
             }
             Request::Inspect { name, lease } => (name, lease, Action::Inspect { id: None }),
-            Request::Tap { name, lease, x, y } => (
+            Request::Tap {
+                name,
+                lease,
+                x,
+                y,
+                raw,
+            } => (
                 name,
                 lease,
                 Action::Tap {
                     x,
                     y,
+                    raw,
                     wait_for: None,
                 },
             ),
@@ -119,15 +130,18 @@ async fn api(State(app): State<App>, headers: HeaderMap, Json(req): Json<Request
     result.unwrap_or_else(|err| (StatusCode::CONFLICT, format!("{err:#}")).into_response())
 }
 
-async fn index() -> impl IntoResponse {
+async fn index(State(app): State<App>) -> impl IntoResponse {
     const POLICY: &str = concat!(
         "default-src 'none'; script-src 'self'; style-src 'self'; ",
-        "img-src blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'"
+        "img-src blob:; connect-src 'self' ws://HOST; frame-ancestors 'none'; base-uri 'none'"
     );
     (
         [
-            (header::CONTENT_SECURITY_POLICY, POLICY),
-            (header::REFERRER_POLICY, "no-referrer"),
+            (
+                header::CONTENT_SECURITY_POLICY,
+                POLICY.replace("HOST", &app.host),
+            ),
+            (header::REFERRER_POLICY, "no-referrer".to_owned()),
         ],
         Html(include_str!("dashboard/index.html")),
     )
@@ -175,7 +189,9 @@ pub async fn serve(
             }),
         )
         .route("/api", post(api))
+        .route("/live", get(live::open))
         .with_state(App {
+            abort: abort.clone(),
             screens: Arc::new(Screens::new()),
             reg,
             owner,

@@ -52,3 +52,7 @@ A zero exit code alone cannot establish that input reached the app. [Upstream is
 Run the generated `build/demo.json` plan with one and two jobs on the same Mac. Compare screenshots, assertions, report paths and device inventories before and after. Repeat ten times per setting. Publish the tested versions, success count, median wall time and peak memory pressure. Require zero cross-lane input, focus changes and leaked devices across all successful test runs. Report failures separately.
 
 Only then repeat the measurements with an explicit simslim profile on fresh devices. Record the profile, verify required services and compare the same app assertions. Keep slimming opt-in even if it improves capacity.
+
+## Live video and input
+
+Start `just demo 2` on Apple Silicon. Choose **Live** in Grid and open the buyer. Arm a tap with **T** and click **Open cart**. Repeat after the first acknowledgement. Check for exactly two increments, an unchanged seller counter and no focus change. Compare the first and subsequent **Dispatch** times. Record visible response separately since dispatch excludes browser paint. Repeat with a rotated device and an off-center target. Return to Grid, hide the tab and verify that video connections close. Resume the tab and verify that the screens reconnect. Repeat with eight devices if capacity allows.

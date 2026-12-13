@@ -12,6 +12,7 @@ try {
     '<body style="display:grid;place-items:center;font:24px sans-serif">Buyer</body>',
   );
   await page.screenshot({ path: process.env.TEST_SCREEN });
+  await page.screenshot({ path: process.env.TEST_JPEG });
   await page.setViewportSize({ width: 1920, height: 1080 });
   await page.goto(readFileSync("server.log", "utf8").trim());
   const images = page.locator(".tile img");
@@ -124,6 +125,31 @@ try {
   release();
   await page.locator(".tile img").first().waitFor();
   assert(await page.isHidden("#screen"));
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.fill("#search", "");
+  await page.selectOption("#rate", "-1");
+  await page.waitForFunction(
+    () =>
+      document.querySelectorAll(".tile time").length === 8 &&
+      [...document.querySelectorAll(".tile time")].every(
+        (t) => t.textContent === "Live",
+      ),
+  );
+  const first = await images.first().getAttribute("src");
+  await page.waitForFunction(
+    (src) => document.querySelector(".tile img").src !== src,
+    first,
+  );
+  await page.locator(".tile").nth(1).click();
+  await page.waitForSelector("#screen");
+  assert.equal(await page.getAttribute("#live", "aria-pressed"), "true");
+  await page.click("#tap");
+  await page.click("#screen");
+  await page.locator("#message").filter({ hasText: "Tap sent" }).waitFor();
+  assert.match(await page.textContent("#timing"), /Dispatch [0-9]+ ms$/);
+  await page.click("#live");
+  await page.waitForSelector("#screen");
+  assert.equal(await page.getAttribute("#live", "aria-pressed"), "false");
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

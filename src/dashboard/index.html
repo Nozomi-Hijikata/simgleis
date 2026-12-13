@@ -43,6 +43,7 @@
           title="How often to refresh Grid screenshots"
           hidden
         >
+          <option id="liveGrid" value="-1">Live</option>
           <option value="1000">Auto-refresh · 1s</option>
           <option selected value="3000">Auto-refresh · 3s</option>
           <option value="5000">Auto-refresh · 5s</option>
@@ -103,6 +104,7 @@
         <div class="bar panel">
           <h2>Device screen</h2>
           <nav>
+            <button id="live" aria-pressed="false" hidden>Live</button>
             <button
               id="follow"
               aria-pressed="false"

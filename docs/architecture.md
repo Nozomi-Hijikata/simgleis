@@ -65,7 +65,9 @@ The integration tests replace executables on PATH, exercising the same argument 
 
 ### Input routing
 
-Use the [serve-sim CLI](https://github.com/EvanBacon/serve-sim#readme). Each worker starts a foreground helper with `--no-preview --quiet` and a candidate port. Its single-device readiness JSON must contain the expected UDID and a valid port. The worker uses the reported port on loopback with `--url` and `-d`. Capture the actual endpoint, verify the target and pass the UDID explicitly on every input and query. Clear inherited remote endpoint overrides. Reject ambiguous discovery or a mismatched device. Never kill an unrelated helper or send global keyboard or mouse events.
+Use the [serve-sim CLI](https://github.com/EvanBacon/serve-sim#readme). Each worker starts a foreground helper with `--no-preview --quiet` and a candidate port. Its single-device readiness JSON must contain the expected UDID and a valid port. The worker uses the reported port on loopback. Accessibility queries pass `--url` and `-d`. Capture the actual endpoint, verify the target and pass the UDID explicitly on every input and query. Clear inherited remote endpoint overrides. Reject ambiguous discovery or a mismatched device. Never kill an unrelated helper or send global keyboard or mouse events.
+
+The supervisor accepts one tap at a time on a private loopback port. Each request carries a per-supervisor token from the registry, two normalized coordinates and a flag for raw video coordinates. Clients hold the lane lock through the reply. The supervisor checks the lease and reuses its HID WebSocket, matching both begin and end acknowledgements by ID. A batch worker owns its connection directly. An ambiguous result fails the command without replay. Helpers without a WebSocket endpoint retain the CLI tap path for still images.
 
 The [first experiment](validation.md) must establish whether helper discovery, binding and concurrent routing work for the selected version. If only a shared helper works, put it under the coordinator, require explicit per-request routing and repeat the isolation tests. Keep helper topology private to the driver.
 
@@ -81,12 +83,14 @@ Batch runs request two slots by default. Reserve slots for the lifetime of each 
 
 ## Packaging
 
-Use `license = "MIT"` in the Cargo manifest. Resolve external tools at runtime and report missing capabilities before starting a run. Keep all integrations at the CLI boundary. Do not copy proprietary code or assets.
+Use `license = "MIT"` in the Cargo manifest. Resolve external tools at runtime and report missing capabilities before starting a run. Keep external helpers in separate processes. Do not copy proprietary code or assets.
 
 Before distributing a release, review the locked Rust dependency graph and applicable Apple terms. If distribution expands to include third-party code or binaries, review the exact versions and ship the required license texts, attribution and applicable NOTICE material. Identify modifications to Apache-licensed files. See the [Apache redistribution terms](https://www.apache.org/licenses/LICENSE-2.0#redistribution) and the [MIT license](https://opensource.org/license/mit).
 
 ## Dashboard capture path
 
-The embedded HTML, CSS and JavaScript live in `src/dashboard/`. The Rust server compiles the assets into the binary and serves them from the same loopback origin. It accepts a maximum of four concurrent captures per server across tabs. Each client also limits concurrency to four, prioritizes the least recently requested visible screen and ignores responses for discarded tiles.
+The embedded HTML, CSS and JavaScript live in `src/dashboard/`. The Rust server compiles the assets into the binary and serves them from the same loopback origin. It accepts a maximum of four concurrent snapshot captures per server across tabs. Each client also limits concurrency to four, prioritizes the least recently requested visible screen and ignores responses for discarded tiles.
 
 Overlapping reads share an in-flight device inventory query. Once callers finish the lookup, the weak reference retains no device list. Every capture checks the lane before and after I/O. Only then does the server compare a lease-specific frame fingerprint with the browser's previous value. A match returns HTTP 204 without a PNG body. The fingerprint is a bandwidth optimization and grants no access. Input, lifecycle operations and CLI screenshots always verify device identity independently.
+
+Live uses a same-origin WebSocket per visible lane. The dashboard checks the host and origin, then reads the dashboard token and lease from the first message. It verifies device identity under the lane lock, opens the helper's MJPEG endpoint and releases the lock before ongoing playback. The relay checks the lease every 250 ms. Each client requests its next JPEG after decoding the previous one. The relay keeps only the latest complete waiting frame and rejects frames over 12 MiB. Taps still pass through the dashboard command API.

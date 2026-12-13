@@ -1,5 +1,6 @@
 mod capacity;
 mod dashboard;
+mod input;
 mod lanes;
 mod plan;
 mod process;

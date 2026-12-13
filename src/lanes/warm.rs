@@ -2,7 +2,9 @@
 //! Clients hold the lane lock. Only the supervisor holds helper.lock, including
 //! while starting or stopping. Never signal a PID read from the filesystem.
 use super::*;
+use crate::input::Input;
 use std::{fs::TryLockError, process::Stdio, time::Duration};
+use tokio::net::TcpListener;
 use tokio::{
     io::{AsyncBufReadExt, BufReader},
     process::Command,
@@ -14,6 +16,21 @@ struct Endpoint {
     lease: String,
     device: String,
     port: u16,
+    #[serde(default)]
+    socket: Option<(u16, [u8; 16])>,
+    #[serde(default)]
+    video: bool,
+}
+
+impl Endpoint {
+    fn attach(self) -> Helper {
+        let mut helper = Helper::attach(&self.device, self.port);
+        if let Some(address) = self.socket {
+            helper.input = Input::Supervisor(address);
+        }
+        helper.video = self.video;
+        helper
+    }
 }
 
 fn running(dir: &Path) -> Result<bool> {
@@ -52,7 +69,7 @@ pub(super) async fn connect(reg: &Registry, entry: &Entry, id: &str) -> Result<H
         && ep.port != 0
         && running(&dir)?
     {
-        return Ok(Helper::attach(id, ep.port));
+        return Ok(ep.attach());
     }
 
     drain(reg, entry).await?;
@@ -77,7 +94,12 @@ pub(super) async fn connect(reg: &Registry, entry: &Entry, id: &str) -> Result<H
     tokio::spawn(async move {
         let _ = supervisor.wait().await;
     });
-    Ok(Helper::attach(id, port))
+    let ep: Endpoint = serde_json::from_slice(&fs::read(path)?)?;
+    ensure!(
+        ep.port == port && ep.device == id && ep.lease == entry.lease,
+        "helper changed during startup"
+    );
+    Ok(ep.attach())
 }
 
 pub(crate) async fn supervise(
@@ -102,22 +124,43 @@ pub(crate) async fn supervise(
         })
     };
     ensure!(current(), "inactive lease");
+    let token = *Uuid::new_v4().as_bytes();
     let mut helper = Helper::start(id, &dir).await?;
+
     let path = dir.join("endpoint");
     let result = async {
         ensure!(current(), "lease changed during startup");
+        let listener = if matches!(helper.input, Input::Direct(_)) {
+            Some(TcpListener::bind(("127.0.0.1", 0)).await?)
+        } else {
+            None
+        };
+        let socket = listener.as_ref()
+            .map(TcpListener::local_addr)
+            .transpose()?
+            .map(|addr| (addr.port(), token));
         store::write(
             &path,
             &Endpoint {
                 lease: lease.clone(),
                 device: id.to_owned(),
                 port: helper.port,
+                socket,
+                video: helper.video,
             },
         )?;
         writeln!(std::io::stdout(), "{}", helper.port)?;
 
         loop {
             tokio::select! {
+                peer = async { listener.as_ref().unwrap().accept().await }, if listener.is_some() => {
+                    let (peer, _) = peer?;
+                    if let Input::Direct(channel) = &mut helper.input
+                        && let Err(err) = channel.serve(peer, helper.port, id, token, current).await
+                    {
+                        eprintln!("{err:#}");
+                    }
+                }
                 _ = helper.exited() => break,
                 _ = abort.changed() => break,
                 _ = sleep(Duration::from_millis(250)) => if !current() {break},

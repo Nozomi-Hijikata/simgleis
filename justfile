@@ -14,13 +14,14 @@ setup:
 # Format Rust and dashboard sources.
 fmt:
     cargo fmt --all
-    bun run prettier --write src/dashboard tests/dashboard.mjs
+    bun run prettier --write src/dashboard tests/*.mjs
 
 # Check formatting without modifying the working tree.
 fmt-check:
+    if git ls-files --cached --others --exclude-standard -- '*.py' | grep .; then echo 'Use Bash for repository scripts' >&2; exit 1; fi
     for script in scripts/*.sh tests/*.sh .claude/skills/simgleis/scripts/*.sh; do bash -n "$script"; done
     cargo fmt --all -- --check
-    bun run prettier --check src/dashboard tests/dashboard.mjs
+    bun run prettier --check src/dashboard tests/*.mjs
 
 # Check every Rust target and deny Clippy warnings.
 lint:

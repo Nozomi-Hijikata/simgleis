@@ -88,6 +88,7 @@ case ${0##*/} in
                 event helper "$5"
                 echo "$4" > "devices/$5/port"
                 uid=$5
+                if [[ -n ${TEST_LIVE:-} ]]; then exec node "$TEST_LIVE" "$4" "$5"; fi
                 if [[ $mode == wrong ]]; then uid=other; fi
                 printf '{"device":"%s","port":%s}\n' "$uid" "$4"
                 exec sleep 30 ;;

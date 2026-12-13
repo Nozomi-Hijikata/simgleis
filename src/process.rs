@@ -1,3 +1,4 @@
+use crate::input::Input;
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::Value;
 use std::{fs::File, net::TcpListener, path::Path, process::Stdio, time::Duration};
@@ -81,6 +82,8 @@ pub async fn sim(args: &[&str]) -> Result<String> {
 pub struct Helper {
     child: Option<Group>,
     pub port: u16,
+    pub input: Input,
+    pub video: bool,
     url: String,
     device: String,
 }
@@ -117,6 +120,12 @@ impl Helper {
         tokio::spawn(async move { while let Ok(Some(_)) = lines.next_line().await {} });
         Ok(Self {
             child: Some(child),
+            input: if ready["wsUrl"].is_string() {
+                Input::Direct(Box::default())
+            } else {
+                Input::Cli
+            },
+            video: ready["streamUrl"].is_string(),
             ..Self::attach(id, port as u16)
         })
     }
@@ -124,6 +133,8 @@ impl Helper {
     pub fn attach(id: &str, port: u16) -> Self {
         Self {
             child: None,
+            input: Input::Cli,
+            video: false,
             port,
             url: format!("http://127.0.0.1:{port}"),
             device: id.to_owned(),
@@ -147,7 +158,18 @@ impl Helper {
         run("serve-sim", &[args, &target].concat(), limit).await
     }
 
-    pub async fn tap(&mut self, [x, y]: [f64; 2]) -> Result<()> {
+    pub async fn tap(&mut self, point: [f64; 2]) -> Result<()> {
+        self.tap_point(point, false).await
+    }
+
+    pub async fn tap_point(&mut self, [x, y]: [f64; 2], raw: bool) -> Result<()> {
+        match &mut self.input {
+            Input::Direct(channel) => {
+                return channel.tap(self.port, &self.device, [x, y], raw).await;
+            }
+            Input::Supervisor(address) => return Input::forward(address, [x, y], raw).await,
+            Input::Cli => ensure!(!raw, "live input requires a persistent channel"),
+        }
         self.request(&["tap", &x.to_string(), &y.to_string()], NORMAL)
             .await?;
         Ok(())

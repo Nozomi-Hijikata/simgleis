@@ -84,6 +84,8 @@ pub enum Action {
     Tap {
         x: f64,
         y: f64,
+        #[arg(skip)]
+        raw: bool,
         /// Verify this identifier within ten seconds while holding the lane lock.
         #[arg(long, value_parser=clap::builder::NonEmptyStringValueParser::new())]
         wait_for: Option<String>,
@@ -622,8 +624,13 @@ async fn input(reg: &Registry, entry: &Entry, id: &str, op: &Action) -> Result<O
     }
     let mut h = warm::connect(reg, entry, id).await?;
     let expected = match op {
-        Action::Tap { x, y, wait_for } => {
-            h.tap([*x, *y]).await?;
+        Action::Tap {
+            x,
+            y,
+            wait_for,
+            raw,
+        } => {
+            h.tap_point([*x, *y], *raw).await?;
             wait_for
         }
         Action::TapId {
@@ -656,6 +663,44 @@ async fn input(reg: &Registry, entry: &Entry, id: &str, op: &Action) -> Result<O
             .context("tap sent, verification failed. Inspect before retrying")?;
     }
     Ok(None)
+}
+
+pub struct LiveSource {
+    pub port: u16,
+    pub id: String,
+    entry: Entry,
+}
+
+impl LiveSource {
+    pub fn current(&self, reg: &Registry, owner: &Owner) -> bool {
+        self.entry.reload(reg).is_ok_and(|e| {
+            e.name == self.entry.name
+                && e.lease == self.entry.lease
+                && e.udid == self.entry.udid
+                && e.allowed(owner)
+        })
+    }
+}
+
+pub async fn live_source(
+    reg: &Registry,
+    owner: &Owner,
+    name: &str,
+    lease: &str,
+) -> Result<LiveSource> {
+    let (entry, _lock) = reg.find(name)?;
+    ensure!(
+        entry.name == name && entry.lease == lease && entry.allowed(owner),
+        "stale or inaccessible lease"
+    );
+    let id = entry.ready_id().await?.to_owned();
+    let helper = warm::connect(reg, &entry, &id).await?;
+    ensure!(helper.video, "no stream advertised");
+    Ok(LiveSource {
+        port: helper.port,
+        id,
+        entry,
+    })
 }
 
 pub async fn web_action(
