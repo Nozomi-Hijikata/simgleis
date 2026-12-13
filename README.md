@@ -10,9 +10,12 @@ simgleis up
 simgleis dashboard --view-only
 ```
 
-![Four simulator lanes in the local dashboard](docs/dashboard.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/dashboard-dark.png">
+  <img alt="simgleis dashboard showing two buyer and two seller lanes side by side" src="docs/dashboard.png" width="100%">
+</picture>
 
-*Dashboard preview with simulated buyer and seller screens.*
+*Live grid with four simulated buyer and seller screens.*
 
 A **lane** keeps a simulator, its owner and its lease together. Run `simgleis up` again in the same worktree to resume it. Open the URL printed by the dashboard to see the screen. Run `simgleis release` when you're done.
 
