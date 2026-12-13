@@ -1,0 +1,4 @@
+interface:
+  display_name: "simgleis"
+  short_description: "Run and diagnose parallel iOS Simulator lanes"
+  default_prompt: "Use $simgleis to run the two-lane demo and check the screenshots, overlap and cleanup."

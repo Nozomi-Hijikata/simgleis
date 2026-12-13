@@ -58,10 +58,17 @@ class Contract(unittest.TestCase):
             for lane, total in zip(self.plan["lanes"], (30, 35) if stress else (1, 1)):
                 self.assertEqual(lane["steps"][-3], {"waitFor": f"{lane['name']}.count.{total}"})
 
+    def verify_report(self, *args, code=0):
+        script = ROOT / ".agents/skills/simgleis/scripts/report.py"
+        result = sp.run([sys.executable, script, self.run_dir / "report.json", *args],
+                        capture_output=True, text=True)
+        self.assertEqual(result.returncode, code, result.stderr + result.stdout)
+
     def test_parallel(self):
         self.invoke("run", "plan.json", mode="overlap")
         lanes = self.report()
         self.assertEqual([l["name"] for l in lanes], ["buyer", "seller"])
+        self.verify_report("--require-overlap")
         self.assertNotEqual(lanes[0]["udid"], lanes[1]["udid"])
         for lane in lanes:
             self.assertEqual(lane["cleanup"], "passed")
@@ -76,6 +83,9 @@ class Contract(unittest.TestCase):
             lane["steps"] = [{"screenshot": "test"}]
         self.save()
         self.invoke("run", "plan.json", "-j", "1")
+        self.report()
+        self.verify_report()
+        self.verify_report("--require-overlap", code=1)
         self.assertEqual([line.split()[0] for line in self.events()
                           if line.startswith(("create", "delete"))], ["create", "delete"] * 3)
 
@@ -115,6 +125,7 @@ class Contract(unittest.TestCase):
     def test_recovery(self):
         self.invoke("run", "plan.json", mode="fail", code=1)
         failed, passed = self.report()
+        self.verify_report(code=1)
         self.assertEqual(passed["status"], "passed")
         self.assertTrue(failed["cleanupError"] and failed["error"])
         name = self.root / "devices" / failed["udid"] / "name"

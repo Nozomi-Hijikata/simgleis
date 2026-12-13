@@ -58,6 +58,21 @@ The `bun run simgleis` script invokes Cargo with the local tools on PATH. To run
 
 The CLI supports `waitFor`, normalized `tap` and `screenshot`. One worker executes a lane in order. Independent workers run concurrently. Use separate accounts or backend fixtures when app data is shared outside the simulator.
 
+## Agent skill
+
+Open this checkout in Codex or Claude Code. Both use the same [simgleis skill](.claude/skills/simgleis/SKILL.md) through a repository-local directory link. No global installation is needed.
+
+| Agent | Example request |
+| --- | --- |
+| Codex | `$simgleis Run the two-lane demo and check screenshots, overlap and cleanup.` |
+| Claude Code | `/simgleis Diagnose the failed lane in this report and check whether cleanup is needed.` |
+
+The bundled report checker runs offline. Pass the path printed by the runner. Use `--require-overlap` only when at least two lanes should overlap.
+
+```sh
+python3 .claude/skills/simgleis/scripts/report.py "$REPORT" --require-overlap
+```
+
 ## Development
 
 ```sh
