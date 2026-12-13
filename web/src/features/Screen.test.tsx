@@ -6,6 +6,7 @@ import { Detail } from "./Detail";
 import { Screen } from "./Screen";
 
 const lane: Lane = {
+  app: null,
   name: "buyer",
   lease: "v1",
   device: "iPhone",

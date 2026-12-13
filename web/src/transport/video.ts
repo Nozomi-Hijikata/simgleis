@@ -1,12 +1,13 @@
 import type { Lane } from "@/generated/protocol";
 import { token } from "./http";
+
 // Each subscription owns at most one decode, one pending request and one retry.
 // A reconnect only resumes video. Input never travels over this socket.
-export function subscribe(
+function stream(
   { name, lease }: Pick<Lane, "name" | "lease">,
   display: (image: HTMLImageElement, url: string, fps?: number) => void,
   disconnected: (retry: boolean) => void,
-  interval = 0,
+  interval: () => number,
 ) {
   let active = true,
     socket: WebSocket | null,
@@ -78,7 +79,7 @@ export function subscribe(
       const request = () => {
         if (socket === ws && ws.readyState === WebSocket.OPEN) ws.send("next");
       };
-      const delay = interval - (now - start);
+      const delay = interval() - (now - start);
       if (delay > 0) next = window.setTimeout(request, delay);
       else request();
     };
@@ -89,3 +90,87 @@ export function subscribe(
     close();
   };
 }
+
+type Listener = {
+  display: Parameters<typeof stream>[1];
+  disconnected: Parameters<typeof stream>[2];
+  interval: number;
+};
+type Feed = {
+  last?: [HTMLImageElement, string, number?];
+  listeners: Set<Listener>;
+  stop: () => void;
+  timer?: number;
+  failed: boolean;
+};
+const feeds = new Map<string, Feed>();
+export function hasVideo(lease: string) {
+  const feed = feeds.get(lease);
+  return Boolean(feed?.listeners.size && feed.last);
+}
+function clear(feed: Feed) {
+  if (feed.last) URL.revokeObjectURL(feed.last[1]);
+  feed.last = undefined;
+}
+function close(key: string, feed: Feed) {
+  clearTimeout(feed.timer);
+  feed.stop();
+  clear(feed);
+  feeds.delete(key);
+}
+function start(lane: Pick<Lane, "name" | "lease">) {
+  const feed: Feed = { listeners: new Set(), failed: false, stop: () => {} };
+  feed.stop = stream(
+    lane,
+    (image, url, fps) => {
+      const old = feed.last;
+      feed.last = [image, url, fps];
+      for (const l of feed.listeners) l.display(image, url, fps);
+      if (old) URL.revokeObjectURL(old[1]);
+    },
+    (retry) => {
+      clear(feed);
+      feed.failed = !retry;
+      for (const l of feed.listeners) l.disconnected(retry);
+    },
+    () => {
+      if (!feed.listeners.size) return 500;
+      const min = Math.min(...Array.from(feed.listeners, (l) => l.interval));
+      // Bound total grid decode work while preserving full rate in Detail.
+      return min === 0 ? 0 : Math.max(min, (1000 * feeds.size) / 96);
+    },
+  );
+  return feed;
+}
+
+export function subscribe(
+  lane: Pick<Lane, "name" | "lease">,
+  display: Listener["display"],
+  disconnected: Listener["disconnected"],
+  interval = 0,
+) {
+  const key = lane.lease;
+  let feed = feeds.get(key);
+  if (feed?.failed && !feed.listeners.size) {
+    close(key, feed);
+    feed = undefined;
+  }
+  if (!feed) {
+    feed = start(lane);
+    feeds.set(key, feed);
+  }
+  clearTimeout(feed.timer);
+  const current = feed;
+  const listener = { display, disconnected, interval };
+  current.listeners.add(listener);
+  if (current.last) display(...current.last);
+  return () => {
+    current.listeners.delete(listener);
+    if (current.listeners.size) return;
+    if (document.hidden || current.failed) close(key, current);
+    else current.timer = window.setTimeout(() => close(key, current), 1500);
+  };
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) for (const [key, feed] of feeds) if (!feed.listeners.size) close(key, feed);
+});

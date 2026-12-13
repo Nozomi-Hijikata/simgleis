@@ -2,6 +2,7 @@ import { type Ref, useCallback, useEffect, useImperativeHandle, useRef, useState
 import type { Lane } from "@/generated/protocol";
 import { snapshot } from "@/transport/http";
 import { subscribe } from "@/transport/video";
+import { Bounds } from "./Bounds";
 export type ScreenHandle = { capture: () => Promise<void> };
 type Props = {
   lane: Lane;
@@ -12,6 +13,8 @@ type Props = {
   armed?: boolean;
   paused?: boolean;
   ref?: Ref<ScreenHandle>;
+  overlay?: string;
+  onSwipe?: (from: [number, number], to: [number, number]) => void;
   onTap?: (x: number, y: number) => void;
   onReady?: (ok: boolean) => void;
 };
@@ -26,15 +29,26 @@ export function Screen({
   paused = false,
   ref,
   onTap,
+  onSwipe,
+  overlay,
   onReady,
 }: Props) {
+  const drag = useRef<{ id: number; from: [number, number]; x: number; y: number } | null>(null);
+  const swiped = useRef(false);
+  function point(el: HTMLImageElement, x: number, y: number): [number, number] {
+    const r = el.getBoundingClientRect();
+    const clamp = (n: number) => Math.max(0, Math.min(1, n));
+    return [clamp((x - r.left) / r.width), clamp((y - r.top) / r.height)];
+  }
   const host = useRef<HTMLDivElement>(null),
     img = useRef<HTMLImageElement>(null),
     stamp = useRef<HTMLTimeElement>(null);
   const [visible, setVisible] = useState(false),
     [message, setMessage] = useState("Connecting…"),
     [fps, setFps] = useState<number>();
-  const frame = useRef<{ url?: string; tag?: string; request?: AbortController }>({});
+  const frame = useRef<{ url?: string; tag?: string; live?: boolean; request?: AbortController }>(
+    {},
+  );
   const { name, lease } = lane;
   const pause = useRef(paused);
   useEffect(() => {
@@ -65,7 +79,8 @@ export function Screen({
       const prev = frame.current.url;
       frame.current.url = url;
       if (img.current) img.current.src = url;
-      if (prev) URL.revokeObjectURL(prev);
+      if (prev && !frame.current.live) URL.revokeObjectURL(prev);
+      frame.current.live = time === "Live";
       if (!first) return;
       if (stamp.current) stamp.current.textContent = time;
       setMessage("");
@@ -107,13 +122,15 @@ export function Screen({
     () => () => {
       const prev = frame.current;
       prev.request?.abort();
-      if (prev.url) URL.revokeObjectURL(prev.url);
+      if (prev.url && !prev.live) URL.revokeObjectURL(prev.url);
       frame.current = {};
     },
     [],
   );
-  // biome-ignore lint/correctness/useExhaustiveDependencies: Refresh also restarts a failed video subscription.
+  const lastRefresh = useRef(refresh);
   useEffect(() => {
+    const manual = refresh !== lastRefresh.current;
+    lastRefresh.current = refresh;
     if (!visible) {
       if (live && stamp.current) stamp.current.textContent = "";
       if (detail) {
@@ -149,11 +166,11 @@ export function Screen({
     }
     let stopped = false,
       timer: number | undefined;
-    async function tick() {
-      if (!pause.current && !frame.current.request) await capture().catch(() => {});
-      if (!stopped && interval > 0) timer = window.setTimeout(tick, interval);
+    async function tick(force = false) {
+      if ((force || !pause.current) && !frame.current.request) await capture().catch(() => {});
+      if (!stopped && interval > 0) timer = window.setTimeout(() => tick(), interval);
     }
-    tick();
+    tick(manual);
     return () => {
       stopped = true;
       clearTimeout(timer);
@@ -176,15 +193,43 @@ export function Screen({
         ref={img}
         className={armed ? "armed" : ""}
         onKeyDown={(e) => {
-          if (armed && e.key === "Enter" && !e.repeat) onTap?.(0.5, 0.5);
+          if (armed && e.key === "Enter" && !e.repeat) {
+            e.preventDefault();
+            e.stopPropagation();
+            onTap?.(0.5, 0.5);
+          }
         }}
         tabIndex={armed ? 0 : undefined}
+        onPointerDown={(e) => {
+          swiped.current = false;
+          if (!armed || !onSwipe || e.button !== 0 || !e.isPrimary) return;
+          e.currentTarget.setPointerCapture(e.pointerId);
+          drag.current = {
+            id: e.pointerId,
+            from: point(e.currentTarget, e.clientX, e.clientY),
+            x: e.clientX,
+            y: e.clientY,
+          };
+        }}
+        onPointerCancel={() => {
+          drag.current = null;
+        }}
+        onPointerUp={(e) => {
+          const d = drag.current;
+          drag.current = null;
+          if (!armed || !d || d.id !== e.pointerId || !onSwipe) return;
+          if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 6) {
+            swiped.current = true;
+            onSwipe(d.from, point(e.currentTarget, e.clientX, e.clientY));
+          }
+        }}
         onClick={(e) => {
-          if (!armed) return;
-          const r = e.currentTarget.getBoundingClientRect();
-          onTap?.((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
+          if (!armed || swiped.current) return;
+          e.stopPropagation();
+          onTap?.(...point(e.currentTarget, e.clientX, e.clientY));
         }}
       />
+      {!message && overlay && <Bounds image={img.current} json={overlay} />}
       {detail ? fps !== undefined && live && <span id="fps">{fps} fps</span> : <time ref={stamp} />}
     </div>
   );

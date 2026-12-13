@@ -5,8 +5,10 @@ import type { Lane } from "@/generated/protocol";
 import { gridSize, short } from "@/lib/layout";
 import { useLayout } from "@/store";
 import { Screen } from "./Screen";
+import { useGridInput } from "./useGridInput";
 export function Grid({
   lanes,
+  allowInput,
   move,
   open,
   refresh,
@@ -18,6 +20,7 @@ export function Grid({
   mark,
 }: {
   lanes: Lane[];
+  allowInput: boolean;
   move: (from: string, index: number) => void;
   open: (lane: Lane) => void;
   refresh: number;
@@ -28,6 +31,8 @@ export function Grid({
   busy: boolean;
   mark: (lease: string) => void;
 }) {
+  const interactive = allowInput && rate === -1 && !busy && !focus;
+  const input = useGridInput(lanes, marked, interactive, refresh);
   const wall = useRef<HTMLDivElement>(null);
   const manual = useLayout((s) => s.columns);
   const [layout, setLayout] = useState({ columns: 1, height: 500 });
@@ -52,9 +57,36 @@ export function Grid({
       observer.disconnect();
       window.removeEventListener("resize", measure);
     };
-  }, [lanes.length, manual, focus, marked.length]);
+  }, [lanes.length, manual, focus, marked.length, interactive, input.result, input.armed]);
   return (
     <>
+      {interactive && (
+        <div className="toolbar group-input">
+          <Button
+            id="gridTap"
+            aria-pressed={input.armed}
+            disabled={input.sending || input.selected.length > 16}
+            onClick={input.toggle}
+          >
+            {input.armed
+              ? "Cancel tap"
+              : input.selected.length > 1
+                ? `Sync tap (${input.selected.length})`
+                : "Grid tap"}
+          </Button>
+          <span role="status">
+            {input.armed
+              ? "Tap once on " +
+                (input.selected.map((l) => l.name).join(", ") || "one device") +
+                " · Esc to cancel"
+              : input.sending
+                ? "Sending…"
+                : input.selected.length > 16
+                  ? "Select up to 16 lanes"
+                  : input.result}
+          </span>
+        </div>
+      )}
       {focus && (
         <Button className="exit" onClick={exit}>
           <Maximize2 /> Exit focus
@@ -113,13 +145,23 @@ export function Grid({
             <button
               className="preview"
               type="button"
-              onClick={() => open(lane)}
+              onClick={() => {
+                if (!input.armed && !input.sending) open(lane);
+              }}
               aria-label={`Open ${lane.name}`}
             >
-              <Screen lane={lane} live={rate === -1} interval={rate} refresh={refresh} />
+              <Screen
+                armed={input.armed && (!input.selected.length || marked.includes(lane.lease))}
+                onTap={(x, y) => input.tap(lane, x, y)}
+                lane={lane}
+                live={rate === -1}
+                interval={rate}
+                refresh={refresh}
+              />
             </button>
             <footer>
               <span className="truncate" title={lane.device}>
+                {lane.app ? `${short(lane.app)} · ` : ""}
                 {short(lane.device)}
               </span>
               <ArrowUpRight size={15} />

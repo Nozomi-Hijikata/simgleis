@@ -1,4 +1,3 @@
-import { useQuery } from "@tanstack/react-query";
 import {
   Check,
   Command,
@@ -17,37 +16,27 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "./components/ui/button";
+import { type Action, Actions } from "./features/Actions";
 import { Detail } from "./features/Detail";
 import { Grid } from "./features/Grid";
+import { useCatalog } from "./features/useCatalog";
 import type { Lane } from "./generated/protocol";
 import { moveLane, visible } from "./lib/layout";
 import { useLayout } from "./store";
-import { control } from "./transport/control";
-import { api, list, target } from "./transport/http";
 
 export function App() {
-  const [online, connection] = useState(false),
-    [focus, setFocus] = useState(false),
+  const [focus, setFocus] = useState(false),
     [busy, setBusy] = useState(false);
   const [selected, select] = useState<string | null>(),
     [rate, setRate] = useState(3000),
     [query, search] = useState(""),
     [revision, bump] = useState(0);
   const [marked, mark] = useState<string[]>([]),
-    [action, choose] = useState<"create" | "install" | "release" | "commands">("commands");
-  const [problem, error] = useState(""),
-    [term, filter] = useState("");
+    [action, choose] = useState<Action>("commands");
+  const [problem, error] = useState("");
   const dialog = useRef<HTMLDialogElement>(null);
   const { columns, order, theme } = useLayout();
-  const { data, refetch, isError } = useQuery({
-    queryKey: ["catalog"],
-    queryFn: list,
-    refetchInterval: online ? 15000 : 5000,
-  });
-  useEffect(
-    () => control.start(connection, () => void refetch({ cancelRefetch: false })),
-    [refetch],
-  );
+  const { data, refetch, isError, online } = useCatalog();
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
   }, [theme]);
@@ -86,7 +75,7 @@ export function App() {
   };
   function prompt(kind: typeof action) {
     choose(kind);
-    filter("");
+
     dialog.current?.showModal();
   }
   const cycle = () =>
@@ -112,11 +101,7 @@ export function App() {
         if (e.key === "Escape") (e.target as HTMLElement).blur();
         return;
       }
-      if (
-        e.key === "r" &&
-        !document.querySelector("#tap[aria-pressed=true],#repeat[aria-pressed=true]")
-      )
-        refresh();
+      if (e.key === "r") refresh();
       if (!grid) return;
       if (e.key === "Escape") setFocus(false);
       if (e.key === "f") setFocus(!focus);
@@ -129,40 +114,12 @@ export function App() {
     window.addEventListener("keydown", keys);
     return () => window.removeEventListener("keydown", keys);
   });
-  async function manage(value: string) {
-    if (action === "commands") return;
-    setBusy(true);
-    error("");
-    const targets = group.map(target);
-    try {
-      if (action === "create") await api({ op: "create", name: value });
-      else {
-        const results = await Promise.allSettled(
-          targets.map((l) =>
-            api(
-              action === "release" ? { op: "release", ...l } : { op: "install", app: value, ...l },
-            ),
-          ),
-        );
-        const failures = results.flatMap((r, i) =>
-          r.status === "rejected" ? [`${targets[i].name}: ${r.reason}`] : [],
-        );
-        if (failures.length) error(failures.join(" · "));
-        mark(targets.filter((_, i) => results[i].status === "rejected").map((l) => l.lease));
-      }
-    } catch (e) {
-      error(String(e));
-    } finally {
-      setBusy(false);
-      refresh();
-    }
-  }
   const commands = [
     { title: "Show grid", run: back },
     { title: "Refresh", run: refresh },
     { title: "Switch theme", run: cycle },
     ...lanes.map((l) => ({ title: `Open ${l.name}`, run: () => open(l) })),
-  ].filter((c) => c.title.toLowerCase().includes(term.toLowerCase()));
+  ];
   return (
     <>
       {!focus && (
@@ -365,13 +322,14 @@ export function App() {
             refresh={revision}
             initialLive={rate === -1}
             viewOnly={viewOnly}
-            online={online}
+            online={online && !isError}
             busy={busy}
             setBusy={setBusy}
             back={back}
           />
         ) : lanes.length ? (
           <Grid
+            allowInput={!viewOnly && online && !isError}
             lanes={lanes}
             move={(from, index) => {
               const updated = moveLane(visible(all, "", order), lanes, from, index);
@@ -412,78 +370,16 @@ export function App() {
               </p>
             ))}
       </main>
-      <dialog ref={dialog} onClose={() => filter("")}>
-        <h2>
-          {
-            {
-              commands: "Commands",
-              install: "Install a Simulator app",
-              release: "Delete selected simulators?",
-              create: "New lane",
-            }[action]
-          }
-        </h2>
-        <form
-          key={action}
-          onSubmit={(e) => {
-            e.preventDefault();
-            dialog.current?.close();
-            if (action === "commands") commands[0]?.run();
-            else manage(term.trim());
-          }}
-        >
-          {action !== "release" && (
-            <input
-              ref={(el) => el?.focus()}
-              aria-label={action}
-              placeholder={
-                action === "create"
-                  ? "Lane name"
-                  : action === "commands"
-                    ? "Find command or device"
-                    : "Absolute path to .app"
-              }
-              required={action !== "commands"}
-              value={term}
-              onChange={(e) => filter(e.target.value)}
-            />
-          )}
-          {action === "commands" ? (
-            commands.map((c) => (
-              <Button
-                type="button"
-                variant="ghost"
-                key={c.title}
-                onClick={() => {
-                  dialog.current?.close();
-                  c.run();
-                }}
-              >
-                {c.title}
-              </Button>
-            ))
-          ) : (
-            <>
-              {action !== "create" && <p>{group.map((l) => l.name).join(", ")}</p>}
-              {action === "release" && <p>Device data will be permanently deleted.</p>}
-              <Button
-                type="submit"
-                variant={action === "release" ? "danger" : "default"}
-                disabled={action !== "create" && !group.length}
-              >
-                {action === "release"
-                  ? "Delete devices"
-                  : action === "install"
-                    ? "Install"
-                    : "Create"}
-              </Button>
-            </>
-          )}
-          <Button type="button" onClick={() => dialog.current?.close()}>
-            Cancel
-          </Button>
-        </form>
-      </dialog>
+      <Actions
+        dialog={dialog}
+        action={action}
+        group={group}
+        items={commands}
+        setBusy={setBusy}
+        error={error}
+        mark={mark}
+        refresh={refresh}
+      />
     </>
   );
 }
