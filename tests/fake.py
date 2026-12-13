@@ -107,6 +107,7 @@ elif tool == "serve-sim":
     elif args[0] == "--no-preview":
         _, quiet, flag, port, uid = args
         assert quiet == "--quiet" and flag == "--port"
+        event("helper", uid)
         (devices / uid / "port").write_text(port)
         print(json.dumps({"device": "other" if mode == "wrong" else uid,
                           "port": int(port)}), flush=True)

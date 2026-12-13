@@ -78,6 +78,44 @@ class Contract(unittest.TestCase):
         self.invoke("release", "--lane", "one")
         self.assertEqual(json.loads(self.invoke("status"))["lanes"], [])
 
+    def test_helper_lifetime(self):
+        lane = json.loads(self.invoke("up"))
+        endpoint = self.root / "state/registry-v1" / ("logs-" + lane["udid"]) / "endpoint"
+        self.invoke("launch", "app", "--", "buyer")
+        self.invoke("screenshot")
+        self.assertFalse(endpoint.exists())
+        self.invoke("inspect", mode="wrong", code=2)
+        self.assertFalse(endpoint.exists())
+        self.invoke("inspect")
+        self.assertEqual(json.loads(endpoint.read_text())["lease"], lane["lease"])
+        new = json.loads(self.invoke("up", "--share"))
+        self.invoke("inspect")
+        self.assertEqual(json.loads(endpoint.read_text())["lease"], new["lease"])
+        self.invoke("tap", ".5", ".5", mode="uncertain", code=2)
+        self.invoke("wait", "buyer.cart")
+        self.assertEqual(sum(s.startswith("tap ") for s in self.events()), 1)
+        self.assertEqual(sum(s.startswith("helper ") for s in self.events()), 3)
+        self.invoke("release", "--pool")
+        self.assertFalse(endpoint.exists())
+
+    def test_idle_helper_expires(self):
+        lane = json.loads(self.invoke("up"))
+        self.invoke("launch", "app", "--", "buyer")
+        self.invoke("inspect")
+        registry = self.root / "state/registry-v1"
+        endpoint = registry / ("logs-" + lane["udid"]) / "endpoint"
+        self.assertTrue(endpoint.exists())
+        record, = registry.glob("*.json")
+        tmp = record.with_suffix(".tmp")
+        tmp.write_text(json.dumps(dict(json.loads(record.read_text()), expires=1)))
+        tmp.replace(record)
+        deadline = time.monotonic() + 4
+        while endpoint.exists() and time.monotonic() < deadline:
+            time.sleep(0.05)
+        self.assertFalse(endpoint.exists())
+        self.invoke("inspect", code=2)
+        self.invoke("release")
+
     def test_element_tap(self):
         self.invoke("up")
         self.invoke("launch", "app", "--", "buyer")
@@ -254,9 +292,11 @@ demo['interactive'](plan,2)
                 api("screen", status=409)
                 lane = json.loads(self.invoke("up", "--share"))
                 self.assertTrue(api("screen").endswith(lane["udid"].encode()))
+                self.invoke("inspect")
                 self.assertIn(b"buyer.open", api("inspect"))
                 api("tap", x=0.5, y=0.5)
                 self.assertIn(b"buyer.cart", api("inspect"))
+                self.assertEqual(sum(s.startswith("helper ") for s in self.events()), 1)
                 self.invoke("up", "--private")
                 api("screen", status=409)
                 self.invoke("release", "--pool")

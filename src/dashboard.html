@@ -494,11 +494,16 @@
             >Detail
           </button>
         </div>
-        <select id="rate" aria-label="Screen refresh interval" hidden>
-          <option value="1000">1 second</option>
-          <option selected value="3000">3 seconds</option>
-          <option value="5000">5 seconds</option>
-          <option value="0">Paused</option>
+        <select
+          id="rate"
+          aria-label="Grid auto-refresh interval"
+          title="How often to refresh Grid screenshots"
+          hidden
+        >
+          <option value="1000">Auto-refresh · 1s</option>
+          <option selected value="3000">Auto-refresh · 3s</option>
+          <option value="5000">Auto-refresh · 5s</option>
+          <option value="0">Auto-refresh off</option>
         </select>
         <button id="refresh">Refresh</button>
       </nav>
@@ -590,7 +595,9 @@
       $("tap").classList.toggle("active", armed);
       $("screen").classList.toggle("enabled", armed && !busy);
     }
+    let revision = 0;
     function clearScreen() {
+      revision++;
       if (imageURL) URL.revokeObjectURL(imageURL);
       imageURL = null;
       armed = false;
@@ -849,9 +856,29 @@
         loading = false;
       }
     }
+    async function captureDetail(name, lease, version) {
+      const blob = await api({ op: "screen", name, lease });
+      if (version !== revision) return;
+      const url = URL.createObjectURL(blob);
+      try {
+        const frame = new Image();
+        frame.src = url;
+        await frame.decode();
+        if (version !== revision || grid || selected?.lease !== lease) return;
+        $("screen").src = url;
+        if (imageURL) URL.revokeObjectURL(imageURL);
+        imageURL = url;
+        $("screen").hidden = false;
+        $("empty").hidden = true;
+      } finally {
+        if (imageURL !== url) URL.revokeObjectURL(url);
+      }
+    }
     async function action(op, extra = {}) {
       if (busy || !selected?.controllable) return;
       busy = true;
+      const version = ++revision;
+      let sent = false;
       controls();
       const { name, lease } = selected;
       try {
@@ -867,16 +894,35 @@
             note("Sending one tap…");
             $("tree").hidden = true;
             await api({ op, name, lease, ...extra });
-            await new Promise((resolve) => setTimeout(resolve, 350));
+            sent = true;
+            note("Tap sent. Updating screen…");
           }
-          const blob = await api({ op: "screen", name, lease });
-          const url = URL.createObjectURL(blob);
-          if (imageURL) URL.revokeObjectURL(imageURL);
-          imageURL = url;
-          $("screen").src = url;
-          await $("screen").decode();
-          $("screen").hidden = false;
-          $("empty").hidden = true;
+          const start = performance.now();
+          await captureDetail(name, lease, version);
+          // Let the next interaction proceed immediately. A second still
+          // catches animations that started after the first capture.
+          if (sent && performance.now() - start < 450) {
+            setTimeout(
+              async () => {
+                if (version !== revision || document.hidden) return;
+                try {
+                  await captureDetail(name, lease, version);
+                  if (version === revision)
+                    note(
+                      "Tap sent. Verify the result. Captured at " +
+                        new Date().toLocaleTimeString(),
+                    );
+                } catch {
+                  if (version === revision)
+                    note(
+                      "Tap sent. Follow-up capture failed. Use Capture to verify.",
+                      true,
+                    );
+                }
+              },
+              450 - (performance.now() - start),
+            );
+          }
           note(
             (op === "tap" ? "Tap sent. Verify the result. " : "") +
               "Captured at " +
@@ -885,7 +931,12 @@
         }
       } catch (e) {
         armed = false;
-        note(e.message, true);
+        note(
+          sent
+            ? "Tap sent. Capture failed. Verify before tapping again."
+            : e.message,
+          true,
+        );
         $("empty").textContent = "Capture unavailable. Try Capture again.";
       } finally {
         busy = false;
@@ -893,6 +944,7 @@
       }
     }
     $("tap").onclick = () => {
+      revision++;
       armed = !armed;
       controls();
       note(armed ? "Click the screen to send a single tap." : "Tap mode off.");

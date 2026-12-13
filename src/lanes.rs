@@ -1,5 +1,6 @@
 //! Persistent simulators. The catalog lock covers admission and lookup, never device I/O.
 //! A separate lock per device serializes commands, recycling and lease transitions.
+pub(crate) mod warm;
 use crate::{
     capacity::Capacity,
     dashboard,
@@ -377,6 +378,7 @@ impl Entry {
         let state = self.verify().await?;
         self.phase = Phase::Deleting;
         self.save(reg)?;
+        warm::drain(reg, self).await?;
         if let (Some(state), Some(id)) = (state, &self.udid) {
             if state != "Shutdown" {
                 sim(&["shutdown", id]).await?;
@@ -392,6 +394,7 @@ impl Entry {
         let state = self.verify().await?.context("device missing")?;
         self.phase = Phase::Recycling;
         self.save(reg)?;
+        warm::drain(reg, self).await?;
         let id = self.udid.as_deref().context("no device")?;
         if state != "Shutdown" {
             sim(&["shutdown", id]).await?;
@@ -612,27 +615,21 @@ async fn capture(reg: &Registry, id: &str) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 
-async fn input(reg: &Registry, id: &str, op: &Action) -> Result<Option<String>> {
+async fn input(reg: &Registry, entry: &Entry, id: &str, op: &Action) -> Result<Option<String>> {
     if let Action::Tap { x, y } = op {
         ensure!(
             (0.0..=1.0).contains(x) && (0.0..=1.0).contains(y),
             "coordinates must be in [0,1]"
         );
     }
-    let dir = reg.root.join(format!("logs-{id}"));
-    fs::create_dir_all(&dir)?;
-    let mut h = Helper::start(id, &dir)
-        .await
-        .with_context(|| format!("helper log: {}", dir.join("helper.log").display()))?;
-    let result = match op {
+    let mut h = warm::connect(reg, entry, id).await?;
+    match op {
         Action::Tap { x, y } => h.tap([*x, *y]).await.map(|_| None),
         Action::TapId { identifier } => h.tap_id(identifier).await.map(|_| None),
         Action::Inspect => h.request(&["ax"], NORMAL).await.map(Some),
         Action::Wait { identifier } => h.wait_for(identifier).await.map(|_| None),
         _ => bail!("invalid input operation"),
-    };
-    h.stop().await;
-    result
+    }
 }
 
 pub async fn web_action(
@@ -670,7 +667,7 @@ pub async fn web_action(
         "stale or inaccessible lease"
     );
     let id = e.ready_id().await?;
-    let result = input(reg, id, &op).await?;
+    let result = input(reg, &e, id, &op).await?;
     if matches!(op, Action::Tap { .. }) {
         e.touch(reg)?;
     }
@@ -723,7 +720,7 @@ async fn operate(reg: &Registry, owner: &Owner, name: &str, op: Action) -> Resul
             println!("{}", path.display());
         }
         Action::Tap { .. } | Action::TapId { .. } | Action::Inspect | Action::Wait { .. } => {
-            if let Some(raw) = input(reg, id, &op).await? {
+            if let Some(raw) = input(reg, &e, id, &op).await? {
                 println!("{raw}");
             }
         }

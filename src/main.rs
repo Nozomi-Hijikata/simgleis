@@ -25,6 +25,8 @@ struct Cli {
 }
 #[derive(Subcommand)]
 enum Action {
+    #[command(hide = true, name = "__helper")]
+    Supervisor { key: String, lease: String },
     #[command(flatten)]
     Interactive(lanes::Action),
     /// Validate a plan without requiring Xcode or an app build.
@@ -47,6 +49,7 @@ async fn dispatch(
     abort: watch::Receiver<bool>,
 ) -> Result<bool> {
     match action {
+        Action::Supervisor { key, lease } => lanes::warm::supervise(key, lease, abort).await,
         Action::Interactive(action) => lanes::dispatch(action, selector, abort).await,
         Action::Check { plan } => {
             let plan = Plan::load(&plan)?;

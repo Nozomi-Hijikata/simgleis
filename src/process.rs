@@ -79,7 +79,8 @@ pub async fn sim(args: &[&str]) -> Result<String> {
 }
 
 pub struct Helper {
-    child: Group,
+    child: Option<Group>,
+    pub port: u16,
     url: String,
     device: String,
 }
@@ -115,17 +116,33 @@ impl Helper {
             .context("invalid helper port")?;
         tokio::spawn(async move { while let Ok(Some(_)) = lines.next_line().await {} });
         Ok(Self {
-            child,
-            url: format!("http://127.0.0.1:{port}"),
-            device: id.to_owned(),
+            child: Some(child),
+            ..Self::attach(id, port as u16)
         })
     }
 
+    pub fn attach(id: &str, port: u16) -> Self {
+        Self {
+            child: None,
+            port,
+            url: format!("http://127.0.0.1:{port}"),
+            device: id.to_owned(),
+        }
+    }
+
+    pub async fn exited(&mut self) {
+        if let Some(child) = &mut self.child {
+            let _ = child.0.wait().await;
+        }
+    }
+
     pub async fn request(&mut self, args: &[&str], limit: Duration) -> Result<String> {
-        ensure!(
-            self.child.0.try_wait()?.is_none(),
-            "helper exited (see helper.log)"
-        );
+        if let Some(child) = &mut self.child {
+            ensure!(
+                child.0.try_wait()?.is_none(),
+                "helper exited (see helper.log)"
+            );
+        }
         let target = ["--url", self.url.as_str(), "-d", self.device.as_str()];
         run("serve-sim", &[args, &target].concat(), limit).await
     }
@@ -196,12 +213,14 @@ impl Helper {
     }
 
     pub async fn stop(mut self) {
-        if let Some(pid) = self.child.0.id() {
+        if let Some(child) = &mut self.child
+            && let Some(pid) = child.0.id()
+        {
             // SAFETY: only signal this invocation's process group.
             unsafe {
                 libc::kill(-(pid as i32), libc::SIGTERM);
             }
-            if timeout(Duration::from_secs(2), self.child.0.wait())
+            if timeout(Duration::from_secs(2), child.0.wait())
                 .await
                 .is_err()
             {
