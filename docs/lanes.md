@@ -76,12 +76,12 @@ The [control channel](dashboard.md) notifies the browser when the device list ch
 | Control | Effect |
 | --- | --- |
 | `⌘K` or `Ctrl+K` | Open the command palette for device navigation, refresh and theme switching. |
-| `/` | Filter Grid by lane name, agent, model, runtime or UDID. |
+| `/` | Filter Grid by lane name, agent, worktree, model, runtime or UDID. Press **Enter** to open the first match. |
 | Auto layout | Pick a column count or let Grid choose. Narrow screens cap the count to keep devices legible. |
 | `F` | Hide the header and metrics to give the screens more room. |
 | `R` | Refresh visible devices or the selected Detail screen when input is disarmed. |
 | `←` and `→` | Switch between matching devices in Detail. |
-| Live / `L` | Stream visible devices from the Grid refresh menu or toggle video for a single device in Detail. |
+| Live / `L` | Stream visible devices from the Grid refresh menu or toggle video for a single device in Detail. In Grid, pressing **L** again restores the previous refresh setting. |
 | Follow | Check Detail every second while idle. Pauses during input, while armed and in hidden tabs. Switching devices stops Follow. |
 | `T` | Arm or cancel a single tap in an interactive dashboard. |
 | Repeat taps / `Shift+T` | Keep input armed in Live Detail. Each click sends one tap. Clicks during dispatch are ignored. |
@@ -103,7 +103,7 @@ simgleis sends input to the UDID through a lease-specific serve-sim helper and t
 
 ### Managing devices
 
-**New lane** acquires a device with the default runtime and device type. Drag the grip to reorder cards or click it to move a card to the front. Check several tiles for **Install** or **Release**. Enter a host path to a Simulator .app. Confirm the device names before releasing them. This deletes their data. Only the owner can install or release. The inspector offers vertical swipes, printable ASCII typing, a recent input list, statistics and trace export. Layout preferences are local to the browser origin.
+**New lane** acquires a device with the default runtime and device type. Drag the grip to reorder cards or click it to move a card to the front. When filtering, reordering affects only matching cards. Editing the filter clears the selection. Check several tiles for **Install** or **Release**. Enter a host path to a Simulator .app. Confirm the device names before releasing them. This deletes their data. Only the owner can install or release. If a batch partially fails, only failed devices remain selected. Check their state before retrying. The inspector offers vertical swipes, printable ASCII typing, a recent input list, statistics and trace export. The text field keeps unsent drafts until the device acknowledges input or you leave Detail. Layout preferences are local to the browser origin.
 
 ## Capacity and recovery
 

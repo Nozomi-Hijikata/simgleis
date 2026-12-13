@@ -88,10 +88,17 @@ try {
   assert(await page.isVisible("header"));
   await page.keyboard.press("/");
   assert(await page.isVisible("#search:focus"));
+  await page.locator(".tile input").last().check();
+  await page.focus("#search");
   await page.fill("#search", "buyer");
   assert.equal(await page.locator(".tile").count(), 4);
-  await page.locator(".tile").first().click();
+  await page.keyboard.press("Enter");
   await page.waitForSelector("#screen");
+  const draft = page.getByLabel("Keyboard input");
+  await draft.fill("入力");
+  assert(await page.getByLabel("Send text").isDisabled());
+  assert.match(await page.getByRole("alert").innerText(), /printable ASCII/);
+  await draft.fill("");
   await page.click("#follow");
   await page.locator("#message").filter({ hasText: "Following" }).waitFor();
   await page.keyboard.press("t");
@@ -140,6 +147,12 @@ try {
   assert(await page.isHidden("#screen"));
   await page.setViewportSize({ width: 1920, height: 1080 });
   await page.fill("#search", "");
+  assert.equal(await page.locator(".tile input:checked").count(), 0);
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("l");
+  assert.equal(await page.inputValue("#rate"), "-1");
+  await page.keyboard.press("l");
+  assert.equal(await page.inputValue("#rate"), "0");
   await page.selectOption("#rate", "-1");
   await page.waitForFunction(
     () =>

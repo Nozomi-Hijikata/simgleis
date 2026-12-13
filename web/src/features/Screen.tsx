@@ -46,15 +46,17 @@ export function Screen({
     if (!el) return;
     let shown = detail;
     const update = () => setVisible(shown && !document.hidden);
-    const obs = new IntersectionObserver(([entry]) => {
-      shown = entry.isIntersecting;
-      update();
-    });
-    if (!detail) obs.observe(el);
+    const obs = detail
+      ? null
+      : new IntersectionObserver(([entry]) => {
+          shown = entry.isIntersecting;
+          update();
+        });
+    obs?.observe(el);
     update();
     document.addEventListener("visibilitychange", update);
     return () => {
-      obs.disconnect();
+      obs?.disconnect();
       document.removeEventListener("visibilitychange", update);
     };
   }, [detail]);
@@ -91,6 +93,7 @@ export function Screen({
     } catch (e) {
       if (!signal.aborted) {
         state.tag = undefined;
+        if (stamp.current) stamp.current.textContent = "";
         setMessage(String(e));
         onReady?.(false);
         throw e;
@@ -112,6 +115,7 @@ export function Screen({
   // biome-ignore lint/correctness/useExhaustiveDependencies: Refresh also restarts a failed video subscription.
   useEffect(() => {
     if (!visible) {
+      if (live && stamp.current) stamp.current.textContent = "";
       if (detail) {
         setMessage("Paused");
         frame.current.tag = undefined;
@@ -120,6 +124,7 @@ export function Screen({
       return;
     }
     if (live) {
+      if (stamp.current) stamp.current.textContent = "";
       frame.current.tag = undefined;
       setMessage("Connecting…");
       setFps(undefined);
@@ -134,6 +139,7 @@ export function Screen({
         },
         (retry) => {
           first = true;
+          if (stamp.current) stamp.current.textContent = "";
           setMessage(retry ? "Reconnecting…" : "Live unavailable · Refresh to retry");
           onReady?.(false);
           setFps(undefined);

@@ -56,7 +56,8 @@ export function Detail({
     stage = useRef<HTMLDivElement>(null),
     later = useRef<number>(undefined);
   const panel = useLayout((s) => s.panel);
-  const canInput = online && ready && !busy;
+  const canInput = online && ready && !busy && !viewOnly;
+  const invalidText = /[^ -~]/.test(text);
   const disarm = useCallback(() => {
     arm("off");
     note("");
@@ -85,6 +86,7 @@ export function Detail({
     const hotkey = (e: KeyboardEvent) => {
       if (
         e.defaultPrevented ||
+        e.isComposing ||
         e.repeat ||
         e.metaKey ||
         e.ctrlKey ||
@@ -120,6 +122,10 @@ export function Detail({
       const start = performance.now();
       await control.send(command);
       sent = true;
+      if (command.method === "input.type") {
+        const submitted = command.params.text;
+        setText((draft) => (draft === submitted ? "" : draft));
+      }
       const dispatch = performance.now() - start;
       let elapsed = `Dispatch ${Math.round(dispatch)} ms`;
       setLog((old) =>
@@ -256,6 +262,7 @@ export function Detail({
                 aria-pressed={mode === "once"}
                 disabled={!canInput}
                 onClick={() => {
+                  clearTimeout(later.current);
                   arm(mode === "once" ? "off" : "once");
                   note(mode === "once" ? "" : "Click the screen to tap once");
                 }}
@@ -324,9 +331,9 @@ export function Detail({
             <form
               onSubmit={(e) => {
                 e.preventDefault();
+                if (!canInput || !text || invalidText) return;
                 disarm();
                 send({ method: "input.type", params: { ...base, text } });
-                setText("");
               }}
             >
               <input
@@ -334,17 +341,24 @@ export function Detail({
                 aria-label="Keyboard input"
                 value={text}
                 maxLength={1024}
+                aria-invalid={invalidText}
+                aria-describedby={invalidText ? "text-error" : undefined}
                 onChange={(e) => setText(e.target.value)}
               />
               <Button
                 type="submit"
                 size="icon"
                 aria-label="Send text"
-                disabled={!canInput || !text}
+                disabled={!canInput || !text || invalidText}
               >
                 <Keyboard />
               </Button>
             </form>
+            {invalidText && (
+              <p role="alert" id="text-error">
+                Use printable ASCII characters only (space through ~).
+              </p>
+            )}
             <div className="toolbar">
               {[1, -1].map((dir) => (
                 <Button

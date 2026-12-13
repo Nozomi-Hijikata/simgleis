@@ -7,21 +7,25 @@ import { useLayout } from "@/store";
 import { Screen } from "./Screen";
 export function Grid({
   lanes,
+  move,
   open,
   refresh,
   rate,
   focus,
   exit,
   marked,
+  busy,
   mark,
 }: {
   lanes: Lane[];
+  move: (from: string, index: number) => void;
   open: (lane: Lane) => void;
   refresh: number;
   rate: number;
   focus: boolean;
   exit: () => void;
   marked: string[];
+  busy: boolean;
   mark: (lease: string) => void;
 }) {
   const wall = useRef<HTMLDivElement>(null);
@@ -64,7 +68,7 @@ export function Grid({
           gridAutoRows: layout.height,
         }}
       >
-        {lanes.map((lane) => (
+        {lanes.map((lane, index) => (
           <article
             className="tile"
             key={lane.lease}
@@ -73,35 +77,25 @@ export function Grid({
             onDrop={(e) => {
               e.preventDefault();
               const from = e.dataTransfer.getData("text/plain");
-              const names = lanes.map((l) => l.name);
-              if (!names.includes(from)) return;
-              names.splice(names.indexOf(from), 1);
-              names.splice(lanes.indexOf(lane), 0, from);
-              useLayout.setState({ order: names });
+              move(from, index);
             }}
           >
             <div className="tile-head">
               <button
                 type="button"
                 className="handle"
-                aria-label="Move device to first position"
-                onClick={() =>
-                  useLayout.setState({
-                    order: [
-                      lane.name,
-                      ...lanes.filter((l) => l.name !== lane.name).map((l) => l.name),
-                    ],
-                  })
-                }
+                aria-label={`Move ${lane.name} to first position`}
+                onClick={() => move(lane.name, 0)}
                 draggable
                 onDragStart={(e) => e.dataTransfer.setData("text/plain", lane.name)}
-                title="Drag to reorder"
+                title="Drag to reorder or click to move first"
               >
                 <GripVertical size={16} />
               </button>
               <input
                 aria-label={`Select ${lane.name}`}
                 type="checkbox"
+                disabled={busy}
                 checked={marked.includes(lane.lease)}
                 onChange={() => mark(lane.lease)}
               />

@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { Lane } from "@/generated/protocol";
-import { gridSize, visible } from "./layout";
+import { gridSize, moveLane, visible } from "./layout";
 
 const lane: Lane = {
   lease: "v1",
@@ -34,4 +34,11 @@ test("ignore unavailable lanes and keep user ordering", () => {
     second,
     lane,
   ]);
+});
+test("move only the filtered slots and ignore unrelated drops", () => {
+  const all = ["a", "b", "c", "d"].map((name) => ({ ...lane, name }));
+  const matching = [all[1], all[3]];
+  expect(moveLane(all, matching, "d", 0)).toEqual(["a", "d", "c", "b"]);
+  expect(moveLane(all, matching, "a", 1)).toBeUndefined();
+  expect(moveLane(all, all, "a", 3)).toEqual(["b", "c", "d", "a"]);
 });
