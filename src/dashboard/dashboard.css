@@ -211,6 +211,12 @@ dt {
   background: #f9fbfd;
   border-radius: 10px;
 }
+#timing {
+  display: block;
+  padding: 0 16px 12px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
 #message.error {
   color: #b32925;
   background: #fff3f1;

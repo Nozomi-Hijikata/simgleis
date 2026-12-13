@@ -40,13 +40,18 @@ async function api(body, previousFrame) {
   if (r.status === 204) return null;
   return { blob: await r.blob(), tag: r.headers.get("X-Simgleis-Frame") };
 }
+function navigationLocked() {
+  return busy === "tap" || busy === "inspect";
+}
 function controls() {
   for (const id of ["snap", "inspect", "tap"])
     $(id).disabled =
-      busy || !selected?.controllable || (id === "tap" && $("screen").hidden);
+      Boolean(busy) ||
+      !selected?.controllable ||
+      (id === "tap" && $("screen").hidden);
   $("previous").disabled = $("next").disabled =
-    busy || visibleLanes().length < 2;
-  $("back").disabled = busy;
+    navigationLocked() || visibleLanes().length < 2;
+  $("back").disabled = navigationLocked();
   $("follow").disabled = busy || !selected?.controllable;
   $("detail").disabled = grid && !visibleLanes().length;
   $("tap").setAttribute("aria-pressed", String(armed));
@@ -55,9 +60,11 @@ function controls() {
 }
 let revision = 0;
 function clearScreen() {
+  if (busy === "screen") busy = false;
   revision++;
   $("feedback").hidden = true;
   setFollow(false);
+  $("timing").hidden = true;
   detailTag = null;
   if (imageURL) URL.revokeObjectURL(imageURL);
   imageURL = null;
@@ -243,7 +250,7 @@ function syncGrid() {
 }
 let gridScroll = 0;
 function mode(value, lane) {
-  if (busy) return;
+  if (navigationLocked()) return;
   if (grid && !value) gridScroll = window.scrollY;
   document.body.classList.remove("focus");
   $("focusGrid").setAttribute("aria-pressed", "false");
@@ -391,7 +398,7 @@ async function refresh(force = false) {
         node("small", lane.state + " · " + (lane.owner?.agent || "pool")),
       );
       b.onclick = () => {
-        if (!busy) select(lane);
+        if (!navigationLocked()) select(lane);
       };
       $("lanes").append(b);
     }
@@ -411,6 +418,7 @@ async function refresh(force = false) {
       if (force && revision === before && !armed) action("screen");
     }
   } catch (e) {
+    if (busy) return;
     $("state").textContent = "Disconnected";
     $("connection").className = "";
     catalog = [];
@@ -489,9 +497,10 @@ async function captureDetail(name, lease, version) {
 }
 async function action(op, extra = {}) {
   if (busy || !selected?.controllable) return;
-  busy = true;
+  busy = op;
   const version = ++revision;
   let sent = false;
+  let dispatchMs = 0;
   controls();
   const { name, lease } = selected;
   try {
@@ -506,35 +515,46 @@ async function action(op, extra = {}) {
         armed = false;
         note("Sending one tap…");
         $("tree").hidden = true;
+        $("timing").hidden = true;
+        const dispatchStart = performance.now();
         await api({ op, name, lease, ...extra });
+        dispatchMs = Math.round(performance.now() - dispatchStart);
         sent = true;
         note("Tap sent. Updating screen…");
       }
       const start = performance.now();
       await captureDetail(name, lease, version);
+      if (version !== revision) return;
+      const captureMs = performance.now() - start;
+      if (sent) {
+        $("timing").textContent =
+          "Last tap · Dispatch " +
+          dispatchMs +
+          " ms · First capture " +
+          Math.round(captureMs) +
+          " ms";
+        $("timing").hidden = false;
+      }
       // Let the next interaction proceed immediately. A second still
       // catches animations that started after the first capture.
-      if (sent && performance.now() - start < 450) {
-        setTimeout(
-          async () => {
-            if (version !== revision || document.hidden) return;
-            try {
-              await captureDetail(name, lease, version);
-              if (version === revision)
-                note(
-                  "Tap sent. Verify the result. Captured at " +
-                    new Date().toLocaleTimeString(),
-                );
-            } catch {
-              if (version === revision)
-                note(
-                  "Tap sent. Follow-up capture failed. Use Capture to verify.",
-                  true,
-                );
-            }
-          },
-          450 - (performance.now() - start),
-        );
+      if (sent && captureMs < 450) {
+        setTimeout(async () => {
+          if (version !== revision || document.hidden) return;
+          try {
+            await captureDetail(name, lease, version);
+            if (version === revision)
+              note(
+                "Tap sent. Verify the result. Captured at " +
+                  new Date().toLocaleTimeString(),
+              );
+          } catch {
+            if (version === revision)
+              note(
+                "Tap sent. Follow-up capture failed. Use Capture to verify.",
+                true,
+              );
+          }
+        }, 450 - captureMs);
       }
       note(
         (op === "tap" ? "Tap sent. Verify the result. " : "") +
@@ -543,6 +563,7 @@ async function action(op, extra = {}) {
       );
     }
   } catch (e) {
+    if (version !== revision) return;
     armed = false;
     note(
       sent
@@ -552,10 +573,12 @@ async function action(op, extra = {}) {
     );
     $("empty").textContent = "Capture unavailable. Try Capture again.";
   } finally {
-    $("feedback").hidden = true;
-    followAfter = performance.now() + 750;
-    busy = false;
-    controls();
+    if (version === revision) {
+      $("feedback").hidden = true;
+      followAfter = performance.now() + 750;
+      busy = false;
+      controls();
+    }
   }
 }
 $("tap").onclick = () => {
@@ -590,7 +613,7 @@ $("rate").onchange = () => {
   captureGrid();
 };
 function step(delta) {
-  if (busy || grid) return;
+  if (navigationLocked() || grid) return;
   const lanes = visibleLanes();
   if (!lanes.length) return;
   const i = lanes.findIndex((l) => l.lease === selected?.lease);
@@ -614,7 +637,14 @@ $("focusGrid").onclick = () => {
   fit();
 };
 addEventListener("keydown", (e) => {
-  if (e.altKey || e.ctrlKey || e.metaKey || e.isComposing || e.repeat || busy)
+  if (
+    e.altKey ||
+    e.ctrlKey ||
+    e.metaKey ||
+    e.isComposing ||
+    e.repeat ||
+    navigationLocked()
+  )
     return;
   if (e.target.matches("input,select,textarea")) {
     if (e.key === "Escape" && e.target === $("search") && !e.target.value)

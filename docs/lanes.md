@@ -88,6 +88,8 @@ Grid loads a tile when it becomes visible. Filtered and offscreen tiles skip per
 
 Select a card to open **Detail**. The selection itself sends no input. Use **Capture** for a fresh still or **Inspect UI** for accessibility data. **Tap mode** arms a single click and starts a capture immediately after dispatch. For fast captures, a second still around 450 ms after dispatch helps show completed animations. You can act on the first image immediately. Switching devices or starting another action discards any pending update. A still can become stale if the app moves. Check the result before issuing another tap.
 
+After a tap, **Dispatch** measures the browser request through the input response, including helper startup when needed. **First capture** measures the next screenshot request and any decoding before the browser updates the image. These timings exclude the follow-up capture and browser paint. A fast response does not prove that the app changed. Verify the resulting screen or accessibility identifier.
+
 Use `simgleis dashboard --view-only` to restrict this server to listing and screenshots. The server rejects taps and accessibility queries even if requested directly. The demo equivalent is `bash scripts/demo.sh --view-only`. Both skip serve-sim. Other clients with the same owner can still issue CLI commands.
 
 Other worktrees see metadata only by default. From each owner, use `simgleis up --share` to grant local dashboards capture, inspection and tap access. Use `up --private` to revoke access. CLI ownership stays with the original agent. Changing sharing or reassigning a device rotates the lease ID so a stale page cannot tap its replacement.

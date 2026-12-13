@@ -89,10 +89,41 @@ try {
   await page.click("#tap");
   await page.click("#screen");
   await page.locator("#message").filter({ hasText: "Tap sent" }).waitFor();
+  await page.waitForSelector("#timing");
+  assert.match(
+    await page.textContent("#timing"),
+    /Dispatch [0-9]+ ms · First capture [0-9]+ ms/,
+  );
   await page.click("#inspect");
   await page.locator("#tree").filter({ hasText: "buyer.cart" }).waitFor();
+  // Hold the first capture after switching so Escape always runs while it is pending.
+  let release, started;
+  const pending = new Promise((resolve) => {
+    release = resolve;
+  });
+  const capturing = new Promise((resolve) => {
+    started = resolve;
+  });
+  await page.route("**/api", async (route) => {
+    if (route.request().postDataJSON().op === "screen") {
+      started();
+      await pending;
+    }
+    await route.continue();
+  });
+  await page.keyboard.press("ArrowLeft");
+  await Promise.race([
+    capturing,
+    new Promise((_, reject) =>
+      setTimeout(() => reject(Error("No capture started")), 5000).unref(),
+    ),
+  ]);
+  assert(await page.isHidden("#timing"));
   await page.keyboard.press("Escape");
   assert.equal(await page.locator(".tile").count(), 4);
+  release();
+  await page.locator(".tile img").first().waitFor();
+  assert(await page.isHidden("#screen"));
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();
