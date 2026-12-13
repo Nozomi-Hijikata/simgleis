@@ -157,7 +157,7 @@ export function Screen({
         (retry) => {
           first = true;
           if (stamp.current) stamp.current.textContent = "";
-          setMessage(retry ? "Reconnecting…" : "Live unavailable · Refresh to retry");
+          setMessage(retry ? "Reconnecting…" : "Live unavailable · Retrying automatically");
           onReady?.(false);
           setFps(undefined);
         },

@@ -1,7 +1,10 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { subscribe } from "./video";
+import { hasVideo, prioritize, subscribe } from "./video";
 
 class Socket {
+  static OPEN = 1;
+  readyState = 1;
+  onmessage = async (_event: { data: Blob }) => {};
   static all: Socket[] = [];
   close = vi.fn();
   send = vi.fn();
@@ -43,7 +46,7 @@ test("refresh starts a new socket after retries run out", () => {
   vi.useFakeTimers();
   vi.stubGlobal("WebSocket", Socket);
   const first = watch();
-  for (const delay of [500, 1000, 2000, 0]) {
+  for (const delay of [601, 1201, 2401, 0]) {
     Socket.all.at(-1)?.onclose();
     vi.advanceTimersByTime(delay);
   }
@@ -51,5 +54,26 @@ test("refresh starts a new socket after retries run out", () => {
   first();
   const stop = watch();
   expect(Socket.all).toHaveLength(5);
+  stop();
+});
+test("expedite one pending request and reject stale frames", async () => {
+  vi.useFakeTimers();
+  vi.stubGlobal("WebSocket", Socket);
+  vi.stubGlobal(
+    "Image",
+    class {
+      async decode() {}
+    },
+  );
+  vi.stubGlobal("URL", { createObjectURL: () => "blob:test", revokeObjectURL: vi.fn() });
+  const stop = subscribe(lane, vi.fn(), vi.fn(), 100);
+  const ws = Socket.all[0];
+  await ws.onmessage({ data: new Blob() });
+  expect(hasVideo(lane.lease)).toBe(true);
+  prioritize(lane.lease);
+  prioritize(lane.lease);
+  vi.advanceTimersByTime(2100);
+  expect(ws.send).toHaveBeenCalledTimes(1);
+  expect(hasVideo(lane.lease)).toBe(false);
   stop();
 });

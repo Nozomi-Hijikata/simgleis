@@ -9,9 +9,10 @@ repository = "https://github.com/Nozomi-Hijikata/simgleis"
 
 [features]
 default = ["dashboard"]
-dashboard = ["dep:axum", "dep:hyper", "dep:hyper-util", "dep:http-body-util", "dep:flate2"]
+dashboard = ["dep:axum", "dep:hyper", "dep:hyper-util", "dep:http-body-util", "dep:flate2", "dep:bytes"]
 
 [dependencies]
+bytes = { version = "1", optional = true }
 flate2 = { version = "1", optional = true }
 anyhow = "1"
 axum = { optional = true, version = "0.8", default-features = false, features = ["json","http1","tokio","ws"] }
@@ -27,6 +28,9 @@ hyper = { optional = true, version = "1", features = ["client", "http1"] }
 hyper-util = { optional = true, version = "0.1", features = ["tokio"] }
 http-body-util = { version = "0.1", optional = true }
 sqlx = { version = "0.8.6", default-features = false, features = ["sqlite", "runtime-tokio"] }
+
+[profile.release]
+strip = "symbols"
 
 [profile.profiling]
 inherits = "release"

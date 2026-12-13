@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Lane } from "@/generated/protocol";
 import { control } from "@/transport/control";
-import { hasVideo } from "@/transport/video";
+import { hasVideo, prioritize } from "@/transport/video";
 
 export function useGridInput(lanes: Lane[], marked: string[], enabled: boolean, refresh: number) {
   const [armedFor, arm] = useState("");
@@ -33,9 +33,10 @@ export function useGridInput(lanes: Lane[], marked: string[], enabled: boolean, 
     const targets = selected.length ? selected : [source];
     if (!targets.includes(source)) return;
     if (targets.some((l) => !hasVideo(l.lease))) {
-      report("All selected devices must have a visible live frame. Nothing sent.");
+      report("All selected devices must have a fresh live frame. Nothing sent.");
       return;
     }
+    for (const l of targets) prioritize(l.lease);
     setSending(true);
     const replies = await Promise.allSettled(
       targets.map((l) =>

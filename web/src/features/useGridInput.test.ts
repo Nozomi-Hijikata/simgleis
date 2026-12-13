@@ -8,7 +8,7 @@ afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
 });
-vi.mock("@/transport/video", () => ({ hasVideo: () => true }));
+vi.mock("@/transport/video", () => ({ hasVideo: () => true, prioritize: vi.fn() }));
 const lanes = ["one", "two", "three"].map((name) => ({ name, lease: name })) as Lane[];
 test("sync taps only target selected leases and never retry uncertain replies", async () => {
   const sends = vi
