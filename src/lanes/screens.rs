@@ -1,6 +1,8 @@
 //! Concurrent dashboard reads share only in-flight inventory lookups.
-//! Input and lifecycle operations always request a fresh device list.
-use super::{Owner, Registry};
+//! Dashboard input may join a running lookup. No completed list is cached.
+#[cfg(feature = "dashboard")]
+use super::Owner;
+use super::Registry;
 use crate::driver::sim;
 use anyhow::{Context, Result, ensure};
 use serde_json::Value;
@@ -8,7 +10,9 @@ use std::fs;
 use std::path::PathBuf;
 use uuid::Uuid;
 
+#[cfg(feature = "dashboard")]
 use std::sync::{Arc, Weak};
+#[cfg(feature = "dashboard")]
 use tokio::sync::{Mutex, OnceCell, Semaphore};
 
 pub(super) async fn inventory() -> Result<Value> {
@@ -17,15 +21,19 @@ pub(super) async fn inventory() -> Result<Value> {
     )?)
 }
 
+#[cfg(feature = "dashboard")]
 pub struct Screens {
     slots: Semaphore,
+    pub(super) startup: Semaphore,
     pending: Mutex<Weak<OnceCell<Arc<Value>>>>,
 }
 
+#[cfg(feature = "dashboard")]
 impl Screens {
     pub fn new() -> Self {
         Self {
             slots: Semaphore::new(4),
+            startup: Semaphore::new(4),
             pending: Mutex::default(),
         }
     }

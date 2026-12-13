@@ -20,6 +20,7 @@ view_only_dashboard() {
     read_url
     api list 200 listing
     assert_json '.viewOnly' <listing
+    api resources 403 denied
     api screen 200 buyer "$a" & one=$!
     api screen 200 seller "$b" & two=$!
     wait "$one"; wait "$two"

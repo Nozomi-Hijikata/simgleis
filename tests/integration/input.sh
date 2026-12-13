@@ -57,3 +57,11 @@ element_tap() {
     [[ $(grep -c '^tap ' events) == 1 ]] || fail_assertion
     sg release
 }
+
+helper_port_retry() {
+    sg up
+    launch_buyer
+    MODE=port_collision sg inspect | grep -q buyer.open
+    [[ $(grep -c '^helper ' events) == 2 ]] || fail_assertion
+    sg release
+}

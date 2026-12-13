@@ -63,6 +63,7 @@ impl Entry {
     }
     pub(super) async fn idle(&mut self, reg: &Registry) -> Result<()> {
         self.name = format!("idle-{}", self.key);
+        self.app = None;
         self.phase = Phase::Idle;
         self.expires = 0;
         self.shared = false;
@@ -165,6 +166,7 @@ pub(super) async fn acquire(reg: &Registry, q: Request<'_>) -> Result<bool> {
             } else {
                 Capacity::read(reg).await?.require()?;
                 Entry {
+                    app: None,
                     key: Uuid::new_v4().to_string(),
                     name: String::new(),
                     device,
@@ -189,6 +191,7 @@ pub(super) async fn acquire(reg: &Registry, q: Request<'_>) -> Result<bool> {
             || e.expired()
             || q.share.is_some_and(|visible| visible != e.shared)
         {
+            e.app = None;
             e.lease = Uuid::new_v4().to_string();
             e.shared = false;
         }

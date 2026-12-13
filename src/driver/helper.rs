@@ -1,6 +1,7 @@
 use super::{Group, Input, NORMAL, command, run};
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::Value;
+#[cfg(feature = "dashboard")]
 use std::process::Stdio;
 use std::{fs::File, net::TcpListener, path::Path, time::Duration};
 use tokio::{
@@ -19,6 +20,24 @@ pub struct Helper {
 
 impl Helper {
     pub async fn start(id: &str, dir: &Path) -> Result<Self> {
+        for attempt in 0..3 {
+            match Self::start_once(id, dir).await {
+                Err(err)
+                    if attempt < 2
+                        && std::fs::read_to_string(dir.join("helper.log")).is_ok_and(|log| {
+                            log.contains("EADDRINUSE") || log.contains("Address already in use")
+                        }) =>
+                {
+                    eprintln!("retrying helper after port collision: {err:#}");
+                    sleep(Duration::from_millis(25)).await;
+                }
+                other => return other,
+            }
+        }
+        unreachable!()
+    }
+
+    async fn start_once(id: &str, dir: &Path) -> Result<Self> {
         let port = TcpListener::bind("127.0.0.1:0")?
             .local_addr()?
             .port()
@@ -87,6 +106,7 @@ impl Helper {
         run("serve-sim", &[args, &target].concat(), limit).await
     }
 
+    #[cfg(feature = "dashboard")]
     pub async fn type_text(&self, text: &str) -> Result<()> {
         use tokio::io::AsyncWriteExt;
         let mut child = Group(

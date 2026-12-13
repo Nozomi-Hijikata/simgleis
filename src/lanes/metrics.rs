@@ -10,7 +10,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-use std::{collections::BTreeMap, time::Instant};
+use std::time::Instant;
 
 impl Action {
     pub(crate) fn label(&self) -> Option<&'static str> {
@@ -22,7 +22,9 @@ impl Action {
             Self::Terminate { .. } => Some("terminate"),
             Self::Inspect { .. } => Some("inspect"),
             Self::Tap { .. } => Some("tap"),
+            #[cfg(feature = "dashboard")]
             Self::Swipe { .. } => Some("swipe"),
+            #[cfg(feature = "dashboard")]
             Self::Type { .. } => Some("type"),
             Self::TapId { .. } => Some("tap-id"),
             Self::Wait { .. } => Some("wait"),
@@ -33,7 +35,7 @@ impl Action {
     }
 }
 
-fn event(
+pub(super) fn event(
     lane: &str,
     category: &str,
     operation: &str,
@@ -124,48 +126,5 @@ impl Registry {
             eprintln!("warning: could not save operation timing");
         }
         result
-    }
-
-    pub async fn history(&self, lane: Option<&str>, limit: u32, trace: bool) -> Result<Value> {
-        let rows = sqlx::query_as::<_, (String, String, String, i64, i64, bool, i64)>(
-            "SELECT lane,origin,operation,started_us,duration_us,success,pid FROM operations
-             WHERE (? IS NULL OR lane=?) ORDER BY id DESC LIMIT ?",
-        )
-        .bind(lane)
-        .bind(lane)
-        .bind(limit)
-        .fetch_all(&self.db)
-        .await?;
-        if trace {
-            let events = rows
-                .into_iter()
-                .rev()
-                .map(|(lane, origin, op, ts, dur, ok, pid)| {
-                    event(&lane, &origin, &op, ts, dur, ok, pid)
-                })
-                .collect::<Vec<_>>();
-            return Ok(json!({"traceEvents":events,"displayTimeUnit":"ms"}));
-        }
-        let count = rows.len();
-        let mut groups = BTreeMap::new();
-        for (lane, origin, op, _, duration, ok, _) in rows {
-            let (times, failures) = groups
-                .entry((lane, origin, op))
-                .or_insert((Vec::new(), 0usize));
-            if ok {
-                times.push(duration);
-            } else {
-                *failures += 1;
-            }
-        }
-        let stats = groups.into_iter().map(|((lane, origin, op), (mut times, failures))| {
-            times.sort_unstable();
-            let quantile = |pct: usize| {
-                (times.len() * pct).div_ceil(100).checked_sub(1).map(|i| times[i] as f64 / 1000.)
-            };
-            json!({"lane":lane,"origin":origin,"operation":op,"count":times.len()+failures,
-                "failures":failures,"p50Ms":quantile(50),"p95Ms":quantile(95),"maxMs":quantile(100)})
-        }).collect::<Vec<_>>();
-        Ok(json!({"samples":count,"operations":stats}))
     }
 }

@@ -20,17 +20,26 @@ pub(super) fn monitor(
     reg: Registry,
     owner: Owner,
     mut abort: watch::Receiver<bool>,
+    leases: watch::Sender<Vec<crate::lanes::Entry>>,
 ) -> watch::Sender<Value> {
     let (tx, _) = watch::channel(Value::Null);
     let sender = tx.clone();
     tokio::spawn(async move {
-        let mut ticker = interval(Duration::from_secs(2));
+        let mut ticker = interval(Duration::from_millis(250));
+        ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        let mut ticks = 0;
         loop {
             tokio::select! {
                 _ = abort.changed() => break,
                 _ = ticker.tick() => {}
             }
-            if sender.receiver_count() == 0 {
+            // One read per tick for all active video feeds. An unavailable
+            // registry invalidates every feed until the next subscription.
+            if leases.receiver_count() > 0 {
+                leases.send_replace(reg.entries().await.unwrap_or_default());
+            }
+            ticks = (ticks + 1) % 8;
+            if ticks != 1 || sender.receiver_count() == 0 {
                 continue;
             }
             if let Ok(lanes) = reg.lane_views(&owner).await {
@@ -188,7 +197,7 @@ impl Session {
                     &name,
                     "dashboard",
                     op.label(),
-                    web_action(&app.reg, &app.owner, &name, &lease, op),
+                    web_action(&app.reg, &app.owner, &name, &lease, op, &app.screens),
                 )
                 .await;
             let reply = match result {

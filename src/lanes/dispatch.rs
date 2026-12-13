@@ -1,5 +1,6 @@
 use super::cli::Pool;
 use super::{Action, Owner, Registry, Selector, lifecycle, operations};
+#[cfg(feature = "dashboard")]
 use crate::dashboard;
 use anyhow::Result;
 use tokio::sync::watch;
@@ -39,6 +40,7 @@ async fn execute(
     abort: watch::Receiver<bool>,
 ) -> Result<bool> {
     match op {
+        #[cfg(feature = "dashboard")]
         Action::Dashboard { port, view_only } => {
             dashboard::serve(reg, owner, port, view_only, abort).await?
         }

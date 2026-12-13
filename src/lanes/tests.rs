@@ -9,6 +9,7 @@ fn owner(path: &str, agent: &str) -> Owner {
 
 fn entry() -> Entry {
     Entry {
+        app: None,
         key: "key".into(),
         name: "buyer".into(),
         udid: Some("id".into()),

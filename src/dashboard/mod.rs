@@ -19,6 +19,7 @@ use uuid::Uuid;
 #[derive(Clone)]
 struct App {
     updates: watch::Sender<serde_json::Value>,
+    leases: watch::Sender<Vec<crate::lanes::Entry>>,
     feeds: Arc<live::Feeds>,
     screens: Arc<Screens>,
     reg: Registry,
@@ -67,7 +68,8 @@ pub async fn serve(
     let host = listener.local_addr()?.to_string();
     let token = Uuid::new_v4().to_string();
     let url = format!("http://{host}/#{token}");
-    let updates = control::monitor(reg.clone(), owner.clone(), abort.clone());
+    let (leases, _) = watch::channel(Vec::new());
+    let updates = control::monitor(reg.clone(), owner.clone(), abort.clone(), leases.clone());
     let router = Router::new()
         .route("/", get(index))
         .route(
@@ -89,6 +91,7 @@ pub async fn serve(
         .route("/live", get(live::open))
         .with_state(App {
             updates,
+            leases,
             abort: abort.clone(),
             feeds: Arc::default(),
             screens: Arc::new(Screens::new()),

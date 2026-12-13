@@ -86,6 +86,7 @@ case ${0##*/} in
             --no-preview)
                 [[ $2 == --quiet && $3 == --port && $# == 5 ]] || exit 1
                 event helper "$5"
+                if [[ $mode == port_collision && ! -f collided ]]; then touch collided; echo EADDRINUSE >&2; exit 1; fi
                 echo "$4" > "devices/$5/port"
                 uid=$5
                 if [[ -n ${TEST_LIVE:-} ]]; then exec bun "$TEST_LIVE" "$4" "$5"; fi
@@ -125,8 +126,8 @@ case ${0##*/} in
             if [[ -f $d/tap ]]; then
                 if [[ $role == buyer ]]; then key=cart; else key=inventory; fi
             fi
-            jq -n --arg id "$role.$key" --arg mode "$mode" '
-               {screen:{width:400,height:800},elements:[range(if $mode=="ambiguous" then 2 else 1 end)|
+            jq -n --arg id "$role.$key" --arg mode "$mode" --arg screen "${TEST_SCREEN:-}" '
+               {screen:(if $screen=="" then {width:400,height:800} else {width:390,height:844} end),elements:[range(if $mode=="ambiguous" then 2 else 1 end)|
                 {id:$id,enabled:($mode!="disabled"),frame:{x:100,y:350,width:200,height:100}}]}'
         fi ;;
     *) exit 2 ;;

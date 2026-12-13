@@ -7,10 +7,14 @@ description = "Run independent iOS Simulator workflows in parallel on one Mac"
 license = "MIT"
 repository = "https://github.com/Nozomi-Hijikata/simgleis"
 
+[features]
+default = ["dashboard"]
+dashboard = ["dep:axum", "dep:hyper", "dep:hyper-util", "dep:http-body-util", "dep:flate2"]
+
 [dependencies]
-flate2 = "1"
+flate2 = { version = "1", optional = true }
 anyhow = "1"
-axum = { version = "0.8", default-features = false, features = ["json","http1","tokio","ws"] }
+axum = { optional = true, version = "0.8", default-features = false, features = ["json","http1","tokio","ws"] }
 clap = { version = "4", features = ["derive"] }
 libc = "0.2"
 serde = { version = "1", features = ["derive"] }
@@ -19,9 +23,9 @@ tokio = { version = "1", features = ["macros", "rt-multi-thread", "process", "si
 uuid = { version = "1", features = ["v4"] }
 futures-util = { version = "0.3", default-features = false, features = ["sink"] }
 tokio-tungstenite = "0.29"
-hyper = { version = "1", features = ["client", "http1"] }
-hyper-util = { version = "0.1", features = ["tokio"] }
-http-body-util = "0.1"
+hyper = { optional = true, version = "1", features = ["client", "http1"] }
+hyper-util = { optional = true, version = "0.1", features = ["tokio"] }
+http-body-util = { version = "0.1", optional = true }
 sqlx = { version = "0.8.6", default-features = false, features = ["sqlite", "runtime-tokio"] }
 
 [profile.profiling]
@@ -30,7 +34,7 @@ debug = 1
 strip = false
 
 [build-dependencies]
-flate2 = "1"
+flate2 = { version = "1", optional = true }
 
 [dev-dependencies]
 ts-rs = { version="11", features=["no-serde-warnings"] }

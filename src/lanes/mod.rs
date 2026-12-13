@@ -3,15 +3,19 @@
 mod cli;
 mod database;
 mod dispatch;
+mod history;
 mod lifecycle;
 mod metrics;
+mod migration;
 mod operations;
 mod screens;
 pub(crate) mod warm;
 
 pub use cli::{Action, Selector};
 pub use dispatch::dispatch;
+#[cfg(feature = "dashboard")]
 pub use operations::{LiveSource, live_source, web_action};
+#[cfg(feature = "dashboard")]
 pub use screens::Screens;
 
 use crate::protocol::{Catalog, Lane};
@@ -111,6 +115,7 @@ impl Registry {
     }
     // The monitor needs a single consistent SQLite read, without a capacity
     // scan or the system memory probe used by full status requests.
+    #[cfg(feature = "dashboard")]
     pub async fn lane_views(&self, owner: &Owner) -> Result<Value> {
         let entries = self.entries().await?;
         Ok(serde_json::to_value(
@@ -150,6 +155,8 @@ enum Phase {
 }
 #[derive(Serialize, Deserialize)]
 pub struct Entry {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    app: Option<String>,
     key: String,
     name: String,
     udid: Option<String>,
@@ -177,6 +184,7 @@ impl Entry {
     }
     fn lane(&self, owner: &Owner) -> Lane<'_> {
         Lane {
+            app: self.allowed(owner).then_some(self.app.as_deref()).flatten(),
             name: &self.name,
             udid: self.udid.as_deref(),
             device: &self.device,

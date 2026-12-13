@@ -1,10 +1,13 @@
 //! Version 1 wire types shared by the dashboard and the Rust service.
 use crate::{capacity::Capacity, lanes::Owner};
-use serde::{Deserialize, Serialize};
+#[cfg(feature = "dashboard")]
+use serde::Deserialize;
+use serde::Serialize;
 
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Serialize)]
 pub struct Lane<'a> {
+    pub app: Option<&'a str>,
     pub name: &'a str,
     pub udid: Option<&'a str>,
     pub device: &'a str,
@@ -27,11 +30,13 @@ pub struct Catalog<'a> {
     pub now: u64,
 }
 
+#[cfg(feature = "dashboard")]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "lowercase", deny_unknown_fields)]
 pub enum Request {
     List,
+    Resources,
     Screen {
         name: String,
         lease: String,
@@ -70,6 +75,7 @@ pub enum Request {
     },
 }
 
+#[cfg(feature = "dashboard")]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -81,6 +87,7 @@ pub struct Target {
     pub raw: bool,
 }
 
+#[cfg(feature = "dashboard")]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Deserialize)]
 #[serde(tag = "method", content = "params", deny_unknown_fields)]
@@ -103,6 +110,7 @@ pub enum Command {
     },
 }
 
+#[cfg(feature = "dashboard")]
 #[cfg(test)]
 #[test]
 fn bindings() {

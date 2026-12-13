@@ -29,6 +29,18 @@ pub(super) async fn handle(
     let result: Result<Response> = async {
         let trace = matches!(req, Request::Trace { .. });
         let (name, lease, action) = match req {
+            Request::Resources => {
+                let output = tokio::process::Command::new("ps")
+                    .args(["-p", &std::process::id().to_string(), "-o", "%cpu=,rss="])
+                    .env("LC_ALL", "C")
+                    .output()
+                    .await?;
+                let raw = std::str::from_utf8(&output.stdout)?;
+                let mut values = raw.split_whitespace();
+                let cpu = values.next().unwrap_or("").parse::<f64>()?;
+                let rss = values.next().unwrap_or("").parse::<u64>()?;
+                return Ok(Json(serde_json::json!({"cpu":cpu,"rssKiB":rss})).into_response());
+            }
             Request::List => {
                 let mut status = app.reg.status(&app.owner).await?;
                 status["viewOnly"] = app.view_only.into();
@@ -104,7 +116,7 @@ pub(super) async fn handle(
                 &name,
                 "dashboard",
                 action.label(),
-                web_action(&app.reg, &app.owner, &name, &lease, action),
+                web_action(&app.reg, &app.owner, &name, &lease, action, &app.screens),
             )
             .await?;
         Ok((
