@@ -110,6 +110,7 @@ bench_lane() {
 }
 
 benchmark() {
+    [[ ${SIMGLEIS_TAP_MS:-40} =~ ^([89]|[1-9][0-9]|100)$ ]] || die "SIMGLEIS_TAP_MS must be 8 to 100"
     local samples=$1 dir="$build/bench-$suffix" name
     mkdir "$dir"
     for name in "${names[@]}"; do
@@ -121,7 +122,7 @@ benchmark() {
     revision=$(git -C "$root" describe --always --dirty 2>/dev/null || echo unknown)
     local backend=simulator
     if [[ $runtime == mock ]]; then backend=mock; fi
-    jq -n --arg backend "$backend" --arg profile "${SIMGLEIS_PROFILE_BENCH:-0}" --arg revision "$revision" --arg host "$(uname -mrs)" --arg runtime "$runtime" --arg device "$device" --argjson samples "$samples" '
+    jq -n --arg hold "${SIMGLEIS_TAP_MS:-40}" --arg backend "$backend" --arg profile "${SIMGLEIS_PROFILE_BENCH:-0}" --arg revision "$revision" --arg host "$(uname -mrs)" --arg runtime "$runtime" --arg device "$device" --argjson samples "$samples" '
       [inputs | {name:(input_filename | split("/") | last | split(".")[0]),ms:(. * 1000 | round)}]
       | group_by(.name) | map(
           if length != $samples+1 then error("incomplete timing data") else . end
@@ -129,7 +130,7 @@ benchmark() {
           | {name:.[0].name,firstMs:.[0].ms,verifiedTaps:length,
              p50Ms:$warm[($samples*0.5|ceil)-1],p95Ms:$warm[($samples*0.95|ceil)-1],
              warmMs:.[1:]|map(.ms)}
-        ) | {backend:$backend,profiled:($profile=="1"),revision:$revision,host:$host,recordedAt:(now|todate),runtime:$runtime,device:$device,samples:$samples,lanes:.}' "$dir"/*.seconds >"$dir/report.json"
+        ) | {tapMs:($hold|tonumber),backend:$backend,profiled:($profile=="1"),revision:$revision,host:$host,recordedAt:(now|todate),runtime:$runtime,device:$device,samples:$samples,lanes:.}' "$dir"/*.seconds >"$dir/report.json"
     jq -r '.lanes[] | "\(.name)  first \(.firstMs) ms  warm p50 \(.p50Ms) ms  p95 \(.p95Ms) ms  verified \(.verifiedTaps) taps"' "$dir/report.json"
     jq -s '{traceEvents:sort_by(.ts),displayTimeUnit:"ms"}' "$dir"/*.jsonl >"$dir/trace.json"
     echo "Trace: $dir/trace.json"

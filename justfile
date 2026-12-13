@@ -149,3 +149,23 @@ profile-report directory:
 [positional-arguments]
 bench-summary +reports:
     jq -L scripts -s -f scripts/summary.jq -- "$@"
+
+# Capture browser latency, stream counters and server CPU/RSS on isolated lanes.
+bench-dashboard devices="8":
+    bash scripts/bench-dashboard.sh {{quote(devices)}}
+
+alias bench-startup := bench-dashboard
+alias bench-video := bench-dashboard
+alias bench-memory := bench-dashboard
+alias bench-idle := bench-dashboard
+
+# Compare verified taps at four hold durations using fresh helpers per run.
+bench-input devices="2" samples="12":
+    for ms in 40 25 16 8; do SIMGLEIS_TAP_MS=$ms bash scripts/bench.sh {{quote(devices)}} {{quote(samples)}}; done
+
+# Compare release executables with and without the embedded console.
+bench-size: web-size
+    cargo build --locked --release --no-default-features
+    wc -c < "${CARGO_TARGET_DIR:-target}/release/simgleis" | awk '{print "CLI-only bytes", $1}'
+    cargo build --locked --release
+    wc -c < "${CARGO_TARGET_DIR:-target}/release/simgleis" | awk '{print "Default bytes", $1}'

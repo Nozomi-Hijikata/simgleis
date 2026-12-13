@@ -6,6 +6,16 @@ binary=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
 base_path=$PATH
 
 finish_case() {
+    local rc=$?
+    if [[ $rc != 0 && -n ${BENCH_REPORT:-} ]]; then
+        mkdir -p "$BENCH_REPORT"
+        local log
+        for log in "$TEST_ROOT"/state/registry-v1/logs-*/*.log; do
+            [[ -f $log ]] || continue
+            cp "$log" "$BENCH_REPORT/$(basename "$(dirname "$log")")-$(basename "$log")"
+        done
+        echo "Benchmark failed. Diagnostic logs: $BENCH_REPORT" >&2
+    fi
     if [[ -n ${child:-} ]]; then
         kill -TERM "$child" 2>/dev/null || :
         wait "$child" 2>/dev/null || :
@@ -22,7 +32,7 @@ start_case() {
     export TEST_ROOT SIMGLEIS_HOME="$TEST_ROOT/state" SIMGLEIS_AGENT=default
     export SIMGLEIS_LANE_MB=1 SIMGLEIS_MAX_LANES=4 SIMGLEIS_RESERVE_MB=0
     export SERVE_SIM_URL=https://invalid.example PATH="$TEST_ROOT:$base_path"
-    unset TEST_LIVE TEST_JPEG TEST_BENCH SIMGLEIS_TRACE_FILE SIMGLEIS_STATS
+    unset TEST_AFTER TEST_LIVE TEST_JPEG TEST_BENCH SIMGLEIS_TRACE_FILE SIMGLEIS_STATS
     unset MODE TEST_SCREEN GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX
     for tool in xcrun plutil serve-sim uuidgen; do ln -s "$repo/tests/support/fake.sh" "$tool"; done
     mkdir -p Fixture.app devices/untouched

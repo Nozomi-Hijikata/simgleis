@@ -1,6 +1,6 @@
 # Each report contributes the same number of lanes per run and samples per lane.
 def configuration:
-  [.backend, .profiled, .runtime, .device, .samples, (.lanes | length), (.runCount // 1)];
+  [(.tapMs // 40), .backend, .profiled, .runtime, .device, .samples, (.lanes | length), (.runCount // 1)];
 def timing: type == "number" and isfinite and . >= 0;
 def validate:
   .samples as $n |
