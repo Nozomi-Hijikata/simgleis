@@ -13,3 +13,8 @@ pre-push:
       run: just lint
     tests:
       run: just test
+
+commit-msg:
+  commands:
+    subject:
+      run: python3 scripts/commit_msg.py "{1}"

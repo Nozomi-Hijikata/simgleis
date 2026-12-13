@@ -29,6 +29,7 @@ lint:
 # Run the process-level simulator doubles. No Xcode required.
 test:
     cargo test --locked
+    python3 -m unittest discover -s tests -p "test_*.py"
 
 # Run the optional Chromium suite with Python Playwright.
 browser:

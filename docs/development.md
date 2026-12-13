@@ -27,6 +27,8 @@ Setup adds rustfmt and Clippy to the active Rust toolchain, installs locked Bun 
 
 ## Hooks
 
+Follow the [repository commit rules](../AGENTS.md#commits). After pulling changes to the hook configuration, run `lefthook install`. The commit-msg hook reads the first line of Git's message file. Check a draft with `python3 scripts/commit_msg.py /path/to/message`. Run `just test` to exercise accepted and rejected subjects.
+
 Pre-commit checks the staged diff for secrets and runs the whole-project formatting check when Rust or dashboard files are staged. Formatting checks read working files. Review partially staged changes with `git diff --cached`. Pre-push runs lint and tests. These are local hooks. Use `lefthook run pre-commit` and `lefthook run pre-push --all-files` to exercise them directly.
 
 Betterleaks 1.x uses the staged Git scanner. Versions with `stdin --git-diff` use a zero-context Git patch. Neither recipe scans history. To update a checkout, run `git pull --ff-only` followed by `just setup`.
