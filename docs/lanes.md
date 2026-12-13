@@ -1,0 +1,89 @@
+# Persistent lanes
+
+[Overview](../README.md) · [Batch plans](cli.md) · [Architecture](architecture.md)
+
+A persistent lane keeps a Simulator and its app state available between commands. Use the batch runner for disposable workflows. Both modes share admission limits.
+
+## Install once, use from any worktree
+
+From the simgleis checkout, run these commands in the shell that will launch your agent. Keep the absolute PATH entries when switching projects.
+
+```sh
+bun install --frozen-lockfile
+cargo build --locked --release
+export PATH="$PWD/target/release:$PWD/node_modules/.bin:$PATH"
+```
+
+In the app's worktree, build a Simulator .app with the project's own build command. Then use the example below with real values for the app, bundle and accessibility IDs.
+
+```sh
+simgleis up
+simgleis install "$APP_PATH"
+simgleis launch "$BUNDLE_ID" -- --scenario buyer
+simgleis inspect
+simgleis wait buyer.open
+simgleis tap-id buyer.open
+simgleis wait buyer.cart
+simgleis screenshot -o cart.png
+simgleis terminate "$BUNDLE_ID"
+simgleis release
+```
+
+The launch arguments in this example belong to the included fixture. Omit the separator and arguments for a normal launch. Use a new screenshot filename each time. An omitted output path generates a unique name.
+
+## Identity and leases
+
+- The default lane name is a stable hash of the canonical Git worktree root and the agent name. Outside Git the current directory is the root. Changing branches in place keeps the same lane.
+- Set `SIMGLEIS_AGENT` once per agent process when sharing a worktree. The default is `default`. Two clients with the same root and agent share an identity. `--agent` overrides the environment.
+- Use `--lane NAME` on every command for an explicitly named lane. Lane names are unique across the registry. Names and agent labels start with a lowercase letter and contain up to 48 lowercase ASCII letters, digits, hyphens or underscores.
+- A lease coordinates cooperating clients under the same OS account. It provides no isolation against another process that can edit the registry or operate simctl directly. A per-device lock rejects simultaneous operations on the same device. Other devices remain usable.
+- The default lease lasts 3,600 seconds. Set `up --ttl 7200` to change it. Successful owner operations, explicit `renew` and dashboard taps extend the lease. Dashboard captures, inspections and status polling leave it unchanged. Times in status are Unix seconds.
+- Expired devices stay allocated until the owner resumes them with `up`, releases them, or someone runs `prune`. Resume clears expired sharing permissions. Check `status` before pruning. Pruning applies to all expired owners in the registry and deletes their data.
+
+```sh
+# In the login agent's shell
+export SIMGLEIS_AGENT=login
+simgleis up --lane login-flow --ttl 7200
+simgleis inspect --lane login-flow
+simgleis renew --lane login-flow
+simgleis release --lane login-flow --pool
+```
+
+## Commands
+
+| Command | Behavior |
+| --- | --- |
+| `up` or `acquire` | Resume the same lease or claim a compatible clean device. Otherwise create one. Use `--device` and `--runtime` with exact identifiers to override the default iPhone on the newest available iOS runtime. |
+| `status` or `list` | Print JSON for persistent devices, ownership, state, expiry and capacity. Batch slots appear as a count. |
+| `tap X Y` | Send one normalized tap. Top left is (0, 0), bottom right is (1, 1). |
+| `inspect` | Print a fresh serve-sim accessibility snapshot as JSON. |
+| `tap-id ID` | Resolve one enabled element in a fresh snapshot and tap its center. Missing, ambiguous or off-screen centers fail. Verify the effect with a separate assertion. |
+| `wait ID` | Poll for an exact accessibility identifier for up to ten seconds. |
+| `release` or `down` | Shut down and delete the selected device. `--pool` erases its data and reboots it for reuse. |
+| `pool warm 2` | Bring the number of matching ready reserves up to two. Accepts the same runtime and device flags as up. |
+| `pool drain` | Delete idle reserves across the registry. |
+| `prune` | Delete expired lanes, skipping busy devices. Add `--idle` to also delete all idle reserves. |
+
+## Dashboard and background behavior
+
+Run `simgleis dashboard` and open the printed loopback URL including its fragment. Use `--port 8484` for a fixed port. Keep this URL private. Each server generates a new random access token. Ctrl-C stops the server and leaves persistent devices in place. The interactive demo additionally releases its own temporary lanes on exit.
+
+The list refreshes every five seconds. Choose a lane, use **Capture** for a fresh still or **Inspect UI** for accessibility data. **Tap mode** arms a single click and captures another still after dispatch. A still can become stale if the app moves. Check the result before issuing another tap.
+
+Other worktrees see metadata only by default. From each owner, use `simgleis up --share` to grant local dashboards capture, inspection and tap access. Use `up --private` to revoke access. CLI ownership stays with the original agent. Changing sharing or reassigning a device rotates the lease ID so a stale page cannot tap its replacement.
+
+simgleis sends input to the UDID through a short-lived serve-sim helper and takes screenshots via simctl. It never drives the Mac pointer or keyboard. The helper can start Simulator.app in the background. Desktop focus and headless support still need verification on the specific Xcode and runtime pair. There is no continuous video stream.
+
+## Capacity and recovery
+
+The registry lives under `~/.simgleis/registry-v1`. Set `SIMGLEIS_HOME` to an absolute base directory to isolate a registry. Use the same directory and settings across agents for shared accounting.
+
+| Environment variable | Default | Meaning |
+| --- | ---: | --- |
+| `SIMGLEIS_MAX_LANES` | 4 | Maximum managed devices plus reserved batch slots |
+| `SIMGLEIS_LANE_MB` | 1536 | Estimated MiB needed for one more simulator |
+| `SIMGLEIS_RESERVE_MB` | 1024 | MiB of headroom left to the host |
+
+At admission the runner estimates available memory from free, inactive and speculative pages on macOS. It uses the lower of remaining slots and the estimated number of additional devices that fit. Batch jobs can be reduced below `--jobs`. No available slot fails admission. This estimate cannot predict simultaneous allocations by other applications. There is no automatic eviction. Existing devices and matching idle reserves can be reused at the limit. Idle reserves count against capacity and are available only to persistent lanes.
+
+If a process stops during setup, retry `up` with the same identity. For a failed recycle or deletion, retry `release`. Inspect `simgleis status` and `xcrun simctl list devices` before intervening manually. The runner checks the exact generated name and recorded UDID before lifecycle operations and refuses ambiguous ownership. Helper diagnostics for persistent devices live in `registry-v1/logs-UDID/helper.log`. Use [batch cleanup](cli.md) for a disposable run directory.

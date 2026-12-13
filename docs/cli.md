@@ -1,4 +1,6 @@
-# CLI and plan format
+# Batch CLI and plan format
+
+For persistent devices and the dashboard, see [interactive commands](lanes.md).
 
 **Plan v1** · [Example plan](../examples/two-lanes.json) · [Architecture](architecture.md)
 
@@ -11,7 +13,7 @@ simgleis cleanup RUN_DIR
 ```
 
 - `check` validates the JSON and plan rules offline. It does not check file existence or installed tools.
-- `run` reads one UTF-8 JSON file. The default is two jobs. A positive integer limits concurrent lanes in this process. With one job, lanes run in declaration order.
+- `run` reads one UTF-8 JSON file. The default is two jobs, subject to available host capacity. A positive integer limits concurrent lanes in this process. With one job, lanes run in declaration order.
 - `--output` defaults to `./runs` relative to the caller. Create a unique child directory for each run, even for repeated invocations of the same plan.
 - `cleanup` takes one specific run directory and retries unfinished device cleanup. Refuse a locked or malformed run. Leave all artifacts intact.
 

@@ -1,10 +1,29 @@
 # Architecture
 
-**0.1.0** · [Overview](../README.md) · [CLI contract](cli.md) · [Validation](validation.md)
+**0.2.0** · [Overview](../README.md) · [CLI contract](cli.md) · [Validation](validation.md)
 
-Build a single Rust CLI with Cargo. Use Tokio for asynchronous child processes, a bounded set of worker tasks and cooperative cancellation. The coordinator joins workers after cleanup. Keep the scheduler and plan parser independent of macOS so they can run against fake drivers on Linux. Keep state local to a run so two shells can invoke simgleis independently.
+Build a single Rust CLI with Cargo. Use Tokio for asynchronous child processes, a bounded set of worker tasks and cooperative cancellation. The coordinator joins workers after cleanup. Keep the scheduler and plan parser independent of macOS so they can run against fake drivers on Linux. Use a local registry for persistent devices and shared capacity. Keep batch artifacts in independent run directories.
 
-## Ownership and ordering
+## Persistent ownership
+
+The [interactive commands](lanes.md) coordinate through atomic per-device JSON records. A short registry lock covers slot admission and lookup. A second advisory lock stays with the device through its operation. Different devices can run concurrently. A process exit releases its locks. No long-lived broker is required.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Preparing
+    Preparing --> Ready: up
+    Preparing --> Idle: pool warm
+    Ready --> Recycling: release --pool
+    Recycling --> Idle: erase and boot
+    Idle --> Preparing: claim
+    Ready --> Deleting: release or prune
+    Idle --> Deleting: drain
+    Deleting --> [*]
+```
+
+A failed transition leaves a record for recovery. Expiration is evaluated from the lease deadline. The optional Axum dashboard uses the same locks, device identity checks and operations. It validates the current lease generation for every device request.
+
+## Batch ownership and ordering
 
 A run is one invocation with an exclusive output directory. A lane is an ordered list of operations and owns one newly created simulator for its lifetime. A worker holds a concurrency slot from creation through cleanup.
 
@@ -21,7 +40,7 @@ flowchart TD
 
 The scheduler admits lanes in plan order up to the job limit. Each worker awaits one operation at a time. Workers share no current device, working filename, or input selection. Report writes may serialize for short periods. No shared lock spans a device operation.
 
-For the first version, keep the entire workflow in one invocation. Persistent sessions, a daemon, physical devices, remote access, synchronized steps across lanes, and app compilation are out of scope. A shared backend, account, Metro server, or host port can still couple two apps. Supply distinct test data and endpoints through launch arguments where needed.
+Batch runs have no dependencies between lanes. Physical devices, remote access and synchronized steps across lanes are out of scope. A shared backend, account, Metro server, or host port can still couple two apps. Supply distinct test data and endpoints through launch arguments where needed.
 
 ## Components
 
@@ -58,7 +77,7 @@ After a crash, `simgleis cleanup` acquires the same exclusive run lock and recon
 
 ## Resource policy
 
-Start with two slots per invocation. Separate runs do not coordinate host capacity. Measure memory pressure, boot time and end-to-end time before raising the default. By default devices use stock services. When the plan specifies a [simslim](https://github.com/MobAI-App/simslim#readme) profile, apply it in place with `--no-reboot` before installation. Verify the result and check any declared service requirements. The report records the profile path and service names.
+Batch runs request two slots by default. Reserve slots for the lifetime of each batch using locked files, and reclaim stale reservations during subsequent admission scans. Persistent devices, including idle reserves, share the same capacity budget. Measure memory pressure, boot time and end-to-end time before raising the default. By default devices use stock services. When the plan specifies a [simslim](https://github.com/MobAI-App/simslim#readme) profile, apply it in place with `--no-reboot` before installation. Verify the result and check any declared service requirements. The report records the profile path and service names.
 
 ## Packaging
 

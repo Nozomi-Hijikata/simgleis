@@ -1,11 +1,19 @@
 ---
 name: simgleis
-description: Create, validate, run and troubleshoot simgleis workflows for local iOS Simulators. Use for parallel UI checks, the buyer/seller demo, tap isolation, screenshot evidence, failed lanes or interrupted run cleanup.
+description: Create, validate, run and troubleshoot simgleis workflows for local iOS Simulators. Use for persistent agent lanes, worktree leases, simulator pooling, dashboard inspection, parallel UI checks, the buyer/seller demo, tap isolation, screenshot evidence, failed lanes or interrupted run cleanup.
 ---
 
 # simgleis
 
-Work from the simgleis checkout containing Cargo.toml, bun.lock and examples/two-lanes.json. Resolve paths to plans outside the checkout before changing directory. Use only a trusted local test build and test accounts.
+For setup and demos, use the simgleis checkout containing Cargo.toml and bun.lock. Run persistent commands from the target app worktree to preserve the correct identity. Resolve external plan paths before changing directory. Use only a trusted local test build and test accounts.
+
+## Operate a persistent lane
+
+1. Read docs/lanes.md in the simgleis checkout. Build with `cargo build --release --locked` and expose its target/release and node_modules/.bin directories on PATH. Use a stable, distinct `SIMGLEIS_AGENT` per agent sharing a worktree. Keep the identity consistent across shell calls.
+2. In the target worktree, inspect `simgleis status` before `simgleis up`. Preserve existing user lanes. Use the same `--lane NAME` on every command when targeting a named lane. Never claim a different agent's identity to work around contention.
+3. Install the prebuilt app with `simgleis install APP`, launch with `simgleis launch BUNDLE_ID`, and read `simgleis inspect`. Prefer `simgleis tap-id ID` for a unique enabled element. Verify the effect with `simgleis wait ID` and `simgleis screenshot`. Save the printed artifact path.
+4. Leave persistent lanes available for follow-ups unless disposal was requested. Release temporary devices created for a one-off check. Returning a device with `release --pool` erases its data. Avoid global prune or drain for a single-lane task.
+5. Use `bun run demo --interactive` for a live two-device demo. Keep local dashboard URLs private. Share lanes only when requested. Report actual input and focus observations separately.
 
 ## Choose the smallest useful check
 

@@ -121,7 +121,7 @@ impl Helper {
         })
     }
 
-    async fn request(&mut self, args: &[&str], limit: Duration) -> Result<String> {
+    pub async fn request(&mut self, args: &[&str], limit: Duration) -> Result<String> {
         ensure!(
             self.child.0.try_wait()?.is_none(),
             "helper exited (see helper.log)"
@@ -134,6 +134,40 @@ impl Helper {
         self.request(&["tap", &x.to_string(), &y.to_string()], NORMAL)
             .await?;
         Ok(())
+    }
+
+    pub async fn tap_id(&mut self, identifier: &str) -> Result<()> {
+        let snap: Value = serde_json::from_str(&self.request(&["ax"], NORMAL).await?)?;
+        let mut matches = snap["elements"]
+            .as_array()
+            .context("missing AX elements")?
+            .iter()
+            .filter(|e| e["id"] == identifier);
+        let element = matches
+            .next()
+            .context("no matching accessibility element")?;
+        ensure!(
+            matches.next().is_none(),
+            "ambiguous accessibility identifier"
+        );
+        ensure!(element["enabled"] == true, "element is disabled");
+        let center = |axis: &str, extent: &str| -> Result<f64> {
+            let origin = element["frame"][axis]
+                .as_f64()
+                .context("missing element position")?;
+            let size = element["frame"][extent]
+                .as_f64()
+                .context("missing element size")?;
+            let screen = snap["screen"][extent]
+                .as_f64()
+                .context("missing screen dimensions")?;
+            ensure!(size > 0.0 && screen > 0.0, "invalid dimensions");
+            let value = (origin + size / 2.0) / screen;
+            ensure!((0.0..=1.0).contains(&value), "element center is off screen");
+            Ok(value)
+        };
+        self.tap([center("x", "width")?, center("y", "height")?])
+            .await
     }
 
     pub async fn wait_for(&mut self, id: &str) -> Result<()> {

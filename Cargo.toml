@@ -1,6 +1,6 @@
 [package]
 name = "simgleis"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.90"
 description = "Run independent iOS Simulator workflows in parallel on one Mac"
@@ -9,6 +9,7 @@ repository = "https://github.com/Nozomi-Hijikata/simgleis"
 
 [dependencies]
 anyhow = "1"
+axum = { version = "0.8", default-features = false, features = ["json","http1","tokio"] }
 clap = { version = "4", features = ["derive"] }
 libc = "0.2"
 serde = { version = "1", features = ["derive"] }

@@ -15,6 +15,10 @@ Run `cargo test --locked` for process-level integration tests. Run `bun run demo
 | Wait after a tap fails | An acknowledged tap may have had no effect. Compare headless operation with Simulator.app already open in the background. |
 | Cleanup failed | Retry `simgleis cleanup` with the full run directory. Inspect the journal and `xcrun simctl list devices` manually if the recorded identity is incomplete. |
 
+## Interactive smoke test
+
+Run `bun run demo --interactive` with two free slots. Open the printed URL, capture the buyer screen, enable Tap mode and click Open cart. Confirm that only the buyer counter advanced. Switch to the seller and repeat with Open inventory. Compare the UI tree to each screen. From another terminal run `simgleis status` and check that both devices disappear after Ctrl-C. Repeat in two Git worktrees with `simgleis up` to check stable per-worktree routing. See [lease recovery](lanes.md) for interrupted sessions.
+
 ## Input isolation on a Mac
 
 The [UIKit fixture](../fixture/LaneFixture.swift) displays the role and a counter. Its accessibility ID changes after each tap. The stress demo asserts every intermediate count. Keep another application in focus while testing and note any focus changes.

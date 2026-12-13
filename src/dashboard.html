@@ -1,0 +1,565 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>simgleis · Simulator console</title>
+  <style>
+    :root {
+      font:
+        14px/1.5 -apple-system,
+        BlinkMacSystemFont,
+        "Segoe UI",
+        sans-serif;
+      color: #1d293b;
+      background: #f2f5f8;
+      --line: #dfe5eb;
+      --muted: #59697c;
+      --blue: #3454c5;
+    }
+    * {
+      box-sizing: border-box;
+    }
+    body,
+    h1,
+    h2,
+    p {
+      margin: 0;
+    }
+    header,
+    .row,
+    nav,
+    .bar {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    header {
+      background: #172337;
+      color: white;
+      padding: 17px 4vw;
+    }
+    header strong {
+      font-size: 21px;
+      letter-spacing: -0.8px;
+    }
+    header small {
+      color: #c2cfdf;
+      border-left: 1px solid #47546a;
+      padding-left: 16px;
+    }
+    header .dot {
+      background: #93a2b8;
+    }
+    .dot {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #9cabbc;
+      margin-right: 6px;
+    }
+    .dot.ready,
+    #connection.live .dot {
+      background: #2cca9f;
+    }
+    .dot.expired,
+    .dot.deleting {
+      background: #ef9461;
+    }
+    #connection {
+      margin-left: auto;
+      font-size: 13px;
+    }
+    main {
+      max-width: 1580px;
+      margin: auto;
+      padding: 24px 4vw;
+    }
+    h1 {
+      font-size: 26px;
+      letter-spacing: -0.8px;
+    }
+    h2 {
+      font-size: 15px;
+      letter-spacing: -0.2px;
+    }
+    button {
+      cursor: pointer;
+      border: 1px solid #ccd5df;
+      background: white;
+      border-radius: 7px;
+      padding: 8px 13px;
+      color: inherit;
+      font: inherit;
+      font-weight: 550;
+    }
+    button:hover:enabled {
+      border-color: #7d94ec;
+      background: #f1f5ff;
+    }
+    button:disabled {
+      opacity: 0.44;
+      cursor: default;
+    }
+    button.active,
+    button.active:hover:enabled {
+      color: white;
+      background: var(--blue);
+    }
+    .bar {
+      justify-content: space-between;
+      flex-wrap: wrap;
+    }
+    #metrics {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 14px;
+      margin: 19px 0;
+    }
+    .metric,
+    section,
+    aside {
+      background: white;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      overflow: hidden;
+      min-width: 0;
+    }
+    .metric {
+      padding: 13px 19px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+    .metric b {
+      display: block;
+      color: #192943;
+      font-size: 23px;
+      font-weight: 600;
+      letter-spacing: -0.6px;
+    }
+    .workspace {
+      display: grid;
+      grid-template-columns: minmax(220px, 25%) 1fr minmax(236px, 28%);
+      gap: 16px;
+      align-items: start;
+    }
+    .bar.panel {
+      padding: 15px 16px;
+      border-bottom: 1px solid var(--line);
+      min-height: 66px;
+    }
+    #lanes {
+      padding: 8px;
+    }
+    .lane {
+      width: 100%;
+      text-align: left;
+      padding: 14px;
+      font-size: 14px;
+      border-color: transparent;
+      overflow-wrap: anywhere;
+    }
+    .lane + button {
+      margin-top: 4px;
+    }
+    .lane[aria-pressed="true"] {
+      background: #edf2ff;
+      border-color: #b8c9ff;
+      color: #233f9a;
+    }
+    .lane small {
+      display: block;
+      color: var(--muted);
+      margin-top: 4px;
+      font-weight: 400;
+    }
+    #stage {
+      background-color: #eaf0f5;
+      background-image: radial-gradient(#cbd4df 1px, transparent 1px);
+      background-size: 18px 18px;
+      min-height: 420px;
+      height: 56vh;
+      display: grid;
+      place-items: center;
+      padding: 22px;
+      grid-template-rows: minmax(0, 1fr);
+    }
+    #screen {
+      max-height: 100%;
+      max-width: 100%;
+      border-radius: 18px;
+      box-shadow:
+        0 0 0 6px #253144,
+        0 12px 24px #17233722;
+    }
+    #screen.enabled {
+      cursor: crosshair;
+    }
+    #message,
+    #empty,
+    #details,
+    #info,
+    #tree {
+      padding: 16px;
+      overflow-wrap: anywhere;
+    }
+    #message,
+    #empty,
+    #info,
+    small,
+    dt {
+      color: var(--muted);
+      font-size: 13px;
+    }
+    #empty {
+      text-align: center;
+      max-width: 320px;
+      background: #f9fbfd;
+      border-radius: 10px;
+    }
+    #message.error {
+      color: #b32925;
+      background: #fff3f1;
+    }
+    dl {
+      margin: 0;
+    }
+    dt {
+      margin-top: 12px;
+    }
+    dt:first-child {
+      margin-top: 0;
+    }
+    dd {
+      margin: 2px 0 0;
+      font-weight: 500;
+    }
+    code,
+    pre {
+      font:
+        12px/1.6 ui-monospace,
+        monospace;
+    }
+    pre {
+      margin: 0;
+      white-space: pre-wrap;
+      max-height: 38vh;
+      overflow: auto;
+      background: #f8fafc;
+    }
+    [hidden] {
+      display: none !important;
+    }
+    @media (max-width: 1000px) {
+      .workspace {
+        grid-template-columns: 240px 1fr;
+      }
+      aside:last-child {
+        grid-column: 1/-1;
+      }
+      #metrics {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+    @media (max-width: 690px) {
+      .workspace {
+        grid-template-columns: 1fr;
+      }
+      header small {
+        display: none;
+      }
+      .metric {
+        padding: 12px;
+      }
+      nav {
+        gap: 5px;
+      }
+      button {
+        padding: 7px 9px;
+      }
+      #stage {
+        min-height: 340px;
+      }
+    }
+  </style>
+  <header>
+    <svg
+      width="28"
+      height="28"
+      viewBox="0 0 28 28"
+      fill="none"
+      stroke="#61e2be"
+      stroke-width="3.2"
+      stroke-linecap="round"
+    >
+      <path d="M5 24V4M22 4v4c0 9-17 4-17 15M22 24v-5" />
+    </svg>
+    <strong>simgleis</strong><small>Simulator console</small>
+    <span id="connection"
+      ><i class="dot"></i><span id="state">Connecting</span></span
+    >
+  </header>
+  <main>
+    <div class="bar">
+      <h1>Local simulators</h1>
+      <button id="refresh">Refresh list</button>
+    </div>
+    <div id="metrics"></div>
+    <div class="workspace">
+      <aside>
+        <div class="bar panel">
+          <h2>Lanes</h2>
+          <small id="total"></small>
+        </div>
+        <div id="lanes"></div>
+        <div id="info">Start a lane with <code>simgleis up</code>.</div>
+      </aside>
+      <section>
+        <div class="bar panel">
+          <h2>Device screen</h2>
+          <nav>
+            <button id="snap" disabled>Capture</button
+            ><button id="tap" disabled aria-pressed="false">Tap mode</button>
+          </nav>
+        </div>
+        <div id="stage">
+          <div id="empty">Select a ready lane to view its screen.</div>
+          <img id="screen" alt="Simulator screenshot" hidden />
+        </div>
+        <div id="message" role="status">Waiting for the local runner.</div>
+      </section>
+      <aside>
+        <div class="bar panel">
+          <h2>Lane details</h2>
+          <button id="inspect" disabled>Inspect UI</button>
+        </div>
+        <dl id="details"></dl>
+        <pre id="tree" hidden></pre>
+      </aside>
+    </div>
+  </main>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const token =
+      location.hash.slice(1) || sessionStorage.getItem("consoleToken");
+    if (location.hash) {
+      sessionStorage.setItem("consoleToken", token);
+      history.replaceState(null, "", location.pathname);
+    }
+    let selected = null,
+      busy = false,
+      loading = false,
+      armed = false,
+      imageURL = null;
+    const node = (tag, text, cls = "") => {
+      const n = document.createElement(tag);
+      n.textContent = text;
+      n.className = cls;
+      return n;
+    };
+    const short = (s) => s.split(".").pop().replaceAll("-", " ");
+    function note(text, err = false) {
+      $("message").textContent = text;
+      $("message").classList.toggle("error", err);
+    }
+    async function api(body) {
+      const r = await fetch("/api", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Simgleis": token || "",
+        },
+        body: JSON.stringify(body),
+      });
+      if (!r.ok)
+        throw Error(
+          r.status === 403
+            ? "Open the full URL printed by simgleis dashboard."
+            : await r.text(),
+        );
+      return body.op === "screen" ? r.blob() : r.json();
+    }
+    function controls() {
+      for (const id of ["snap", "inspect", "tap"])
+        $(id).disabled =
+          busy ||
+          !selected?.controllable ||
+          (id === "tap" && $("screen").hidden);
+      $("tap").setAttribute("aria-pressed", String(armed));
+      $("tap").classList.toggle("active", armed);
+      $("screen").classList.toggle("enabled", armed && !busy);
+    }
+    function clearScreen() {
+      if (imageURL) URL.revokeObjectURL(imageURL);
+      imageURL = null;
+      armed = false;
+      $("screen").hidden = true;
+      $("screen").removeAttribute("src");
+      $("empty").hidden = false;
+      $("tree").hidden = true;
+      $("tree").textContent = "";
+    }
+    function select(lane) {
+      const changed =
+        selected?.lease !== lane?.lease ||
+        selected?.controllable !== lane?.controllable;
+      selected = lane;
+      if (changed || !lane) clearScreen();
+      for (const el of $("lanes").children)
+        el.setAttribute("aria-pressed", String(el.dataset.id === lane?.lease));
+      const details = $("details");
+      details.replaceChildren();
+      if (lane) {
+        for (const [key, val] of Object.entries({
+          Lane: lane.name,
+          Device: short(lane.device),
+          Runtime: short(lane.runtime),
+          Agent: lane.owner?.agent,
+          Worktree: lane.owner?.worktree,
+          UDID: lane.udid,
+          Expires: lane.owner
+            ? new Date(lane.expires * 1000).toLocaleString()
+            : null,
+        })) {
+          if (val) details.append(node("dt", key), node("dd", val));
+        }
+      }
+      controls();
+      if (!lane) {
+        $("empty").textContent = "No managed devices yet.";
+        note("Start a lane from a worktree to begin.");
+        return;
+      }
+      if (!lane.controllable) {
+        $("empty").textContent =
+          lane.state === "ready"
+            ? "Private lane. The owner can run up --share."
+            : "This lane is " + lane.state + ".";
+        note("Screen and input are unavailable.");
+        return;
+      }
+      if (changed) {
+        $("empty").textContent = "Capturing screen…";
+        action("screen");
+      }
+    }
+    async function refresh() {
+      if (loading || busy) return;
+      loading = true;
+      try {
+        const { capacity: c, lanes } = await api({ op: "list" });
+        if (busy) return;
+        $("state").textContent = "Connected";
+        $("connection").className = "live";
+        $("metrics").replaceChildren();
+        for (const [label, value] of [
+          ["Managed devices", c.managed + " / " + c.maximum],
+          ["Batch slots", c.batch],
+          ["New slots", c.free],
+          ["Available memory", (c.availableMb / 1024).toFixed(1) + " GiB"],
+        ]) {
+          const m = node("div", label, "metric");
+          m.append(node("b", value));
+          $("metrics").append(m);
+        }
+        $("total").textContent = lanes.length + " total";
+        $("lanes").replaceChildren();
+        for (const lane of lanes) {
+          const b = node("button", "", "lane");
+          b.dataset.id = lane.lease;
+          b.append(
+            node("i", "", "dot " + lane.state),
+            document.createTextNode(
+              lane.state === "idle"
+                ? "Warm device " + lane.name.slice(5, 13)
+                : lane.name,
+            ),
+            node("small", lane.state + " · " + (lane.owner?.agent || "pool")),
+          );
+          b.onclick = () => {
+            if (!busy) select(lane);
+          };
+          $("lanes").append(b);
+        }
+        select(
+          lanes.find((l) => l.lease === selected?.lease) ||
+            lanes.find((l) => l.controllable) ||
+            lanes[0],
+        );
+      } catch (e) {
+        $("state").textContent = "Disconnected";
+        $("connection").className = "";
+        select(null);
+        note(e.message, true);
+      } finally {
+        loading = false;
+      }
+    }
+    async function action(op, extra = {}) {
+      if (busy || !selected?.controllable) return;
+      busy = true;
+      controls();
+      const { name, lease } = selected;
+      try {
+        if (op === "inspect") {
+          note("Reading accessibility tree…");
+          const result = await api({ op, name, lease });
+          $("tree").textContent = JSON.stringify(result, null, 2);
+          $("tree").hidden = false;
+          note("Accessibility tree updated.");
+        } else {
+          if (op === "tap") {
+            armed = false;
+            note("Sending one tap…");
+            $("tree").hidden = true;
+            await api({ op, name, lease, ...extra });
+            await new Promise((resolve) => setTimeout(resolve, 350));
+          }
+          const blob = await api({ op: "screen", name, lease });
+          const url = URL.createObjectURL(blob);
+          if (imageURL) URL.revokeObjectURL(imageURL);
+          imageURL = url;
+          $("screen").src = url;
+          await $("screen").decode();
+          $("screen").hidden = false;
+          $("empty").hidden = true;
+          note(
+            (op === "tap" ? "Tap sent. Verify the result. " : "") +
+              "Captured at " +
+              new Date().toLocaleTimeString(),
+          );
+        }
+      } catch (e) {
+        armed = false;
+        note(e.message, true);
+        $("empty").textContent = "Capture unavailable. Try Capture again.";
+      } finally {
+        busy = false;
+        controls();
+      }
+    }
+    $("tap").onclick = () => {
+      armed = !armed;
+      controls();
+      note(armed ? "Click the screen to send a single tap." : "Tap mode off.");
+    };
+    $("screen").onclick = (e) => {
+      if (!armed || busy) return;
+      const r = e.currentTarget.getBoundingClientRect();
+      action("tap", {
+        x: (e.clientX - r.left) / r.width,
+        y: (e.clientY - r.top) / r.height,
+      });
+    };
+    $("snap").onclick = () => {
+      armed = false;
+      action("screen");
+    };
+    $("inspect").onclick = () => action("inspect");
+    $("refresh").onclick = refresh;
+    refresh();
+    setInterval(() => {
+      if (!document.hidden) refresh();
+    }, 5000);
+  </script>
+</html>

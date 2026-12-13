@@ -1,3 +1,6 @@
+mod capacity;
+mod dashboard;
+mod lanes;
 mod plan;
 mod process;
 mod runner;
@@ -15,11 +18,15 @@ use tokio::{
 #[derive(Parser)]
 #[command(version, about)]
 struct Cli {
+    #[command(flatten)]
+    selector: lanes::Selector,
     #[command(subcommand)]
     command: Action,
 }
 #[derive(Subcommand)]
 enum Action {
+    #[command(flatten)]
+    Interactive(lanes::Action),
     /// Validate a plan without requiring Xcode or an app build.
     Check { plan: PathBuf },
     /// Run a plan on disposable iOS simulators.
@@ -34,8 +41,13 @@ enum Action {
     Cleanup { run_dir: PathBuf },
 }
 
-async fn dispatch(action: Action, abort: watch::Receiver<bool>) -> Result<bool> {
+async fn dispatch(
+    action: Action,
+    selector: lanes::Selector,
+    abort: watch::Receiver<bool>,
+) -> Result<bool> {
     match action {
+        Action::Interactive(action) => lanes::dispatch(action, selector, abort).await,
         Action::Check { plan } => {
             let plan = Plan::load(&plan)?;
             println!("Valid plan: {} lane(s)", plan.lanes.len());
@@ -58,10 +70,10 @@ async fn main() -> ExitCode {
     let mut terminate = signal(SignalKind::terminate()).expect("register SIGTERM");
     tokio::spawn(async move {
         tokio::select! {_=interrupt.recv()=>{},_=terminate.recv()=>{}}
-        eprintln!("Stopping workers and cleaning up...");
+        eprintln!("Stopping. Disposable workers will clean up.");
         tx.send_replace(true);
     });
-    let result = dispatch(cli.command, abort.clone()).await;
+    let result = dispatch(cli.command, cli.selector, abort.clone()).await;
     let code = match result {
         Ok(true) => 0,
         Ok(false) => 1,

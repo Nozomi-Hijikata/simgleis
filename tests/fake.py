@@ -10,6 +10,7 @@ import uuid
 tool = Path(sys.argv[0]).name
 args = sys.argv[1:]
 mode = os.getenv("MODE")
+os.chdir(os.environ["TEST_ROOT"])
 devices = Path("devices")
 plan = json.loads(Path("plan.json").read_text())
 
@@ -23,7 +24,8 @@ def snapshot():
     result = []
     for file in devices.glob("*/name"):
         try:
-            result.append({"udid": file.parent.name, "name": file.read_text()})
+            result.append({"udid": file.parent.name, "name": file.read_text(),
+                           "state": "Booted" if (file.parent / "booted").exists() else "Shutdown"})
         except FileNotFoundError:
             pass
     return result
@@ -50,12 +52,26 @@ elif tool == "xcrun":
         name = (device / "name").read_text()
         assert name.startswith("simgleis-")
         event(action, arg)
+        if action == "boot":
+            (device / "booted").touch()
+        if action == "shutdown":
+            (device / "booted").unlink(missing_ok=True)
+        if action == "erase":
+            assert not (device / "booted").exists()
+            for field in ["tap", "role"]:
+                (device / field).unlink(missing_ok=True)
         if action == "boot" and mode == "overlap":
             deadline = time.monotonic() + 5
             while len(snapshot()) < 3:
                 assert time.monotonic() < deadline, "workers did not overlap"
                 time.sleep(0.02)
         elif action == "install":
+            if mode == "block":
+                Path("waiting").touch()
+                deadline = time.monotonic() + 8
+                while not Path("unblock").exists():
+                    assert time.monotonic() < deadline
+                    time.sleep(0.02)
             if mode == "interrupt":
                 Path("waiting").touch()
                 time.sleep(20)
@@ -65,6 +81,9 @@ elif tool == "xcrun":
             (device / "role").write_text(rest[-1])
         elif action == "io":
             assert rest[:2] == ["screenshot", "--type=png"]
+            if os.environ.get("TEST_SCREEN"):
+                Path(rest[2]).write_bytes(Path(os.environ["TEST_SCREEN"]).read_bytes())
+                sys.exit(0)
             Path(rest[2]).write_bytes(b"\x89PNG\r\n\x1a\n" + arg.encode())
         elif action == "delete":
             if mode == "fail" and "-buyer-" in name:
@@ -100,7 +119,7 @@ elif tool == "serve-sim":
         role = (device / "role").read_text()
         event(args[0], uid)
         if args[0] == "tap":
-            assert args[1:3] == ["0.5", "0.5"]
+            assert all(abs(float(v) - 0.5) < 0.01 for v in args[1:3])
             (device / "tap").touch(exist_ok=False)
             if mode == "uncertain":
                 sys.exit(1)
@@ -109,6 +128,9 @@ elif tool == "serve-sim":
             key = "open"
             if (device / "tap").exists():
                 key = {"buyer": "cart", "seller": "inventory"}[role]
-            print(json.dumps({"elements": [{"id": role + "." + key}]}))
+            item = {"id": role + "." + key, "enabled": mode != "disabled",
+                    "frame": {"x": 100, "y": 350, "width": 200, "height": 100}}
+            print(json.dumps({"screen": {"width": 400, "height": 800},
+                              "elements": [item] * (2 if mode == "ambiguous" else 1)}))
 else:
     raise AssertionError(tool)

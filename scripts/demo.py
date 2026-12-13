@@ -8,6 +8,8 @@ import plistlib
 import shutil
 import subprocess as sp
 import sys
+import uuid
+from concurrent.futures import ThreadPoolExecutor
 
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / "build"
@@ -66,14 +68,55 @@ def demo_plan(runtime, device, stress):
     return plan
 
 
+def interactive(plan, jobs):
+    """Stage the fixture on fresh named lanes. Only release this demo's devices."""
+    suffix = uuid.uuid4().hex[:10]
+    names = [f"{lane['name']}-{suffix}" for lane in plan["lanes"]]
+
+    def stage(item):
+        name, lane = item
+        cmd = [BINARY, "--lane", name]
+        sp.run(cmd + ["up", "--device", plan["deviceType"], "--runtime", plan["runtime"]], check=True)
+        sp.run(cmd + ["install", APP], check=True)
+        sp.run(cmd + ["launch", plan["bundleId"], "--", *lane["launchArgs"]], check=True)
+        sp.run(cmd + ["wait", lane["steps"][0]["waitFor"]], check=True)
+
+    print("Demo lanes:", *names, flush=True)
+    try:
+        with ThreadPoolExecutor(max_workers=jobs) as pool:
+            list(pool.map(stage, zip(names, plan["lanes"])))
+        print("Open the local URL below. Ctrl-C releases both demo lanes.", flush=True)
+        # The Rust server handles SIGINT and finishes any in-flight action.
+        server = sp.Popen([BINARY, "dashboard"])
+        try:
+            if server.wait() not in (0, 130):
+                raise RuntimeError("Dashboard exited unexpectedly")
+        except KeyboardInterrupt:
+            if server.poll() is None:
+                server.terminate()
+            server.wait()
+    finally:
+        failures = []
+        for name in names:
+            if sp.run([BINARY, "--lane", name, "release"]).returncode:
+                failures.append(name)
+        if failures:
+            print("Check simgleis status for", *failures, file=sys.stderr)
+            if sys.exc_info()[0] is None:
+                sys.exit(1)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--interactive", action="store_true", help="stage two devices and serve the dashboard")
     parser.add_argument("--jobs", type=int, default=2)
     parser.add_argument("--stress", action="store_true", help="assert all 30 buyer and 35 seller taps")
     parser.add_argument("--runtime", help="exact iOS runtime identifier")
     parser.add_argument("--device", help="exact simulator device type identifier")
     parser.add_argument("--prepare-only", action="store_true", help="build and validate without booting")
     args = parser.parse_args()
+    if args.interactive and (args.stress or args.prepare_only):
+        parser.error("--interactive cannot be combined with --stress or --prepare-only")
     if sys.platform != "darwin":
         sys.exit("The live demo needs macOS and Xcode. Run cargo test --locked for simulated tests.")
     if platform.machine() != "arm64":
@@ -93,7 +136,9 @@ def main():
     path = BUILD / "demo.json"
     path.write_text(json.dumps(plan, indent=2) + "\n")
     sp.run([BINARY, "check", path], check=True)
-    if not args.prepare_only:
+    if args.interactive:
+        interactive(plan, args.jobs)
+    elif not args.prepare_only:
         os.execv(BINARY, [str(BINARY), "run", str(path), "--jobs", str(args.jobs)])
 
 

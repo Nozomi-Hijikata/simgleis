@@ -99,7 +99,7 @@ async fn execute(
 ) -> Result<()> {
     let id = out.udid.as_deref().context("missing UDID")?;
     sim(&["boot", id]).await?;
-    sim(&["bootstatus", id, "-b"]).await?;
+    sim(&["bootstatus", id]).await?;
     if let Some(profile) = &p.slim_profile {
         let file = profile.to_str().context("invalid slimProfile path")?;
         run(
@@ -232,6 +232,9 @@ pub async fn schedule(
     output: &Path,
     abort: watch::Receiver<bool>,
 ) -> Result<bool> {
+    let reservation = crate::capacity::Batch::reserve(jobs.min(p.lanes.len()))?;
+    let jobs = reservation.len();
+    eprintln!("Admitted {jobs} worker(s)");
     let p = Arc::new(p);
     let r = Arc::new(Run::create(output)?);
     eprintln!("Run {}", r.root.display());

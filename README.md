@@ -1,8 +1,8 @@
 # simgleis
 
-Run independent iOS Simulator workflows in parallel on one Mac. Each **lane** gets a fresh simulator, a sequence of steps, and its own screenshots. A failed lane leaves the others free to finish. *Gleis* is German for railway track.
+Give each coding agent a persistent iOS Simulator on one Mac. Run commands from a Git worktree to resume its device, inspect the app and send taps. Use disposable lanes for repeatable multi-device tests. *Gleis* is German for railway track.
 
-**0.1.0 · Experimental.** The runner has automated tests with process doubles. The UIKit demo and native input still need a live Mac run. There is no hosted service or CI setup.
+**0.2.0 · Experimental.** The CLI and local dashboard have been tested with simulator doubles. Native input, UIKit and desktop focus still need verification on a Mac.
 
 ## Try two simulators
 
@@ -12,14 +12,37 @@ Use an Apple Silicon Mac with full Xcode selected, an installed iOS Simulator ru
 git clone https://github.com/Nozomi-Hijikata/simgleis.git
 cd simgleis
 bun install --frozen-lockfile
-bun run demo
+bun run demo --interactive
 ```
 
 Bun installs the pinned serve-sim package and runs the project scripts. The serve-sim executable uses Node.js.
 
 The [demo](scripts/demo.py) builds the release CLI and a [UIKit app](fixture/LaneFixture.swift), signs the app locally, and generates `build/demo.json` for an installed iPhone type and runtime. No Xcode project, signing team, or physical phone is needed.
 
-The buyer opens a cart and the seller opens inventory. Each lane checks its scenario, taps the center button, waits for exactly one tap and verifies the resulting page. The run deletes the devices it created and keeps the results. Look for two lines with `passed  cleanup=passed` and a path to `report.json`.
+Open the local URL printed by the demo. Select the buyer or seller, enable **Tap mode** and click the center button. Check the counter and use **Inspect UI** to read the accessibility tree. Ctrl-C shuts down the server and releases the demo devices.
+
+## Drive an agent lane
+
+From the checkout, prepare the fixture and expose the CLI and its input helper to the current shell.
+
+```sh
+bun run demo --prepare-only
+export PATH="$PWD/target/release:$PWD/node_modules/.bin:$PATH"
+simgleis up
+simgleis install build/LaneFixture.app
+simgleis launch dev.simgleis.LaneFixture -- --scenario buyer
+simgleis wait buyer.open
+simgleis tap-id buyer.open
+simgleis wait buyer.cart
+simgleis screenshot
+simgleis release
+```
+
+Run `simgleis up` from different Git worktrees to allocate independent devices. Set a distinct `SIMGLEIS_AGENT` in each shell if agents share a worktree. Use `simgleis status` to see leases and memory headroom. Start `simgleis dashboard` to inspect existing lanes. See [persistent lanes, sharing and capacity](docs/lanes.md).
+
+## Run disposable tests
+
+Run `bun run demo` for an automated two-lane check. The buyer opens a cart and the seller opens inventory. Each lane checks its scenario, taps the center button, waits for exactly one tap and verifies the resulting page. The run deletes the devices it created and keeps the results. Look for two lines with `passed  cleanup=passed` and a path to `report.json`.
 
 | Output relative to the run directory | What to check |
 | --- | --- |
@@ -56,7 +79,7 @@ bun run simgleis run build/demo.json --jobs 2 --output runs
 
 The `bun run simgleis` script invokes Cargo with the local tools on PATH. To run the compiled binary directly, add `$PWD/node_modules/.bin` to PATH first.
 
-The CLI supports `waitFor`, normalized `tap` and `screenshot`. One worker executes a lane in order. Independent workers run concurrently. Use separate accounts or backend fixtures when app data is shared outside the simulator.
+The batch plan supports `waitFor`, normalized `tap` and `screenshot`. One worker executes a lane in order. Independent workers run concurrently. Use separate accounts or backend fixtures when app data is shared outside the simulator.
 
 ## Agent skill
 
@@ -83,7 +106,8 @@ cargo clippy --locked --all-targets -- -D warnings
 
 The tests run on Linux and macOS with Python 3. They replace external commands in temporary directories and never touch real devices.
 
-- [CLI and JSON reference](docs/cli.md)
+- [Interactive CLI and dashboard](docs/lanes.md)
+- [Batch CLI and JSON reference](docs/cli.md)
 - [Architecture and recovery](docs/architecture.md)
 - [Validation and troubleshooting](docs/validation.md)
 
