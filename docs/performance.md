@@ -2,7 +2,7 @@
 
 [Overview](../README.md) · [Development](development.md) · [Validation](validation.md)
 
-Use the built-in statistics to locate a slow operation, reproduce it with a fixture and compare timings on the same Mac. Record the runtime, device type, OS, tool versions, concurrent load and whether a dashboard was streaming.
+Use the built-in statistics to locate a slow operation, reproduce it with a fixture and compare timings on the same machine. Record the runtime, device type, OS, tool versions, concurrent load and whether a dashboard was streaming.
 
 ## Operation history
 
@@ -28,24 +28,35 @@ just bench 2 20
 just bench-compare build/bench-FIRST/report.json build/bench-SECOND/report.json
 ```
 
+On macOS the benchmark runs the UIKit fixture on real iOS Simulators. Linux runs the release CLI, SQLx registry, supervisor and WebSocket transport against isolated process doubles. It requires Bash, jq, Git, Node.js, Bun dependencies and Rust. The helper double includes a synthetic input response. Linux results measure the local orchestration path and cannot establish native Simulator latency. The Linux harness supports 1 to 16 devices.
+
 Replace FIRST and SECOND with the printed directory suffixes. The default is two lanes and 20 warm samples each. Use 1 to 999 samples. The demo builds the release binary and fixture, creates temporary lanes, waits for the initial counter and issues CLI taps concurrently across lanes. Each lane has a separate first tap with the helper already started. Subsequent taps reuse the input connection. The final counter must equal one plus the requested sample count. The exit handler releases the demo lanes.
 
 - `report.json` contains wall-clock milliseconds for full CLI invocations, including startup, device checks, acknowledgements and trace writes. It includes revision, host OS and architecture, device type, runtime and individual warm samples.
 - `trace.json` contains Chrome Trace Event spans in microseconds. Open it locally with a compatible viewer such as Perfetto. Expand a tap to separate device verification, helper connection and dispatch. The benchmark writes temporary per-lane JSONL and timing files alongside the report. Its measurements bypass the SQLite operation history.
-- `bench-compare` checks device type, runtime, sample count and lane count. It compares the median first tap across lanes and the pooled warm p50 and p95. Negative deltas mean lower latency. A zero baseline has no percentage delta.
+- `bench-compare` checks backend, profiling mode, device type, runtime, sample count and lane count. It compares the median first tap across lanes and the pooled warm p50 and p95. Negative deltas mean lower latency. A zero baseline has no percentage delta.
 
 Keep both revisions on the same hardware. Alternate runs to check variance and inspect failed runs separately. Tap timings stop before a visible UI change may appear. Verify the fixture on screen before drawing conclusions about perceived latency.
 
 ## CPU profiles and detailed spans
 
+Use the same recipes on both platforms. Install Samply on macOS with `cargo install samply --locked`. On Linux install your distribution's perf package (for example `linux-perf` on Debian). Verify with `perf version`.
+
 ```sh
-cargo install samply --locked
+just profile bench 2 20
 just profile dashboard
-# Stop the dashboard after reproducing the issue.
-samply load build/profile.EXAMPLE/profile.json.gz
+# Use the directory printed by the recording command.
+just profile-report build/profile.EXAMPLE
 ```
 
-Use the exact path printed by the recipe (under `build/profile.*/`). The profiling build keeps debug information with release optimizations. Pass other CLI arguments to `just profile` to record a different command. The command runs normally, including any simulator changes it requests. Sampling requires OS profiling permissions. Profiling a dashboard does not attach to existing supervisors or the browser.
+| Platform | Recording | Inspection |
+| --- | --- | --- |
+| macOS | Samply writes `profile.json.gz` | `samply load` |
+| Linux | perf records user CPU time with DWARF call stacks in `perf.data` | `perf report --stdio` |
+
+The profiling build keeps debug information with release optimizations. Set `SIMGLEIS_PROFILE_HZ` to override the default 997 Hz. Pass a CLI command to record that invocation, or use `bench` to profile the benchmark harness including setup and cleanup. The command runs normally, including any simulator changes it requests. Stop the dashboard with Ctrl-C after reproducing the issue. Existing supervisors and browser processes are outside that recording.
+
+A restricted Linux kernel may return an empty recording even if perf exits successfully. The recipe checks for samples and fails in this case. Use a host with profiling permissions or continue with `just bench` and the JSON traces. Compare profiled runs separately because sampling changes the workload.
 
 For detailed operation spans without a CPU sampler, set `SIMGLEIS_TRACE_FILE` to a writable JSONL file for a command or dashboard. The file is append-only. Use a fresh path for each experiment.
 

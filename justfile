@@ -32,6 +32,7 @@ lint:
 test:
     cargo test --locked
     bash tests/commit_msg.sh
+    bash tests/profile.sh
 
 # Run the optional Chromium suite with Playwright.
 browser:
@@ -63,7 +64,7 @@ demo devices="2":
 
 # Time one initial tap and N warm taps per disposable fixture lane.
 bench devices="2" samples="20":
-    bash scripts/demo.sh --bench {{quote(samples)}} --devices {{quote(devices)}}
+    bash scripts/bench.sh {{quote(devices)}} {{quote(samples)}}
 
 # Monitor existing lanes without launching the fixture.
 dashboard *args:
@@ -83,9 +84,11 @@ stats *args:
 trace *args:
     mkdir -p build; file=$(mktemp build/trace.XXXXXXXX); cargo run --locked --quiet -- trace "$@" >"$file"; mv "$file" "$file.json"; echo "$file.json"
 
-# Sample an optimized CLI invocation. Defaults to the dashboard.
+# Sample an optimized CLI invocation with Samply on macOS or perf on Linux.
 [positional-arguments]
 profile *args="dashboard":
-    command -v samply >/dev/null || { echo 'Install samply with cargo install samply --locked' >&2; exit 1; }
-    cargo build --locked --profile profiling --target-dir target
-    mkdir -p build; dir=$(mktemp -d build/profile.XXXXXXXX); echo "Profile will be saved to $dir/profile.json.gz"; samply record --save-only --output "$dir/profile.json.gz" target/profiling/simgleis "$@"
+    bash scripts/profile.sh record "$@"
+
+# Inspect the recording directory printed by just profile.
+profile-report directory:
+    bash scripts/profile.sh report {{quote(directory)}}

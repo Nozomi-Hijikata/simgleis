@@ -43,7 +43,7 @@ rm reject
     # shellcheck source=scripts/demo.sh
     source "$repo/scripts/demo.sh"
     export TEST_BENCH=1
-    bin=$binary build=$TEST_ROOT runtime=test device=test
+    bin=$binary build=$TEST_ROOT runtime=mock device=mock
     suffix=fixture names=(buyer-demo-8ce0b6-0 seller-demo-8ce0b6-5) workers=()
     benchmark 3
 )
@@ -51,4 +51,6 @@ jq -e '.samples==3 and (.lanes|length)==2 and all(.lanes[]; .verifiedTaps==4 and
 jq -e '[.traceEvents[]|select(.name=="tap")]|length==8' bench-fixture/trace.json >/dev/null
 jq -e '[.traceEvents[]|select(.name=="dispatch-tap")]|length==8' bench-fixture/trace.json >/dev/null
 jq -s -f "$repo/scripts/compare.jq" bench-fixture/report.json bench-fixture/report.json | jq -e 'length==3 and all(.[]; .deltaMs==0)' >/dev/null
+jq '.backend="simulator"' bench-fixture/report.json >incompatible.json
+if jq -s -f "$repo/scripts/compare.jq" bench-fixture/report.json incompatible.json 2>/dev/null; then exit 1; fi
 echo "Dashboard checks passed"

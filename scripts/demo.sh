@@ -6,6 +6,15 @@ build="$root/build"
 app="$build/LaneFixture.app"
 bin="$root/target/release/simgleis"
 
+build_cli() {
+    if [[ ${SIMGLEIS_PROFILE_BENCH:-0} == 1 ]]; then
+        bin="$root/target/profiling/simgleis"
+        [[ -x $bin ]] || die "Missing profiling binary"
+    else
+        cargo build --locked --release --target-dir "$root/target"
+    fi
+}
+
 die() { echo "$*" >&2; exit 2; }
 
 select_device() {
@@ -110,7 +119,9 @@ benchmark() {
     wait_batch
     local revision
     revision=$(git -C "$root" describe --always --dirty 2>/dev/null || echo unknown)
-    jq -n --arg revision "$revision" --arg host "$(uname -mrs)" --arg runtime "$runtime" --arg device "$device" --argjson samples "$samples" '
+    local backend=simulator
+    if [[ $runtime == mock ]]; then backend=mock; fi
+    jq -n --arg backend "$backend" --arg profile "${SIMGLEIS_PROFILE_BENCH:-0}" --arg revision "$revision" --arg host "$(uname -mrs)" --arg runtime "$runtime" --arg device "$device" --argjson samples "$samples" '
       [inputs | {name:(input_filename | split("/") | last | split(".")[0]),ms:(. * 1000 | round)}]
       | group_by(.name) | map(
           if length != $samples+1 then error("incomplete timing data") else . end
@@ -118,7 +129,7 @@ benchmark() {
           | {name:.[0].name,firstMs:.[0].ms,verifiedTaps:length,
              p50Ms:$warm[($samples*0.5|ceil)-1],p95Ms:$warm[($samples*0.95|ceil)-1],
              warmMs:.[1:]|map(.ms)}
-        ) | {revision:$revision,host:$host,recordedAt:(now|todate),runtime:$runtime,device:$device,samples:$samples,lanes:.}' "$dir"/*.seconds >"$dir/report.json"
+        ) | {backend:$backend,profiled:($profile=="1"),revision:$revision,host:$host,recordedAt:(now|todate),runtime:$runtime,device:$device,samples:$samples,lanes:.}' "$dir"/*.seconds >"$dir/report.json"
     jq -r '.lanes[] | "\(.name)  first \(.firstMs) ms  warm p50 \(.p50Ms) ms  p95 \(.p95Ms) ms  verified \(.verifiedTaps) taps"' "$dir/report.json"
     jq -s '{traceEvents:sort_by(.ts),displayTimeUnit:"ms"}' "$dir"/*.jsonl >"$dir/trace.json"
     echo "Trace: $dir/trace.json"
@@ -197,7 +208,7 @@ main() {
     choice=$(xcrun simctl list --json | select_device "$runtime" "$device")
     IFS=$'\t' read -r runtime device <<< "$choice"
     echo "$runtime $device"
-    cargo build --locked --release --target-dir "$root/target"
+    build_cli
     if [[ -n $bench ]]; then export SIMGLEIS_STATS=0; fi
     if [[ $interactive == true ]]; then check_capacity; fi
     mkdir -p "$build"

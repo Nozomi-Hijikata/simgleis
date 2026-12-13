@@ -117,7 +117,7 @@ Press **L** to toggle Live. In Detail, use **T** for one click or **Shift+T** fo
 
 ### Performance
 
-Run `simgleis stats` to see per-lane timings and failure counts. Export a timeline with `simgleis trace > trace.json`. From a checkout, run `just bench 2 20` for two parallel fixture lanes with 20 warm taps each. Compare runs with `just bench-compare OLD_REPORT NEW_REPORT`. See [benchmarks and profiling](docs/performance.md) for Samply and detailed traces.
+Run `simgleis stats` to see per-lane timings and failure counts. Export a timeline with `simgleis trace > trace.json`. From a checkout, run `just bench 2 20` for two parallel fixture lanes with 20 warm taps each. Compare runs with `just bench-compare OLD_REPORT NEW_REPORT`. Use `just profile bench 2 20` to sample the same workload with Samply on macOS or perf on Linux. Linux uses simulator doubles to measure the CLI and local transport. See [benchmarks and profiling](docs/performance.md).
 
 ### Batch runs
 
