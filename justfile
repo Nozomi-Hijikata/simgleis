@@ -72,7 +72,7 @@ dashboard *args:
 
 # Compare two benchmark reports. Negative latency deltas mean faster calls.
 bench-compare baseline candidate:
-    jq -s -f scripts/compare.jq {{quote(baseline)}} {{quote(candidate)}}
+    jq -L scripts -s -f scripts/compare.jq {{quote(baseline)}} {{quote(candidate)}}
 
 # Summarize recent local operations, optionally filtered by lane.
 [positional-arguments]
@@ -92,3 +92,8 @@ profile *args="dashboard":
 # Inspect the recording directory printed by just profile.
 profile-report directory:
     bash scripts/profile.sh report {{quote(directory)}}
+
+# Pool raw samples across matching runs. The resulting JSON supports bench-compare.
+[positional-arguments]
+bench-summary +reports:
+    jq -L scripts -s -f scripts/summary.jq -- "$@"

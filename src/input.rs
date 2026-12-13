@@ -1,7 +1,7 @@
 //! A single acknowledged serve-sim HID connection per lane. The supervisor
 //! owns it across CLI processes. A batch worker owns its own connection.
 use anyhow::{Context, Result, bail, ensure};
-use futures_util::{SinkExt, StreamExt};
+use futures_util::{FutureExt, SinkExt, StreamExt};
 use serde_json::{Value, json};
 use std::time::Duration;
 use tokio::{
@@ -67,10 +67,10 @@ impl Channel {
         // Consume queued rotations and detect idle disconnects before dispatch.
         if self.socket.is_some() {
             for _ in 0..32 {
-                match timeout(Duration::ZERO, self.receive()).await {
-                    Err(_) => return Ok(()),
-                    Ok(Err(_)) => break,
-                    Ok(Ok(_)) => {}
+                match self.receive().now_or_never() {
+                    None => return Ok(()),
+                    Some(Err(_)) => break,
+                    Some(Ok(_)) => {}
                 }
             }
         }

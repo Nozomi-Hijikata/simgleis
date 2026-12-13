@@ -66,9 +66,26 @@ async fn dispatch(
     }
 }
 
-#[tokio::main]
-async fn main() -> ExitCode {
+fn main() -> ExitCode {
     let cli = Cli::parse();
+    // Only parallel batches and HTTP servers need a worker pool. Single
+    // commands and per-device supervisors drive one lane at a time.
+    let mut builder = match cli.command {
+        Action::Run { .. } | Action::Interactive(lanes::Action::Dashboard { .. }) => {
+            tokio::runtime::Builder::new_multi_thread()
+        }
+        _ => tokio::runtime::Builder::new_current_thread(),
+    };
+    match builder.enable_all().build() {
+        Ok(runtime) => runtime.block_on(run(cli)),
+        Err(error) => {
+            eprintln!("error: could not start runtime: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+async fn run(cli: Cli) -> ExitCode {
     let (tx, abort) = watch::channel(false);
     let mut interrupt = signal(SignalKind::interrupt()).expect("register SIGINT");
     let mut terminate = signal(SignalKind::terminate()).expect("register SIGTERM");

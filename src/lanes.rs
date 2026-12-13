@@ -296,6 +296,14 @@ impl Entry {
             "state":if self.expired(){json!("expired")}else{json!(self.phase)},
             "expires":self.expires,"shared":self.shared,"controllable":self.allowed(owner),"lease":self.lease})
     }
+    // Ordinary commands only renew the lease. Acquisition must always save
+    // because it can also change ownership, visibility or lifecycle state.
+    async fn renew(&mut self, reg: &Registry) -> Result<()> {
+        if now().checked_add(self.ttl) == Some(self.expires) {
+            return Ok(());
+        }
+        self.touch(reg).await
+    }
     async fn touch(&mut self, reg: &Registry) -> Result<()> {
         self.expires = now()
             .checked_add(self.ttl)
@@ -308,6 +316,7 @@ impl Entry {
     }
     fn verify_in(&self, all: &Value) -> Result<Option<String>> {
         let mut state = None;
+        let expected = self.sim_name();
         for group in all["devices"]
             .as_object()
             .context("missing devices")?
@@ -315,11 +324,11 @@ impl Entry {
         {
             for d in group.as_array().context("invalid devices")? {
                 let id = d["udid"].as_str().context("missing UDID")?;
-                if self.udid.as_deref() == Some(id) || d["name"] == self.sim_name() {
+                if self.udid.as_deref() == Some(id) || d["name"] == expected {
                     ensure!(
                         state.is_none()
                             && self.udid.as_deref() == Some(id)
-                            && d["name"] == self.sim_name(),
+                            && d["name"] == expected,
                         "device identity mismatch. Inspect {} manually",
                         self.sim_name()
                     );
@@ -696,7 +705,7 @@ pub async fn web_action(
     let id = reg.stage(name, "verify-device", e.ready_id()).await?;
     let result = input(reg, &e, id, &op).await?;
     if matches!(op, Action::Tap { .. }) {
-        e.touch(reg).await?;
+        e.renew(reg).await?;
     }
     Ok(result.unwrap_or_else(|| "{}".into()).into_bytes())
 }
@@ -756,7 +765,7 @@ async fn operate(reg: &Registry, owner: &Owner, name: &str, op: Action) -> Resul
         }
         _ => bail!("invalid lane command"),
     }
-    e.touch(reg).await?;
+    e.renew(reg).await?;
     if matches!(op, Action::Renew) {
         println!("{}", e.view(owner));
     }
@@ -765,8 +774,6 @@ async fn operate(reg: &Registry, owner: &Owner, name: &str, op: Action) -> Resul
 
 pub async fn dispatch(op: Action, sel: Selector, abort: watch::Receiver<bool>) -> Result<bool> {
     let reg = Registry::open().await?;
-    let owner = Owner::current(&sel)?;
-    let name = owner.name(&sel)?;
     if let Action::Stats { limit } | Action::Trace { limit } = op {
         let history = reg
             .history(
@@ -778,6 +785,8 @@ pub async fn dispatch(op: Action, sel: Selector, abort: watch::Receiver<bool>) -
         println!("{}", serde_json::to_string_pretty(&history)?);
         return Ok(true);
     }
+    let owner = Owner::current(&sel)?;
+    let name = owner.name(&sel)?;
     reg.measure(
         &name,
         "cli",

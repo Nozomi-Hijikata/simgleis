@@ -79,7 +79,6 @@ pub(super) async fn connect(reg: &Registry, entry: &Entry, id: &str) -> Result<H
     }
     let mut supervisor = Command::new(env::current_exe()?)
         .args(["__helper", &entry.key, &entry.lease])
-        .env("TOKIO_WORKER_THREADS", "1")
         .process_group(0)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())

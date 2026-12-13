@@ -64,3 +64,15 @@ For detailed operation spans without a CPU sampler, set `SIMGLEIS_TRACE_FILE` to
 SIMGLEIS_TRACE_FILE=run.jsonl simgleis dashboard
 jq -s '{traceEvents:sort_by(.ts)}' run.jsonl > run.trace.json
 ```
+
+## Comparing repeated runs
+
+Alternate the order of two builds on the same host. Keep the lane count, warm samples and profiling settings fixed. Collect each revision's report files in its own directory. Pool the original samples to avoid averaging percentiles.
+
+```sh
+just bench-summary before/*/report.json > before.json
+just bench-summary after/*/report.json > after.json
+just bench-compare before.json after.json
+```
+
+The summary includes per-run medians and p95s, the pooled metrics and sample count. It rejects duplicate lane sets and mixed revisions or host identifiers. Compare equal numbers of runs. A dirty Git label cannot distinguish edits to the same checkout, so record the exact builds separately.
