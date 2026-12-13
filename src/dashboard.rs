@@ -94,7 +94,7 @@ async fn api(State(app): State<App>, headers: HeaderMap, Json(req): Json<Request
                 )
                     .into_response());
             }
-            Request::Inspect { name, lease } => (name, lease, Action::Inspect),
+            Request::Inspect { name, lease } => (name, lease, Action::Inspect { id: None }),
             Request::Tap { name, lease, x, y } => (
                 name,
                 lease,

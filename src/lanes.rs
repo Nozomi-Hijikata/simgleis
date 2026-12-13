@@ -75,7 +75,11 @@ pub enum Action {
     /// Terminate a running app.
     Terminate { bundle: String },
     /// Query the accessibility tree.
-    Inspect,
+    Inspect {
+        /// Return screen dimensions and all exact matches for one accessibility identifier.
+        #[arg(long, value_parser=clap::builder::NonEmptyStringValueParser::new())]
+        id: Option<String>,
+    },
     /// Tap normalized coordinates on the current device.
     Tap {
         x: f64,
@@ -629,7 +633,20 @@ async fn input(reg: &Registry, entry: &Entry, id: &str, op: &Action) -> Result<O
             h.tap_id(identifier).await?;
             wait_for
         }
-        Action::Inspect => return h.request(&["ax"], NORMAL).await.map(Some),
+        Action::Inspect { id } => {
+            let raw = h.request(&["ax"], NORMAL).await?;
+            let Some(identifier) = id else {
+                return Ok(Some(raw));
+            };
+            let mut snapshot: Value = serde_json::from_str(&raw)?;
+            let elements = snapshot["elements"]
+                .as_array_mut()
+                .context("missing AX elements")?;
+            elements.retain(|element| element["id"] == identifier.as_str());
+            return Ok(Some(
+                json!({"screen":snapshot["screen"],"elements":snapshot["elements"]}).to_string(),
+            ));
+        }
         Action::Wait { identifier } => return h.wait_for(identifier).await.map(|_| None),
         _ => bail!("invalid input operation"),
     };
@@ -706,7 +723,10 @@ async fn operate(reg: &Registry, owner: &Owner, name: &str, op: Action) -> Resul
             File::create_new(&path)?.write_all(&data)?;
             println!("{}", path.display());
         }
-        Action::Tap { .. } | Action::TapId { .. } | Action::Inspect | Action::Wait { .. } => {
+        Action::Tap { .. }
+        | Action::TapId { .. }
+        | Action::Inspect { .. }
+        | Action::Wait { .. } => {
             if let Some(raw) = input(reg, &e, id, &op).await? {
                 println!("{raw}");
             }

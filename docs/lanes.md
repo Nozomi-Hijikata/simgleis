@@ -55,7 +55,7 @@ simgleis release --lane login-flow --pool
 | `up` or `acquire` | Resume the same lease or claim a compatible clean device. Otherwise create one. Use `--device` and `--runtime` with exact identifiers to override the default iPhone on the newest available iOS runtime. |
 | `status` or `list` | Print JSON for persistent devices, ownership, state, expiry and capacity. Batch slots appear as a count. |
 | `tap X Y [--wait-for ID]` | Send one normalized tap. Top left is (0, 0), bottom right is (1, 1). |
-| `inspect` | Print a fresh serve-sim accessibility snapshot as JSON. |
+| `inspect [--id ID]` | Print a fresh accessibility snapshot. With an ID, return only screen dimensions and the exact matches in elements. Missing IDs yield an empty array. Multiple matches stay visible. |
 | `tap-id ID [--wait-for RESULT]` | Resolve one enabled element in a fresh snapshot and tap its center. Missing, ambiguous or off-screen centers fail. Use --wait-for to verify an expected identifier. |
 | `wait ID` | Poll for an exact accessibility identifier for up to ten seconds. |
 | `release` or `down` | Shut down and delete the selected device. `--pool` erases its data and reboots it for reuse. |

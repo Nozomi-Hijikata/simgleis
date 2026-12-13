@@ -82,7 +82,7 @@ bun run demo
 | `simgleis up` | Acquire or resume the current lane |
 | `simgleis status` | Show all leases and capacity as JSON |
 | `simgleis dashboard` | Print a private dashboard URL |
-| `simgleis inspect` | Read the current accessibility tree |
+| `simgleis inspect [--id ID]` | Read the accessibility tree or return exact matches |
 | `simgleis tap-id ID --wait-for RESULT` | Tap once and verify a visible identifier |
 | `simgleis screenshot -o proof.png` | Save a PNG without overwriting a file |
 | `simgleis release --pool` | Erase the device and keep it warm |
@@ -99,6 +99,7 @@ simgleis up
 simgleis install build/LaneFixture.app
 simgleis launch dev.simgleis.LaneFixture -- --scenario buyer
 simgleis wait buyer.open
+simgleis inspect --id buyer.open
 simgleis tap-id buyer.open --wait-for buyer.cart
 simgleis screenshot
 simgleis release

@@ -98,6 +98,10 @@ verified_tap() {
 }
 element_tap() {
     sg up; launch_buyer
+    sg inspect --id buyer.open | assert_json '.screen.width==400 and (.elements|length)==1 and .elements[0].id=="buyer.open"'
+    sg inspect --id buyer | assert_json '.elements==[]'
+    MODE=ambiguous sg inspect --id buyer.open | assert_json '(.elements|length)==2'
+    reject inspect --id ""
     reject tap-id seller.open
     MODE=disabled reject tap-id buyer.open
     MODE=ambiguous reject tap-id buyer.open
