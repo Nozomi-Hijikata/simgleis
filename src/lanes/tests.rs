@@ -29,6 +29,7 @@ fn derived_name_is_stable_and_scoped_to_agent_and_worktree() {
     let sel = Selector {
         lane: None,
         agent: None,
+        on_error: None,
     };
     let default = owner("/a", "alice").name(&sel).unwrap();
     assert!(valid_name(&default));
@@ -44,6 +45,7 @@ fn explicit_lane_names_are_validated() {
         user.name(&Selector {
             lane: Some(s.into()),
             agent: None,
+            on_error: None,
         })
     };
     assert_eq!(name("buyer-1").unwrap(), "buyer-1");

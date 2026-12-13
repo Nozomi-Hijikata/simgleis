@@ -27,7 +27,7 @@ pub async fn dispatch(op: Action, sel: Selector, abort: watch::Receiver<bool>) -
         &name,
         "cli",
         op.label(),
-        execute(reg.clone(), owner, &name, op, abort),
+        execute(reg.clone(), owner, &name, op, abort, sel.on_error),
     )
     .await
 }
@@ -37,7 +37,8 @@ async fn execute(
     owner: Owner,
     name: &str,
     op: Action,
-    abort: watch::Receiver<bool>,
+    mut abort: watch::Receiver<bool>,
+    on_error: Option<std::path::PathBuf>,
 ) -> Result<bool> {
     match op {
         #[cfg(feature = "dashboard")]
@@ -98,7 +99,23 @@ async fn execute(
             )
             .await?;
         }
-        _ => operate(&reg, &owner, name, op).await?,
+        Action::Renew { watch: true } => {
+            tokio::select! {
+              r=super::agent::keep_alive(&reg,&owner,name)=>r?,
+              _=abort.changed()=>{}
+            }
+        }
+        Action::Wait {
+            identifier: None,
+            stable,
+            ..
+        } => {
+            tokio::select! {
+              r=super::agent::wait_tree(&reg,&owner,name,stable)=>r?,
+              _=abort.changed()=>{}
+            }
+        }
+        _ => operate(&reg, &owner, name, op, on_error.as_deref(), abort).await?,
     }
     Ok(true)
 }

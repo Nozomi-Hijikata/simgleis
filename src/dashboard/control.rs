@@ -99,6 +99,8 @@ fn action(cmd: Command) -> (String, String, Action) {
                 y: p.y,
                 raw: p.raw,
                 wait_for: None,
+                wait: false,
+                record: None,
             },
         ),
         Command::Swipe {

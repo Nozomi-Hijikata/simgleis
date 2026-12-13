@@ -65,3 +65,47 @@ helper_port_retry() {
     [[ $(grep -c '^helper ' events) == 2 ]] || fail_assertion
     sg release
 }
+
+agent_session() {
+    sg up; launch_buyer
+    sg wait --stable
+    sg observe >before.json
+    sg observe --since before.json | assert_json '.added==[] and .removed==[]'
+    sg tap-id buyer.open --wait --record steps.jsonl
+    sg observe --since before.json | assert_json '.added[0].id=="buyer.cart" and .removed[0].id=="buyer.open"'
+    reject tap-id buyer.open --on-error evidence
+    [[ -s evidence/screen.png ]] || fail_assertion
+    assert_json '.operation=="tap-id"' < evidence/failure.json
+    sg release
+    sg up; launch_buyer
+    cp steps.jsonl bad.jsonl
+    echo '{}' >> bad.jsonl
+    reject replay bad.jsonl
+    sg wait buyer.open
+    sg replay steps.jsonl | assert_json '.completed==1'
+    sg wait buyer.cart
+    [[ $(grep -c '^tap ' events) == 2 ]] || fail_assertion
+    sg release
+}
+
+observe_change() {
+    id=$(sg up | jq -r .udid)
+    launch_buyer
+    sg wait --changed &
+    child=$!
+    until grep -q '^ax ' events; do ((SECONDS < 8)) || fail_assertion; sleep 0.05; done
+    touch "devices/$id/tap"
+    wait "$child"
+    child=''
+    sg release
+}
+
+renew_watch() {
+    sg up --ttl 3
+    "$binary" renew --watch &
+    child=$!
+    sleep 4
+    sg renew | assert_json '.state=="ready"'
+    stop_child 130
+    sg release
+}

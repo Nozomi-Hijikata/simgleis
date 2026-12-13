@@ -8,6 +8,9 @@ pub struct Selector {
     /// Distinguish agents sharing a worktree. Also settable via SIMGLEIS_AGENT.
     #[arg(long, global = true)]
     pub agent: Option<String>,
+    /// Save diagnostics in a new private directory if a device command fails.
+    #[arg(long, global = true)]
+    pub on_error: Option<PathBuf>,
 }
 #[derive(Args, Default)]
 pub struct Spec {
@@ -47,7 +50,18 @@ pub enum Action {
         limit: u32,
     },
     /// Extend the current lease.
-    Renew,
+    Renew {
+        /// Keep this lease alive until interrupted, released or replaced.
+        #[arg(long)]
+        watch: bool,
+    },
+    /// Read the accessibility tree or return a delta against a saved tree.
+    Observe {
+        #[arg(long)]
+        since: Option<PathBuf>,
+    },
+    /// Replay a trusted JSONL tap recording against this lane.
+    Replay { file: PathBuf },
     /// Install a prebuilt Simulator app.
     Install { app: PathBuf },
     /// Launch a bundle, optionally followed by -- and app arguments.
@@ -73,6 +87,12 @@ pub enum Action {
         /// Verify this identifier within ten seconds while holding the lane lock.
         #[arg(long, value_parser=clap::builder::NonEmptyStringValueParser::new())]
         wait_for: Option<String>,
+        /// Verify a change in the accessibility tree after dispatch.
+        #[arg(long, conflicts_with = "wait_for")]
+        wait: bool,
+        /// Append confirmed taps to this private JSONL file.
+        #[arg(long)]
+        record: Option<PathBuf>,
     },
     #[cfg(feature = "dashboard")]
     #[command(skip)]
@@ -90,9 +110,24 @@ pub enum Action {
         /// Verify this identifier within ten seconds while holding the lane lock.
         #[arg(long, value_parser=clap::builder::NonEmptyStringValueParser::new())]
         wait_for: Option<String>,
+        /// Verify a change in the accessibility tree after dispatch.
+        #[arg(long, conflicts_with = "wait_for")]
+        wait: bool,
+        /// Append confirmed taps to this private JSONL file.
+        #[arg(long)]
+        record: Option<PathBuf>,
     },
     /// Wait for an accessibility identifier.
-    Wait { identifier: String },
+    #[command(group(clap::ArgGroup::new("condition").required(true).args(["identifier","stable","changed"])))]
+    Wait {
+        identifier: Option<String>,
+        /// Wait for an unchanged accessibility tree for 400 ms.
+        #[arg(long)]
+        stable: bool,
+        /// Wait for a different accessibility tree.
+        #[arg(long)]
+        changed: bool,
+    },
     /// Save a PNG without overwriting existing files.
     Screenshot {
         #[arg(short, long)]

@@ -16,7 +16,9 @@ impl Action {
     pub(crate) fn label(&self) -> Option<&'static str> {
         match self {
             Self::Up { .. } => Some("up"),
-            Self::Renew => Some("renew"),
+            Self::Observe { .. } => Some("observe"),
+            Self::Replay { .. } => Some("replay"),
+            Self::Renew { watch: false } => Some("renew"),
             Self::Install { .. } => Some("install"),
             Self::Launch { .. } => Some("launch"),
             Self::Terminate { .. } => Some("terminate"),
