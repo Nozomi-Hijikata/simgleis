@@ -4,7 +4,7 @@
 
 ## Local checks
 
-Run `cargo test --locked` for process-level integration tests. Run `python3 scripts/demo.py` on an Apple Silicon Mac after [setup](../README.md). The demo has not yet been qualified on macOS.
+Run `cargo test --locked` for process-level integration tests. Run `bun run demo` on an Apple Silicon Mac after [setup](../README.md). The demo has not yet been qualified on macOS.
 
 | Symptom | Next check |
 | --- | --- |

@@ -6,14 +6,16 @@ Run independent iOS Simulator workflows in parallel on one Mac. Each **lane** ge
 
 ## Try two simulators
 
-Use an Apple Silicon Mac with full Xcode selected, an installed iOS Simulator runtime (iOS 16+), Rust 1.90+ with Cargo, Python 3.9+, and Node.js 22 or 24 with npm. Open Xcode once to finish installing components. Check that `xcrun simctl list runtimes` lists an available iOS runtime.
+Use an Apple Silicon Mac with full Xcode selected, an installed iOS Simulator runtime (iOS 16+), Rust 1.90+ with Cargo, Python 3.9+, Bun 1.3+, and Node.js 22 or 24. Open Xcode once to finish installing components. Check that `xcrun simctl list runtimes` lists an available iOS runtime.
 
 ```sh
 git clone https://github.com/Nozomi-Hijikata/simgleis.git
 cd simgleis
-npm install --prefix build/tools --no-save serve-sim@0.1.50
-python3 scripts/demo.py
+bun install --frozen-lockfile
+bun run demo
 ```
+
+Bun installs the pinned serve-sim package and runs the project scripts. The serve-sim executable uses Node.js.
 
 The [demo](scripts/demo.py) builds the release CLI and a [UIKit app](fixture/LaneFixture.swift), signs the app locally, and generates `build/demo.json` for an installed iPhone type and runtime. No Xcode project, signing team, or physical phone is needed.
 
@@ -29,9 +31,9 @@ The buyer opens a cart and the seller opens inventory. Each lane checks its scen
 ### Repeat or diagnose
 
 ```sh
-python3 scripts/demo.py --prepare-only  # build without allocating devices
-python3 scripts/demo.py --jobs 1        # sequential baseline
-python3 scripts/demo.py --stress        # verify every tap, 30 buyer and 35 seller
+bun run demo --prepare-only  # build without allocating devices
+bun run demo --jobs 1        # sequential baseline
+bun run demo --stress        # verify every tap, 30 buyer and 35 seller
 ```
 
 Use `--runtime ID` and `--device ID` to override automatic selection. After an interrupted run, use the exact directory printed at startup.
@@ -47,11 +49,12 @@ Replace `<run-id>` with the actual UUID. Cleanup checks both UDID and generated 
 Start with [two-lanes.json](examples/two-lanes.json). Set the installed runtime and device identifiers, Simulator build path, bundle ID, arguments and accessibility identifiers for your app. Paths in the plan are relative to its file. The example uses illustrative runtime IDs. The generated demo plan uses your local ones.
 
 ```sh
-export PATH="$PWD/build/tools/node_modules/.bin:$PATH"
-cargo build --release --locked
-./target/release/simgleis check examples/two-lanes.json
-./target/release/simgleis run build/demo.json --jobs 2 --output runs
+bun run simgleis check examples/two-lanes.json
+bun run demo --prepare-only
+bun run simgleis run build/demo.json --jobs 2 --output runs
 ```
+
+The `bun run simgleis` script invokes Cargo with the local tools on PATH. To run the compiled binary directly, add `$PWD/node_modules/.bin` to PATH first.
 
 The CLI supports `waitFor`, normalized `tap` and `screenshot`. One worker executes a lane in order. Independent workers run concurrently. Use separate accounts or backend fixtures when app data is shared outside the simulator.
 

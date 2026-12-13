@@ -1,0 +1,11 @@
+{
+  "name": "simgleis",
+  "private": true,
+  "scripts": {
+    "demo": "python3 scripts/demo.py",
+    "simgleis": "cargo run --locked --release --"
+  },
+  "devDependencies": {
+    "serve-sim": "0.1.50"
+  }
+}

@@ -80,7 +80,7 @@ def main():
         sys.exit("Use a native Apple Silicon terminal and Python for serve-sim input.")
     if args.jobs < 1:
         parser.error("--jobs must be positive")
-    local_bin = BUILD / "tools/node_modules/.bin"
+    local_bin = ROOT / "node_modules/.bin"
     os.environ["PATH"] = str(local_bin) + os.pathsep + os.environ["PATH"]
     for tool in ["node", "cargo", "xcrun", "codesign", "serve-sim"]:
         if not shutil.which(tool):
