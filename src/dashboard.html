@@ -312,103 +312,149 @@
       background: white;
       padding: 8px;
     }
+    main.grid {
+      max-width: none;
+      padding: 16px clamp(12px, 2vw, 40px) 0;
+    }
+    body:has(main.grid) header {
+      padding: 10px clamp(12px, 2vw, 40px);
+    }
+    .grid h1 {
+      font-size: 22px;
+    }
     #wall {
       display: grid;
-      grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
-      gap: 16px;
-      max-width: var(--width);
+      grid-template-columns: repeat(var(--cols, 1), minmax(0, 1fr));
+      gap: 12px;
       margin: auto;
+      align-content: center;
+      min-height: var(--available);
     }
     #wall:empty {
       display: none;
     }
     #wallStatus {
-      margin: 12px auto;
+      padding: 10px 0;
       color: var(--muted);
       text-align: center;
-      font-size: 13px;
+      font-size: 12px;
     }
     .tile {
+      container-type: inline-size;
       display: grid;
+      grid-template-columns: minmax(0, 1fr);
       grid-template-rows: auto minmax(0, 1fr) auto;
-      text-align: left;
-      padding: 0;
-      border-color: var(--line);
-      border-radius: 14px;
-      overflow: hidden;
       min-width: 0;
-      height: clamp(345px, calc(100dvh - 228px), 900px);
-      box-shadow: 0 2px 5px #17233708;
+      height: var(--height);
+      background: transparent;
+      border: 1px solid transparent;
+      border-radius: 16px;
+      padding: 0;
     }
-    .tile:hover:enabled {
-      background: white;
-      box-shadow: 0 4px 15px #17233712;
+    .tile:hover:enabled,
+    .tile:focus-visible {
+      background: #ffffffa8;
+      border-color: #bfcced;
     }
-    .tile .label {
+    .tile .label,
+    .tile footer {
       display: flex;
       align-items: center;
-      padding: 12px 16px;
-      gap: 5px;
+      justify-content: center;
+      min-width: 0;
+      gap: 7px;
+      padding: 5px;
+    }
+    .tile .label {
+      font-size: 13px;
+    }
+    .tile .name {
+      display: flex;
+      min-width: 0;
+      font-weight: 700;
+      white-space: nowrap;
     }
     .tile strong,
     .tile small {
+      min-width: 0;
       white-space: nowrap;
       text-overflow: ellipsis;
       overflow: hidden;
     }
     .tile .dot {
       flex: none;
+      margin: 0;
+    }
+    .tile small,
+    .tile time {
+      font-size: 12px;
+      font-weight: 400;
+      color: var(--muted);
     }
     .tile .label small {
-      margin-left: auto;
-      font-weight: 400;
-      flex: none;
-    }
-    .tile footer {
-      display: flex;
-      gap: 10px;
-      justify-content: space-between;
-      padding: 10px 15px;
-      align-items: center;
-      font-weight: 400;
+      max-width: 32%;
     }
     .tile time {
-      color: var(--muted);
-      font:
-        12px ui-monospace,
-        monospace;
+      flex: none;
+      font-variant-numeric: tabular-nums;
       white-space: nowrap;
+    }
+    @container (max-width: 340px) {
+      .tile .label small {
+        display: none;
+      }
+    }
+    @container (max-width: 215px) {
+      .tile .label {
+        font-size: 12px;
+        gap: 4px;
+        padding-inline: 0;
+      }
+      .tile footer {
+        flex-direction: column;
+        gap: 0;
+        padding-inline: 0;
+      }
+      .tile small {
+        max-width: 100%;
+        font-size: 11px;
+      }
     }
     .preview {
       display: grid;
       place-items: center;
-      grid-template-rows: minmax(0, 1fr);
-      grid-template-columns: minmax(0, 1fr);
-      padding: 20px;
-      background:
-        radial-gradient(#ced8e2 1px, transparent 1px) 0 0/16px 16px,
-        #eaf0f5;
+      min-width: 0;
+      min-height: 0;
+      grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+      padding: 10px 8px;
     }
     .preview img {
-      max-height: 100%;
+      min-width: 0;
+      min-height: 0;
       max-width: 100%;
+      max-height: 100%;
+      object-fit: contain;
+      border-radius: clamp(10px, 6cqi, 32px);
       box-shadow:
-        0 0 0 5px #233146,
-        0 10px 22px #17233733;
-      border-radius: 16px;
+        0 0 0 4px #202b3c,
+        0 7px 18px #17233726;
     }
     .preview span {
       color: var(--muted);
       font-weight: 400;
+      font-size: 12px;
     }
     .tile.stale time {
       color: #aa4428;
+    }
+    .tile.stale .dot {
+      background: #d47848;
     }
     .grid #metrics {
       display: flex;
       flex-wrap: wrap;
       gap: 5px 24px;
-      margin: 10px 0 20px;
+      margin: 7px 0 12px;
     }
     .grid .metric {
       background: none;
@@ -434,30 +480,15 @@
         font-size: 13px;
         padding: 6px;
       }
-      #wall {
-        gap: 8px;
+      .grid #metrics {
+        gap: 3px 14px;
       }
-      .tile {
-        height: clamp(300px, 100vw, 490px);
-      }
-      .tile .label,
-      .tile footer {
-        padding: 9px;
+      .grid .metric,
+      .grid .metric b {
         font-size: 12px;
       }
-      .tile .label small {
-        display: none;
-      }
-      .tile footer {
-        flex-wrap: wrap;
-        gap: 2px;
-      }
-      .preview {
-        padding: 11px;
-      }
-      .preview img {
-        border-radius: 9px;
-        box-shadow: 0 0 0 3px #233146;
+      .grid .bar {
+        gap: 6px;
       }
     }
   </style>
@@ -657,15 +688,49 @@
       nextCapture = 0;
     const cards = new Map();
     function fit() {
-      const count = Math.max(1, cards.size);
-      const cols = Math.min(
-        count,
-        innerWidth <= 760
-          ? 2
-          : Math.max(2, Math.floor((innerWidth * 0.92) / 248)),
+      const wall = $("wall");
+      if (!grid || !cards.size) return;
+      const width = $("metrics").clientWidth;
+      const gap = parseFloat(getComputedStyle(wall).columnGap);
+      const available = Math.max(
+        0,
+        document.documentElement.clientHeight -
+          wall.offsetTop -
+          $("wallStatus").offsetHeight -
+          2,
       );
-      $("wall").style.setProperty("--cols", cols);
-      $("wall").style.setProperty("--width", cols * 500 + "px");
+      // Pick the layout with the largest complete portrait screen.
+      // Keep a readable minimum size and allow vertical scrolling on small displays.
+      const limit = Math.min(
+        cards.size,
+        Math.max(1, Math.floor((width + gap) / (140 + gap))),
+      );
+      let cols = 1,
+        height = 0,
+        best = -1;
+      for (let n = 1; n <= limit; n++) {
+        const rows = Math.ceil(cards.size / n);
+        const cell = (width + gap) / n - gap;
+        const chrome = cell <= 217 ? 94 : 80;
+        const h = Math.min(
+          1024,
+          Math.max(width < 600 ? 320 : 280, (available + gap) / rows - gap),
+        );
+        const screen = Math.min(cell - 18, (h - chrome) / 2.16);
+        const overflow = Math.max(0, rows * (h + gap) - gap - available);
+        const score =
+          screen / (1 + overflow / Math.max(available, 1)) -
+          (rows * n - cards.size);
+        if (score > best) {
+          best = score;
+          cols = n;
+          height = Math.min(h, (cell - 18) * 2.25 + chrome);
+        }
+      }
+      wall.style.setProperty("--cols", cols);
+      wall.style.setProperty("--height", height + "px");
+      wall.style.setProperty("--available", available + "px");
+      wall.style.maxWidth = cols * Math.min(520, height * 0.72 + 30) + "px";
     }
     function discard(key) {
       const card = cards.get(key);
@@ -680,11 +745,18 @@
       for (const lane of visible) {
         if (cards.has(lane.lease)) continue;
         const el = node("button", "", "tile");
-        el.title = "Open " + lane.name + " in Detail";
+        el.title = lane.name + " · " + lane.owner.agent + " · Open in Detail";
         const label = node("div", "", "label");
+        // Keep the distinguishing replica number visible when a name is shortened.
+        const name = node("span", "", "name");
+        const suffix = lane.name.match(/-\d{1,6}$/)?.[0] || "";
+        name.append(
+          node("strong", lane.name.slice(0, lane.name.length - suffix.length)),
+          suffix,
+        );
         label.append(
           node("i", "", "dot ready"),
-          node("strong", lane.name),
+          name,
           node("small", lane.owner.agent),
         );
         const frame = node("div", "", "preview"),
@@ -701,13 +773,13 @@
         cards.set(lane.lease, { el, frame, stamp, lane });
         $("wall").append(el);
       }
-      fit();
       $("wallStatus").textContent = visible.length
         ? visible.length +
           " of " +
           catalog.length +
           " devices shown · Select a screen for details"
         : "No accessible screens. Start a lane or share one with simgleis up --share.";
+      fit();
     }
     function mode(value, lane) {
       if (busy) return;
