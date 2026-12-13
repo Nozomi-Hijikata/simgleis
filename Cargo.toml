@@ -21,3 +21,9 @@ tokio-tungstenite = "0.29"
 hyper = { version = "1", features = ["client", "http1"] }
 hyper-util = { version = "0.1", features = ["tokio"] }
 http-body-util = "0.1"
+sqlx = { version = "0.8.6", default-features = false, features = ["sqlite", "runtime-tokio"] }
+
+[profile.profiling]
+inherits = "release"
+debug = 1
+strip = false

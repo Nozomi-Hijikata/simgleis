@@ -75,8 +75,8 @@ fn available() -> Result<usize> {
 }
 
 impl Capacity {
-    pub fn read(reg: &Registry) -> Result<Self> {
-        Self::with_count(reg, reg.entries()?.len())
+    pub async fn read(reg: &Registry) -> Result<Self> {
+        Self::with_count(reg, reg.entries().await?.len())
     }
 
     pub fn with_count(reg: &Registry, managed: usize) -> Result<Self> {
@@ -127,10 +127,10 @@ impl Capacity {
 
 pub struct Batch(Vec<File>);
 impl Batch {
-    pub fn reserve(requested: usize) -> Result<Self> {
-        let reg = Registry::open()?;
-        let _guard = reg.guard()?;
-        let cap = Capacity::read(&reg)?;
+    pub async fn reserve(requested: usize) -> Result<Self> {
+        let reg = Registry::open().await?;
+        let _guard = reg.guard().await?;
+        let cap = Capacity::read(&reg).await?;
         cap.require()?;
         let mut slots = Self(Vec::new());
         for _ in 0..requested.min(cap.free) {

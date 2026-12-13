@@ -107,29 +107,23 @@ pub(crate) async fn supervise(
     lease: String,
     mut abort: watch::Receiver<bool>,
 ) -> Result<bool> {
-    let reg = Registry::open()?;
-    let guard = reg.guard()?;
-    let entry = reg
-        .entries()?
-        .into_iter()
-        .find(|e| e.key == key)
-        .context("missing lane")?;
-    drop(guard);
+    let reg = Registry::open().await?;
+    let entry = reg.get(&key).await?.context("missing lane")?;
     let id = entry.udid.as_deref().context("missing device")?;
     let dir = reg.root.join(format!("logs-{id}"));
     let _guard = lock(&dir.join("helper.lock"))?;
-    let current = || {
-        entry.reload(&reg).is_ok_and(|e| {
+    let current = || async {
+        entry.reload(&reg).await.is_ok_and(|e| {
             e.lease == lease && e.udid == entry.udid && e.phase == Phase::Ready && !e.expired()
         })
     };
-    ensure!(current(), "inactive lease");
+    ensure!(current().await, "inactive lease");
     let token = *Uuid::new_v4().as_bytes();
     let mut helper = Helper::start(id, &dir).await?;
 
     let path = dir.join("endpoint");
     let result = async {
-        ensure!(current(), "lease changed during startup");
+        ensure!(current().await, "lease changed during startup");
         let listener = if matches!(helper.input, Input::Direct(_)) {
             Some(TcpListener::bind(("127.0.0.1", 0)).await?)
         } else {
@@ -163,7 +157,7 @@ pub(crate) async fn supervise(
                 }
                 _ = helper.exited() => break,
                 _ = abort.changed() => break,
-                _ = sleep(Duration::from_millis(250)) => if !current() {break},
+                _ = sleep(Duration::from_millis(250)) => if !current().await {break},
             }
         }
         Ok(true)

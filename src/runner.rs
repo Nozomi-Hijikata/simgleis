@@ -232,7 +232,7 @@ pub async fn schedule(
     output: &Path,
     abort: watch::Receiver<bool>,
 ) -> Result<bool> {
-    let reservation = crate::capacity::Batch::reserve(jobs.min(p.lanes.len()))?;
+    let reservation = crate::capacity::Batch::reserve(jobs.min(p.lanes.len())).await?;
     let jobs = reservation.len();
     eprintln!("Admitted {jobs} worker(s)");
     let p = Arc::new(p);

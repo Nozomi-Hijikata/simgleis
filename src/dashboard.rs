@@ -66,14 +66,19 @@ async fn api(State(app): State<App>, headers: HeaderMap, Json(req): Json<Request
     let result: Result<Response> = async {
         let (name, lease, action) = match req {
             Request::List => {
-                let mut status = app.reg.status(&app.owner)?;
+                let mut status = app.reg.status(&app.owner).await?;
                 status["viewOnly"] = app.view_only.into();
                 return Ok(Json(status).into_response());
             }
             Request::Screen { name, lease } => {
                 let data = app
-                    .screens
-                    .read(&app.reg, &app.owner, &name, &lease)
+                    .reg
+                    .measure(
+                        &name,
+                        "dashboard",
+                        Some("screenshot"),
+                        app.screens.read(&app.reg, &app.owner, &name, &lease),
+                    )
                     .await?;
                 // A freshness hint only. Always authorize and capture before comparing.
                 let mut digest = DefaultHasher::new();
@@ -117,7 +122,15 @@ async fn api(State(app): State<App>, headers: HeaderMap, Json(req): Json<Request
                 },
             ),
         };
-        let data = web_action(&app.reg, &app.owner, &name, &lease, action).await?;
+        let data = app
+            .reg
+            .measure(
+                &name,
+                "dashboard",
+                action.label(),
+                web_action(&app.reg, &app.owner, &name, &lease, action),
+            )
+            .await?;
         Ok((
             [
                 (header::CONTENT_TYPE, "application/json"),

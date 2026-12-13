@@ -140,7 +140,7 @@ impl Channel {
         port: u16,
         device: &str,
         token: [u8; 16],
-        active: impl Fn() -> bool,
+        active: impl AsyncFn() -> bool,
     ) -> Result<()> {
         let mut packet = [0u8; 33];
         timeout(Duration::from_secs(1), client.read_exact(&mut packet)).await??;
@@ -151,7 +151,7 @@ impl Channel {
             f64::from_be_bytes(bytes[8..16].try_into()?),
         ];
         ensure!(
-            point.iter().all(|v| (0.0..=1.0).contains(v)) && bytes[16] <= 1 && active(),
+            point.iter().all(|v| (0.0..=1.0).contains(v)) && bytes[16] <= 1 && active().await,
             "invalid tap or inactive lease"
         );
         let reply = match self.tap(port, device, point, bytes[16] == 1).await {

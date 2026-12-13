@@ -59,8 +59,20 @@ async fn subscribe(app: &App, socket: &mut WebSocket) -> Result<()> {
     let sub: Subscription = serde_json::from_str(msg.to_text()?)?;
     ensure!(sub.token == app.token, "invalid subscription");
     let slot = app.feeds.slot(sub.name.clone(), sub.lease.clone()).await;
-    let feed = slot.get_or_try_init(|| Feed::start(app, sub)).await?;
-    ensure!(feed.source.current(&app.reg, &app.owner), "inactive lease");
+    let name = sub.name.clone();
+    let feed = app
+        .reg
+        .measure(
+            &name,
+            "dashboard",
+            Some("live-connect"),
+            slot.get_or_try_init(|| Feed::start(app, sub)),
+        )
+        .await?;
+    ensure!(
+        feed.source.current(&app.reg, &app.owner).await,
+        "inactive lease"
+    );
     let mut frames = feed.frames.clone();
     let mut ready = true;
     let mut pending = !frames.borrow().is_empty();
@@ -116,7 +128,8 @@ struct Feed {
 
 impl Feed {
     async fn start(app: &App, sub: Subscription) -> Result<Self> {
-        let source = Arc::new(live_source(&app.reg, &app.owner, &sub.name, &sub.lease).await?);
+        let source =
+            Arc::new(live_source(&app.reg, &app.owner, &sub.name, &sub.lease, &app.screens).await?);
         let body = timeout(Duration::from_secs(5), stream(&source)).await??;
         let (tx, frames) = watch::channel(Bytes::new());
         tokio::spawn(publish(
@@ -143,7 +156,7 @@ async fn publish(
         tokio::select! {
             biased;
             _ = tx.closed() => break,
-            _ = poll.tick() => ensure!(source.current(&reg, &owner), "inactive lease"),
+            _ = poll.tick() => ensure!(source.current(&reg, &owner).await, "inactive lease"),
             chunk = body.frame() => {
                 let Some(chunk) = chunk else { break };
                 if let Ok(data) = chunk?.into_data() {

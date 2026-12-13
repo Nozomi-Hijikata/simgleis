@@ -23,7 +23,7 @@ impl Screens {
         }
     }
 
-    async fn devices(&self) -> Result<Arc<Value>> {
+    pub(super) async fn devices(&self) -> Result<Arc<Value>> {
         let cell = {
             let mut pending = self.pending.lock().await;
             if let Some(active) = pending.upgrade() {
@@ -49,13 +49,11 @@ impl Screens {
         // Periodic snapshots must never monopolize the agent's command lock.
         // Recheck the generation after I/O in case the device was recycled.
         let _slot = self.slots.acquire().await?;
-        let entry = {
-            let _guard = reg.guard()?;
-            reg.entries()?
-                .into_iter()
-                .find(|entry| entry.name == name && entry.lease == lease && entry.allowed(owner))
-                .context("stale or inaccessible lease")?
-        };
+        let entry = reg.named(name).await?;
+        ensure!(
+            entry.lease == lease && entry.allowed(owner),
+            "stale or inaccessible lease"
+        );
         let devices = self.devices().await?;
         ensure!(
             entry.verify_in(&devices)?.as_deref() == Some("Booted"),
@@ -63,7 +61,7 @@ impl Screens {
         );
         let id = entry.udid.as_deref().context("missing device")?;
         let bytes = capture(reg, id).await?;
-        let current = entry.reload(reg)?;
+        let current = entry.reload(reg).await?;
         ensure!(
             current.lease == lease
                 && current.name == name

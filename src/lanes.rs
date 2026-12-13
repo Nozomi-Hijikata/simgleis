@@ -1,5 +1,7 @@
 //! Persistent simulators. The catalog lock covers admission and lookup, never device I/O.
 //! A separate lock per device serializes commands, recycling and lease transitions.
+mod database;
+mod metrics;
 mod screens;
 pub(crate) mod warm;
 use crate::{
@@ -62,6 +64,16 @@ pub enum Action {
     /// List all managed devices and available capacity as JSON.
     #[command(alias = "list")]
     Status,
+    /// Summarize recent operations by lane, origin and command.
+    Stats {
+        #[arg(long, default_value_t=1000, value_parser=clap::value_parser!(u32).range(1..=10000))]
+        limit: u32,
+    },
+    /// Export recent operations as Chrome Trace Event JSON.
+    Trace {
+        #[arg(long, default_value_t=1000, value_parser=clap::value_parser!(u32).range(1..=10000))]
+        limit: u32,
+    },
     /// Extend the current lease.
     Renew,
     /// Install a prebuilt Simulator app.
@@ -195,6 +207,8 @@ impl Owner {
 #[derive(Clone)]
 pub struct Registry {
     pub root: PathBuf,
+    db: sqlx::SqlitePool,
+    recording: bool,
 }
 fn lock(path: &Path) -> Result<File> {
     let file = File::options()
@@ -208,7 +222,7 @@ fn lock(path: &Path) -> Result<File> {
     Ok(file)
 }
 impl Registry {
-    pub fn open() -> Result<Self> {
+    pub async fn open() -> Result<Self> {
         let root = match env::var_os("SIMGLEIS_HOME") {
             Some(path) => PathBuf::from(path),
             None => PathBuf::from(env::var_os("HOME").context("missing HOME")?).join(".simgleis"),
@@ -219,60 +233,24 @@ impl Registry {
             .recursive(true)
             .mode(0o700)
             .create(&root)?;
-        Ok(Self { root })
+        Self::connect(root).await
     }
-    pub fn guard(&self) -> Result<File> {
-        let path = self.root.join("registry.lock");
-        let f = File::options()
-            .read(true)
-            .write(true)
-            .create(true)
-            .truncate(false)
-            .open(path)?;
-        f.lock()?;
-        Ok(f)
-    }
-    pub fn entries(&self) -> Result<Vec<Entry>> {
-        let mut entries = Vec::new();
-        for file in fs::read_dir(&self.root)? {
-            let path = file?.path();
-            if path.extension().is_none_or(|s| s != "json") {
-                continue;
-            }
-            let entry: Entry = serde_json::from_slice(&fs::read(&path)?)
-                .with_context(|| format!("invalid registry {}", path.display()))?;
-            ensure!(
-                entry.path(self) == path && valid_name(&entry.name),
-                "invalid registry key"
-            );
-            Uuid::parse_str(&entry.key)?;
-            if let Some(id) = &entry.udid {
-                Uuid::parse_str(id)?;
-            }
-            entries.push(entry);
-        }
-        entries.sort_by_key(|e| e.name.clone());
-        Ok(entries)
-    }
-    pub fn status(&self, owner: &Owner) -> Result<Value> {
-        let _guard = self.guard()?;
+    pub async fn status(&self, owner: &Owner) -> Result<Value> {
+        let _guard = self.guard().await?;
         let lanes = self
-            .entries()?
+            .entries()
+            .await?
             .iter()
             .map(|e| e.view(owner))
             .collect::<Vec<_>>();
         Ok(json!({"capacity":Capacity::with_count(self,lanes.len())?,"lanes":lanes,"now":now()}))
     }
-    fn find(&self, name: &str) -> Result<(Entry, File)> {
-        let _guard = self.guard()?;
-        let entry = self
-            .entries()?
-            .into_iter()
-            .find(|e| e.phase != Phase::Idle && e.name == name)
-            .context("lane not found. Run simgleis up")?;
+    async fn find(&self, name: &str) -> Result<(Entry, File)> {
+        let _guard = self.guard().await?;
+        let entry = self.named(name).await?;
         let file = entry.lock(self)?;
         // A command can update its lease atomically while we are looking it up.
-        Ok((entry.reload(self)?, file))
+        Ok((entry.reload(self).await?, file))
     }
 }
 
@@ -300,15 +278,6 @@ pub struct Entry {
     shared: bool,
 }
 impl Entry {
-    fn path(&self, reg: &Registry) -> PathBuf {
-        reg.root.join(format!("{}.json", self.key))
-    }
-    fn save(&self, reg: &Registry) -> Result<()> {
-        store::write(&self.path(reg), self)
-    }
-    fn reload(&self, reg: &Registry) -> Result<Self> {
-        Ok(serde_json::from_slice(&fs::read(self.path(reg))?)?)
-    }
     fn lock(&self, reg: &Registry) -> Result<File> {
         lock(&reg.root.join(format!("{}.lock", self.key)))
     }
@@ -327,11 +296,11 @@ impl Entry {
             "state":if self.expired(){json!("expired")}else{json!(self.phase)},
             "expires":self.expires,"shared":self.shared,"controllable":self.allowed(owner),"lease":self.lease})
     }
-    fn touch(&mut self, reg: &Registry) -> Result<()> {
+    async fn touch(&mut self, reg: &Registry) -> Result<()> {
         self.expires = now()
             .checked_add(self.ttl)
             .context("invalid lease duration")?;
-        self.save(reg)
+        self.save(reg).await
     }
     // Only use the recorded identifier after confirming the exact generated name.
     async fn verify(&self) -> Result<Option<String>> {
@@ -378,7 +347,7 @@ impl Entry {
             let id = sim(&["create", &self.sim_name(), &self.device, &self.runtime]).await?;
             Uuid::parse_str(&id)?;
             self.udid = Some(id);
-            self.save(reg)?;
+            self.save(reg).await?;
         }
         let id = self.udid.as_deref().unwrap();
         let state = self
@@ -398,7 +367,7 @@ impl Entry {
     async fn delete(&mut self, reg: &Registry) -> Result<()> {
         let state = self.verify().await?;
         self.phase = Phase::Deleting;
-        self.save(reg)?;
+        self.save(reg).await?;
         warm::drain(reg, self).await?;
         if let (Some(state), Some(id)) = (state, &self.udid) {
             if state != "Shutdown" {
@@ -406,15 +375,15 @@ impl Entry {
             }
             sim(&["delete", id]).await?;
         }
-        let _guard = reg.guard()?;
-        fs::remove_file(self.path(reg))?;
+        let _guard = reg.guard().await?;
+        self.remove(reg).await?;
         let _ = fs::remove_file(reg.root.join(format!("{}.lock", self.key)));
         Ok(())
     }
     async fn recycle(&mut self, reg: &Registry) -> Result<()> {
         let state = self.verify().await?.context("device missing")?;
         self.phase = Phase::Recycling;
-        self.save(reg)?;
+        self.save(reg).await?;
         warm::drain(reg, self).await?;
         let id = self.udid.as_deref().context("no device")?;
         if state != "Shutdown" {
@@ -422,14 +391,14 @@ impl Entry {
         }
         sim(&["erase", id]).await?;
         self.prepare(reg).await?;
-        self.idle(reg)
+        self.idle(reg).await
     }
-    fn idle(&mut self, reg: &Registry) -> Result<()> {
+    async fn idle(&mut self, reg: &Registry) -> Result<()> {
         self.name = format!("idle-{}", self.key);
         self.phase = Phase::Idle;
         self.expires = 0;
         self.shared = false;
-        self.save(reg)
+        self.save(reg).await
     }
 }
 
@@ -487,15 +456,15 @@ struct Request<'a> {
 async fn acquire(reg: &Registry, q: Request<'_>) -> Result<bool> {
     let choice = resolve(q.spec).await;
     let (mut e, _lock) = {
-        let _guard = reg.guard()?;
-        let mut entries = reg.entries()?;
+        let _guard = reg.guard().await?;
+        let mut entries = reg.entries().await?;
         let existing = entries
             .iter()
             .position(|e| e.phase != Phase::Idle && e.name == q.name);
         let (mut e, file) = if let Some(i) = existing {
             let old = entries.swap_remove(i);
             let f = old.lock(reg)?;
-            let e = old.reload(reg)?;
+            let e = old.reload(reg).await?;
             ensure!(
                 e.owner == *q.owner,
                 "lane belongs to another worktree or agent"
@@ -524,7 +493,7 @@ async fn acquire(reg: &Registry, q: Request<'_>) -> Result<bool> {
             let mut e = if q.warm.is_none() && !idle.is_empty() {
                 idle.pop().unwrap()
             } else {
-                Capacity::read(reg)?.require()?;
+                Capacity::read(reg).await?.require()?;
                 Entry {
                     key: Uuid::new_v4().to_string(),
                     name: String::new(),
@@ -560,7 +529,7 @@ async fn acquire(reg: &Registry, q: Request<'_>) -> Result<bool> {
             e.shared = share;
         }
         e.phase = Phase::Preparing;
-        e.touch(reg)?;
+        e.touch(reg).await?;
         (e, file)
     };
     e.prepare(reg).await.with_context(|| {
@@ -570,10 +539,10 @@ async fn acquire(reg: &Registry, q: Request<'_>) -> Result<bool> {
         )
     })?;
     if q.warm.is_some() {
-        e.idle(reg)?;
+        e.idle(reg).await?;
     } else {
         e.phase = Phase::Ready;
-        e.touch(reg)?;
+        e.touch(reg).await?;
         println!("{}", e.view(q.owner));
     }
     Ok(true)
@@ -581,8 +550,8 @@ async fn acquire(reg: &Registry, q: Request<'_>) -> Result<bool> {
 
 async fn prune(reg: &Registry, idle: bool, expired: bool) -> Result<()> {
     let keys = {
-        let _guard = reg.guard()?;
-        reg.entries()?
+        let _guard = reg.guard().await?;
+        reg.entries().await?
     };
     let mut failed = false;
     for old in keys {
@@ -590,15 +559,15 @@ async fn prune(reg: &Registry, idle: bool, expired: bool) -> Result<()> {
             continue;
         }
         let (mut e, _lock) = {
-            let _guard = reg.guard()?;
-            if !old.path(reg).exists() {
+            let _guard = reg.guard().await?;
+            if reg.get(&old.key).await?.is_none() {
                 continue;
             }
             let Ok(lock) = old.lock(reg) else {
                 eprintln!("Skipping busy device {}", old.name);
                 continue;
             };
-            let e = old.reload(reg)?;
+            let e = old.reload(reg).await?;
             if e.lease != old.lease || !(idle && e.phase == Phase::Idle || expired && e.expired()) {
                 continue;
             }
@@ -622,7 +591,9 @@ async fn input(reg: &Registry, entry: &Entry, id: &str, op: &Action) -> Result<O
             "coordinates must be in [0,1]"
         );
     }
-    let mut h = warm::connect(reg, entry, id).await?;
+    let mut h = reg
+        .stage(&entry.name, "connect-helper", warm::connect(reg, entry, id))
+        .await?;
     let expected = match op {
         Action::Tap {
             x,
@@ -630,7 +601,8 @@ async fn input(reg: &Registry, entry: &Entry, id: &str, op: &Action) -> Result<O
             wait_for,
             raw,
         } => {
-            h.tap_point([*x, *y], *raw).await?;
+            reg.stage(&entry.name, "dispatch-tap", h.tap_point([*x, *y], *raw))
+                .await?;
             wait_for
         }
         Action::TapId {
@@ -672,8 +644,8 @@ pub struct LiveSource {
 }
 
 impl LiveSource {
-    pub fn current(&self, reg: &Registry, owner: &Owner) -> bool {
-        self.entry.reload(reg).is_ok_and(|e| {
+    pub async fn current(&self, reg: &Registry, owner: &Owner) -> bool {
+        self.entry.reload(reg).await.is_ok_and(|e| {
             e.name == self.entry.name
                 && e.lease == self.entry.lease
                 && e.udid == self.entry.udid
@@ -687,13 +659,19 @@ pub async fn live_source(
     owner: &Owner,
     name: &str,
     lease: &str,
+    screens: &Screens,
 ) -> Result<LiveSource> {
-    let (entry, _lock) = reg.find(name)?;
+    let (entry, _lock) = reg.find(name).await?;
     ensure!(
         entry.name == name && entry.lease == lease && entry.allowed(owner),
         "stale or inaccessible lease"
     );
-    let id = entry.ready_id().await?.to_owned();
+    let devices = screens.devices().await?;
+    ensure!(
+        entry.verify_in(&devices)?.as_deref() == Some("Booted"),
+        "simulator unavailable. Resume with up"
+    );
+    let id = entry.udid.clone().context("missing device")?;
     let helper = warm::connect(reg, &entry, &id).await?;
     ensure!(helper.video, "no stream advertised");
     Ok(LiveSource {
@@ -710,21 +688,21 @@ pub async fn web_action(
     lease: &str,
     op: Action,
 ) -> Result<Vec<u8>> {
-    let (mut e, _lock) = reg.find(name)?;
+    let (mut e, _lock) = reg.find(name).await?;
     ensure!(
         e.name == name && e.lease == lease && e.allowed(owner),
         "stale or inaccessible lease"
     );
-    let id = e.ready_id().await?;
+    let id = reg.stage(name, "verify-device", e.ready_id()).await?;
     let result = input(reg, &e, id, &op).await?;
     if matches!(op, Action::Tap { .. }) {
-        e.touch(reg)?;
+        e.touch(reg).await?;
     }
     Ok(result.unwrap_or_else(|| "{}".into()).into_bytes())
 }
 
 async fn operate(reg: &Registry, owner: &Owner, name: &str, op: Action) -> Result<()> {
-    let (mut e, _lock) = reg.find(name)?;
+    let (mut e, _lock) = reg.find(name).await?;
     ensure!(
         e.name == name && e.owner == *owner,
         "lane belongs to another worktree or agent"
@@ -741,7 +719,7 @@ async fn operate(reg: &Registry, owner: &Owner, name: &str, op: Action) -> Resul
         e.phase == Phase::Ready && !e.expired(),
         "lease expired or unavailable. Run up"
     );
-    let id = e.ready_id().await?;
+    let id = reg.stage(name, "verify-device", e.ready_id()).await?;
     match &op {
         Action::Renew => {}
         Action::Install { app } => {
@@ -778,7 +756,7 @@ async fn operate(reg: &Registry, owner: &Owner, name: &str, op: Action) -> Resul
         }
         _ => bail!("invalid lane command"),
     }
-    e.touch(reg)?;
+    e.touch(reg).await?;
     if matches!(op, Action::Renew) {
         println!("{}", e.view(owner));
     }
@@ -786,14 +764,44 @@ async fn operate(reg: &Registry, owner: &Owner, name: &str, op: Action) -> Resul
 }
 
 pub async fn dispatch(op: Action, sel: Selector, abort: watch::Receiver<bool>) -> Result<bool> {
-    let reg = Registry::open()?;
+    let reg = Registry::open().await?;
     let owner = Owner::current(&sel)?;
     let name = owner.name(&sel)?;
+    if let Action::Stats { limit } | Action::Trace { limit } = op {
+        let history = reg
+            .history(
+                sel.lane.as_deref(),
+                limit,
+                matches!(op, Action::Trace { .. }),
+            )
+            .await?;
+        println!("{}", serde_json::to_string_pretty(&history)?);
+        return Ok(true);
+    }
+    reg.measure(
+        &name,
+        "cli",
+        op.label(),
+        execute(reg.clone(), owner, &name, op, abort),
+    )
+    .await
+}
+
+async fn execute(
+    reg: Registry,
+    owner: Owner,
+    name: &str,
+    op: Action,
+    abort: watch::Receiver<bool>,
+) -> Result<bool> {
     match op {
         Action::Dashboard { port, view_only } => {
             dashboard::serve(reg, owner, port, view_only, abort).await?
         }
-        Action::Status => println!("{}", serde_json::to_string_pretty(&reg.status(&owner)?)?),
+        Action::Status => println!(
+            "{}",
+            serde_json::to_string_pretty(&reg.status(&owner).await?)?
+        ),
         Action::Pool {
             action: Pool::Drain,
         } => prune(&reg, true, false).await?,
@@ -821,7 +829,7 @@ pub async fn dispatch(op: Action, sel: Selector, abort: watch::Receiver<bool>) -
                     break;
                 }
             }
-            println!("{}", reg.status(&owner)?);
+            println!("{}", reg.status(&owner).await?);
         }
         Action::Up {
             spec,
@@ -833,7 +841,7 @@ pub async fn dispatch(op: Action, sel: Selector, abort: watch::Receiver<bool>) -
                 &reg,
                 Request {
                     owner: &owner,
-                    name: &name,
+                    name,
                     spec: &spec,
                     ttl,
                     share: (share || private).then_some(share),
@@ -842,7 +850,7 @@ pub async fn dispatch(op: Action, sel: Selector, abort: watch::Receiver<bool>) -
             )
             .await?;
         }
-        _ => operate(&reg, &owner, &name, op).await?,
+        _ => operate(&reg, &owner, name, op).await?,
     }
     Ok(true)
 }
