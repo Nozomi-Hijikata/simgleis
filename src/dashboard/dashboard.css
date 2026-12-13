@@ -647,3 +647,19 @@ body.focus #gridTools {
     max-height: 170px;
   }
 }
+#fps {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  background: #172337df;
+  color: white;
+  border-radius: 6px;
+  padding: 3px 8px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+#repeat.active {
+  background: #a13d19;
+  border-color: #a13d19;
+}

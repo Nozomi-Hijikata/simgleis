@@ -40,7 +40,7 @@
         <select
           id="rate"
           aria-label="Grid auto-refresh interval"
-          title="How often to refresh Grid screenshots"
+          title="Stream visible devices (L) or refresh screenshots"
           hidden
         >
           <option id="liveGrid" value="-1">Live</option>
@@ -104,7 +104,14 @@
         <div class="bar panel">
           <h2>Device screen</h2>
           <nav>
-            <button id="live" aria-pressed="false" hidden>Live</button>
+            <button
+              id="live"
+              title="Toggle live video (L)"
+              aria-pressed="false"
+              hidden
+            >
+              Live
+            </button>
             <button
               id="follow"
               aria-pressed="false"
@@ -121,12 +128,26 @@
             >
               Tap mode
             </button>
+            <button
+              id="repeat"
+              hidden
+              aria-pressed="false"
+              title="Keep tap mode active across clicks (Shift+T)"
+            >
+              Repeat taps
+            </button>
           </nav>
         </div>
         <div id="stage">
           <div id="empty">Select a ready lane to view its screen.</div>
+          <span id="fps" hidden title="Frames decoded per second"></span>
           <span id="feedback" hidden></span>
-          <img id="screen" alt="Simulator screenshot" hidden />
+          <img
+            draggable="false"
+            id="screen"
+            alt="Simulator screenshot"
+            hidden
+          />
         </div>
         <div id="message" role="status">Waiting for the local runner.</div>
         <small id="timing" hidden></small>
@@ -141,5 +162,6 @@
       </aside>
     </div>
   </main>
+  <script src="/live.js" defer></script>
   <script src="/dashboard.js" defer></script>
 </html>

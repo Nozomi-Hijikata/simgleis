@@ -19,12 +19,12 @@ lane=buyer-demo-8ce0b6-1
 tap() { "$binary" tap --lane "$lane" .5 .5; }
 tap
 tap
-[[ $(grep -c '^tap ' events) == 4 && $(grep -c '^socket ' events) == 1 ]]
+[[ $(grep -c '^tap ' events) == 6 && $(grep -c '^socket ' events) == 1 ]]
 touch drop
 if tap 2>error; then exit 1; fi
 grep -q 'not confirmed' error
 rm drop
-[[ $(grep -c '^tap ' events) == 5 ]]
+[[ $(grep -c '^tap ' events) == 7 ]]
 tap
 [[ $(grep -c '^socket ' events) == 2 ]]
 touch reject
@@ -38,4 +38,4 @@ wait "$child" || :
 child=$!
 read_url
 node "$repo/tests/live.mjs" "$binary" buyer-demo-8ce0b6-0 view-only
-echo 'Dashboard checks passed'
+echo "Dashboard checks passed"

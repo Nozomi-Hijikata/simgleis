@@ -58,33 +58,101 @@ async fn subscribe(app: &App, socket: &mut WebSocket) -> Result<()> {
         .context("closed")??;
     let sub: Subscription = serde_json::from_str(msg.to_text()?)?;
     ensure!(sub.token == app.token, "invalid subscription");
-    let source = live_source(&app.reg, &app.owner, &sub.name, &sub.lease).await?;
-    let mut body = timeout(Duration::from_secs(5), stream(&source)).await??;
-    let mut poll = interval(Duration::from_millis(250));
-    let mut buffer = Frames::default();
+    let slot = app.feeds.slot(sub.name.clone(), sub.lease.clone()).await;
+    let feed = slot.get_or_try_init(|| Feed::start(app, sub)).await?;
+    ensure!(feed.source.current(&app.reg, &app.owner), "inactive lease");
+    let mut frames = feed.frames.clone();
     let mut ready = true;
-    let mut latest = None;
+    let mut pending = !frames.borrow().is_empty();
     loop {
+        if ready && pending {
+            // Never hold a watch borrow across a slow WebSocket write.
+            frames.has_changed()?;
+            let frame = frames.borrow_and_update().clone();
+            timeout(Duration::from_secs(2), socket.send(Message::Binary(frame))).await??;
+            ready = false;
+            pending = false;
+        }
         tokio::select! {
-            _ = poll.tick() => ensure!(source.current(&app.reg, &app.owner), "inactive lease"),
             message = socket.recv() => match message {
                 Some(Ok(Message::Text(t))) if t == "next" => ready = true,
                 _ => break,
             },
+            changed = frames.changed() => {
+                changed?;
+                pending = true;
+            }
+        }
+    }
+    Ok(())
+}
+
+// Only connected subscribers retain a slot. Concurrent opens for one lease
+// share startup without serializing unrelated devices behind the helper.
+type Slot = tokio::sync::OnceCell<Feed>;
+type Slots = std::collections::HashMap<(String, String), std::sync::Weak<Slot>>;
+
+#[derive(Default)]
+pub(super) struct Feeds(tokio::sync::Mutex<Slots>);
+
+impl Feeds {
+    async fn slot(&self, name: String, lease: String) -> Arc<Slot> {
+        let mut slots = self.0.lock().await;
+        slots.retain(|_, v| v.strong_count() > 0);
+        let weak = slots.entry((name, lease)).or_default();
+        if let Some(slot) = weak.upgrade() {
+            return slot;
+        }
+        let slot = Arc::new(Slot::new());
+        *weak = Arc::downgrade(&slot);
+        slot
+    }
+}
+
+struct Feed {
+    source: Arc<LiveSource>,
+    frames: watch::Receiver<Bytes>,
+}
+
+impl Feed {
+    async fn start(app: &App, sub: Subscription) -> Result<Self> {
+        let source = Arc::new(live_source(&app.reg, &app.owner, &sub.name, &sub.lease).await?);
+        let body = timeout(Duration::from_secs(5), stream(&source)).await??;
+        let (tx, frames) = watch::channel(Bytes::new());
+        tokio::spawn(publish(
+            app.reg.clone(),
+            app.owner.clone(),
+            source.clone(),
+            body,
+            tx,
+        ));
+        Ok(Self { source, frames })
+    }
+}
+
+async fn publish(
+    reg: Registry,
+    owner: Owner,
+    source: Arc<LiveSource>,
+    mut body: hyper::body::Incoming,
+    tx: watch::Sender<Bytes>,
+) -> Result<()> {
+    let mut poll = interval(Duration::from_millis(250));
+    let mut buffer = Frames::default();
+    loop {
+        tokio::select! {
+            biased;
+            _ = tx.closed() => break,
+            _ = poll.tick() => ensure!(source.current(&reg, &owner), "inactive lease"),
             chunk = body.frame() => {
                 let Some(chunk) = chunk else { break };
                 if let Ok(data) = chunk?.into_data() {
                     buffer.data.extend_from_slice(&data);
-                    // Continue draining the helper while the browser decodes.
                     while let Some(jpeg) = buffer.pop()? {
-                        latest = Some(jpeg);
+                        tx.send_replace(jpeg);
                     }
                 }
             }
-        }
-        if ready && let Some(jpeg) = latest.take() {
-            timeout(Duration::from_secs(2), socket.send(Message::Binary(jpeg))).await??;
-            ready = false;
         }
     }
     Ok(())
@@ -146,9 +214,14 @@ impl Frames {
             part.starts_with(&[255, 216]) && part.ends_with(&[255, 217]),
             "invalid JPEG"
         );
+        self.size = None;
+        // The common case ends on a JPEG boundary, optionally followed by CRLF.
+        if matches!(&self.data[size..], [] | [13, 10]) {
+            self.data.truncate(size);
+            return Ok(Some(Bytes::from(std::mem::take(&mut self.data))));
+        }
         let jpeg = Bytes::copy_from_slice(part);
         self.data.drain(..size);
-        self.size = None;
         Ok(Some(jpeg))
     }
 }

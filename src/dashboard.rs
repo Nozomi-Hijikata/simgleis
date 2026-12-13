@@ -18,6 +18,7 @@ use uuid::Uuid;
 
 #[derive(Clone)]
 struct App {
+    feeds: Arc<live::Feeds>,
     screens: Arc<Screens>,
     reg: Registry,
     owner: Owner,
@@ -188,10 +189,20 @@ pub async fn serve(
                 )
             }),
         )
+        .route(
+            "/live.js",
+            get(async || {
+                asset(
+                    "text/javascript; charset=utf-8",
+                    include_str!("dashboard/live.js"),
+                )
+            }),
+        )
         .route("/api", post(api))
         .route("/live", get(live::open))
         .with_state(App {
             abort: abort.clone(),
+            feeds: Arc::default(),
             screens: Arc::new(Screens::new()),
             reg,
             owner,

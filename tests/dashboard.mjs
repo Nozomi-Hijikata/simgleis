@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync, unlinkSync } from "node:fs";
 import { chromium } from "playwright";
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
@@ -147,7 +147,32 @@ try {
   await page.click("#screen");
   await page.locator("#message").filter({ hasText: "Tap sent" }).waitFor();
   assert.match(await page.textContent("#timing"), /Dispatch [0-9]+ ms$/);
-  await page.click("#live");
+  await page.waitForSelector("#fps");
+  assert.match(await page.textContent("#fps"), /^\d+ fps$/);
+  await page.keyboard.press("Shift+T");
+  assert.equal(await page.getAttribute("#repeat", "aria-pressed"), "true");
+  for (let i = 0; i < 2; i++) {
+    await page.click("#screen");
+    await page
+      .locator("#message")
+      .filter({ hasText: "Repeat taps active" })
+      .waitFor();
+  }
+  await page.keyboard.press("Escape");
+  assert.equal(await page.getAttribute("#repeat", "aria-pressed"), "false");
+  assert(await page.isVisible("#screen"));
+  await page.click("#repeat");
+  writeFileSync("disconnect", "");
+  await page.locator("#empty").filter({ hasText: "Reconnecting" }).waitFor();
+  unlinkSync("disconnect");
+  await page.waitForSelector("#screen");
+  assert.equal(await page.getAttribute("#repeat", "aria-pressed"), "false");
+  await page.click("#screen");
+  await page.click("#repeat");
+  await page.keyboard.press("ArrowRight");
+  await page.waitForSelector("#screen");
+  assert.equal(await page.getAttribute("#repeat", "aria-pressed"), "false");
+  await page.keyboard.press("l");
   await page.waitForSelector("#screen");
   assert.equal(await page.getAttribute("#live", "aria-pressed"), "false");
   assert.deepEqual(errors, []);

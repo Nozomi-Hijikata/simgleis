@@ -40,6 +40,24 @@ if (mode === "view-only") {
   await once(ws, "open");
   ws.send(JSON.stringify({ name, token, lease }));
   await once(ws, "message");
+  const streams = () =>
+    readFileSync("events", "utf8")
+      .split("\n")
+      .filter((line) => line.startsWith("stream ")).length;
+  const before = streams();
+  const other = connect();
+  await once(other, "open");
+  other.send(JSON.stringify({ name, token, lease }));
+  await once(other, "message");
+  other.send("next");
+  await once(other, "message");
+  assert.equal(
+    streams(),
+    before,
+    "a second viewer opened another upstream stream",
+  );
+  other.close();
+  await once(other, "close");
   await delay(300);
   assert.equal(frames, 1);
   ws.send("next");

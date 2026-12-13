@@ -19,6 +19,7 @@ const server = createServer((req, res) => {
   const data = readFileSync(process.env.TEST_JPEG);
   event("stream");
   const timer = setInterval(() => {
+    if (existsSync("disconnect")) return res.destroy();
     res.write(
       "--frame\r\nContent-Type: image/jpeg\r\nContent-Length: " +
         data.length +
