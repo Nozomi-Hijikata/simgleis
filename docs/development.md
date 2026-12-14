@@ -74,7 +74,7 @@ Run `just docs-check` to check local Markdown links, client configuration syntax
 ### Focused reruns
 
 ```sh
-cargo test --locked --bin simgleis batch::plan
+cargo test --locked -p batch plan
 cargo test --locked --test integration registry::migrate_registry
 cargo test --locked --test integration input::
 cargo build --locked

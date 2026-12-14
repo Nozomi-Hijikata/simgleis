@@ -9,14 +9,14 @@ Build a single Rust CLI with Cargo. Use Tokio for asynchronous child processes, 
 | Location | Responsibility |
 | --- | --- |
 | [main.rs](../src/main.rs) | Parse the command, choose a runtime and handle shutdown. |
-| [daemon.rs](../src/daemon.rs) and [actors.rs](../src/actors.rs) | Start a registry-scoped runtime, handle local connections and schedule bounded per-lane work. |
+| [daemon.rs](../src/daemon.rs) and [actors.rs](../crates/runtime/src/actors.rs) | Start a registry-scoped runtime, handle local connections and schedule bounded per-lane work. |
 | [mcp.rs](../src/mcp.rs) | Validate JSON-RPC tools, correlate concurrent requests and map typed actions to results. |
-| [batch](../src/batch/) | Validate plans, schedule disposable workers and recover interrupted runs from journals. |
-| [lanes](../src/lanes/) | Own persistent devices and leases. The CLI schema and dispatch, lifecycle transitions, device operations, SQLx storage, metrics, snapshots and helper supervision each have their own module. |
+| [batch](../crates/batch/) | Validate plans, schedule disposable workers and recover interrupted runs from journals. |
+| [lanes](../crates/runtime/src/lanes/) | Own persistent devices and leases. The CLI schema and dispatch, lifecycle transitions, device operations, SQLx storage, metrics, snapshots and helper supervision each have their own module. |
 | [driver](../crates/driver/) and [serve-sim](../crates/serve-sim/) | Manage external processes, serve-sim helpers, accessibility targeting and input transport. |
 | [protocol.rs](../crates/protocol/src/lib.rs) | Define dashboard requests, input commands and catalog types shared with TypeScript. |
 | [dashboard](../src/dashboard/) | Serve the console, route API calls and relay video. |
-| [capacity.rs](../src/capacity.rs) | Share admission and memory limits across batch and persistent devices. |
+| [capacity.rs](../crates/runtime/src/capacity.rs) | Share admission and memory limits across batch and persistent devices. |
 | [atomic.rs](../crates/store/src/atomic.rs) and [protocol](../crates/protocol/src/lib.rs) | Write JSON atomically and validate names shared by both execution modes. |
 
 ## Interactive execution

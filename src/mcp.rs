@@ -2,11 +2,11 @@
 //! Installation accepts Simulator apps under the working directory or Xcode DerivedData.
 mod guidance;
 
-use crate::{
+use anyhow::{Context, Result, bail, ensure};
+use runtime::{
     actors::Actors,
     lanes::{Action, Owner, OwnerExt, Registry, Selector, dispatch},
 };
-use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Value, json};
 use std::{
     collections::HashMap,
@@ -223,13 +223,13 @@ fn parse(params: &Value) -> Result<Action> {
             }
         }
         "sequence" => Action::Sequence {
-            steps: crate::lanes::sequence::Sequence::parse(args["steps"].clone())?,
+            steps: runtime::lanes::sequence::Sequence::parse(args["steps"].clone())?,
         },
         "status" => Action::Status,
         "graph" => Action::Graph,
         "renew" => Action::Renew { watch: false },
         "up" => Action::Up {
-            spec: crate::lanes::Spec {
+            spec: runtime::lanes::Spec {
                 device: args["device"].as_str().map(str::to_owned),
                 runtime: args["runtime"].as_str().map(str::to_owned),
             },

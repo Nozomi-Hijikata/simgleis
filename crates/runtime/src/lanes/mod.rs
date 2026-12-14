@@ -4,7 +4,7 @@ mod agent;
 mod checkpoint;
 mod cli;
 mod database;
-pub(crate) mod dispatch;
+pub mod dispatch;
 mod feed;
 mod history;
 mod lifecycle;
@@ -13,12 +13,12 @@ mod metrics;
 mod operations;
 mod screens;
 mod semantic;
-pub(crate) mod sequence;
+pub mod sequence;
 
-pub(crate) mod warm;
+pub mod warm;
 
 pub use cli::{Action, Selector, Spec};
-pub use dispatch::dispatch;
+pub use history::Summary;
 #[cfg(feature = "dashboard")]
 pub use operations::{LiveSource, live_source, web_action};
 #[cfg(feature = "dashboard")]
@@ -45,7 +45,7 @@ fn now() -> u64 {
         .as_secs()
 }
 pub use protocol::Owner;
-pub(crate) trait OwnerExt: Sized {
+pub trait OwnerExt: Sized {
     fn current(sel: &Selector) -> Result<Self>;
     fn name(&self, sel: &Selector) -> Result<String>;
 }
@@ -92,15 +92,15 @@ impl OwnerExt for Owner {
 pub struct Registry {
     pub root: PathBuf,
     store: store::Database<Entry>,
-    pub(crate) limits: Option<crate::capacity::Limits>,
-    pub(crate) recording: bool,
-    pub(crate) shutdown: Option<tokio::sync::watch::Receiver<bool>>,
+    pub limits: Option<crate::capacity::Limits>,
+    pub recording: bool,
+    pub shutdown: Option<tokio::sync::watch::Receiver<bool>>,
 
     feeds: feed::Feeds,
     graph_ready: std::sync::Arc<tokio::sync::OnceCell<()>>,
 
     local: warm::Sessions,
-    pub(crate) actors: crate::actors::Actors,
+    pub actors: crate::actors::Actors,
 }
 fn lock(path: &Path) -> Result<File> {
     let file = File::options()
@@ -114,7 +114,7 @@ fn lock(path: &Path) -> Result<File> {
     Ok(file)
 }
 impl Registry {
-    pub(crate) fn root() -> Result<PathBuf> {
+    pub fn root() -> Result<PathBuf> {
         let root = match env::var_os("SIMGLEIS_HOME") {
             Some(path) => PathBuf::from(path),
             None => PathBuf::from(env::var_os("HOME").context("missing HOME")?).join(".simgleis"),
@@ -194,7 +194,7 @@ impl Entry {
     fn sim_name(&self) -> String {
         format!("simgleis-live-{}", self.key)
     }
-    pub(crate) fn remaining(&self) -> Option<std::time::Duration> {
+    pub fn remaining(&self) -> Option<std::time::Duration> {
         if self.phase == Phase::Idle {
             return None;
         }

@@ -20,7 +20,7 @@ enum Step {
 pub struct Sequence(Vec<Step>);
 
 impl Sequence {
-    pub(crate) fn parse(value: Value) -> Result<Self> {
+    pub fn parse(value: Value) -> Result<Self> {
         let steps: Self = serde_json::from_value(value).context("invalid sequence")?;
         steps.validate()?;
         Ok(steps)

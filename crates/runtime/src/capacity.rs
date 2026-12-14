@@ -9,13 +9,13 @@ use std::{
 
 pub use protocol::Capacity;
 #[derive(Clone, Copy, Serialize, serde::Deserialize)]
-pub(crate) struct Limits {
+pub struct Limits {
     maximum: usize,
     per_lane_mb: usize,
     reserve_mb: usize,
 }
 impl Limits {
-    pub(crate) fn current() -> Result<Self> {
+    pub fn current() -> Result<Self> {
         Ok(Self {
             maximum: setting("SIMGLEIS_MAX_LANES", 4)?,
             per_lane_mb: setting("SIMGLEIS_LANE_MB", 1536)?,
@@ -139,7 +139,7 @@ impl Batch {
         }
         Ok(slots)
     }
-    pub fn len(&self) -> usize {
+    pub fn slots(&self) -> usize {
         self.0.len()
     }
 }

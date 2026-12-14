@@ -23,7 +23,7 @@ impl Registry {
             recording: env::var_os("SIMGLEIS_STATS").is_none_or(|v| v != "0"),
         })
     }
-    pub(crate) fn changes(&self) -> tokio::sync::broadcast::Receiver<Option<String>> {
+    pub fn changes(&self) -> tokio::sync::broadcast::Receiver<Option<String>> {
         self.store.changes()
     }
     pub async fn guard(&self) -> Result<File> {

@@ -43,14 +43,16 @@ pub struct Screens {
 }
 
 #[cfg(feature = "dashboard")]
-impl Screens {
-    pub fn new() -> Self {
+impl Default for Screens {
+    fn default() -> Self {
         Self {
             slots: Semaphore::new(4),
             startup: Semaphore::new(4),
         }
     }
-
+}
+#[cfg(feature = "dashboard")]
+impl Screens {
     pub(super) async fn devices(&self) -> Result<Arc<Value>> {
         inventory().await
     }

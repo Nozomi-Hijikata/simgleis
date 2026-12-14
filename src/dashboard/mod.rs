@@ -2,7 +2,6 @@ mod api;
 mod assets;
 mod control;
 mod live;
-use crate::lanes::{Owner, Registry, Screens};
 use anyhow::Result;
 use axum::{
     Router,
@@ -11,6 +10,7 @@ use axum::{
     response::{Html, IntoResponse, Response},
     routing::{get, post},
 };
+use runtime::lanes::{Owner, Registry, Screens};
 use serde::Deserialize;
 use std::sync::Arc;
 use tokio::{net::TcpListener, sync::watch};
@@ -19,7 +19,7 @@ use uuid::Uuid;
 #[derive(Clone)]
 struct App {
     updates: watch::Sender<serde_json::Value>,
-    leases: watch::Sender<Vec<crate::lanes::Entry>>,
+    leases: watch::Sender<Vec<runtime::lanes::Entry>>,
     feeds: Arc<live::Feeds>,
     screens: Arc<Screens>,
     reg: Registry,
@@ -117,7 +117,7 @@ pub async fn serve(
             leases,
             abort: abort.clone(),
             feeds: Arc::default(),
-            screens: Arc::new(Screens::new()),
+            screens: Arc::default(),
             reg,
             owner,
             token,
