@@ -18,6 +18,27 @@ These commands use isolated simulator doubles on every platform. They time a per
 
 Each run writes raw round times, p50/p95/p99 in milliseconds, mean response bytes and the number of external tool double invocations during measured rounds to `build/mcp.*/report.json`. Bun reports CPU microseconds and peak RSS for the MCP child over its lifetime, including warm-up. A separately started daemon is outside those resource counters. Compare wall times on the same host. Use native input benchmarks to assess Simulator latency.
 
+## Native driver regression checks
+
+```sh
+just bench-native-grid
+BENCH_SAMPLES=20 just bench-native
+just bench-native-compare build/native.OLD/report.json build/native.NEW/report.json
+```
+
+**Every host.** `just test` runs the same grid budgets as `just bench-native-grid`. These synthetic layouts count visited points on a 402 × 874 point screen and compare ordered hits against all 351 points. Empty, toolbar, keyboard and dense layouts allow at most 175, 210, 240 and 351 probes. Tests also verify expansion into previously skipped rows, duplicate suppression and the 600-point cap. The portable benchmark tests inject invalid reports and regressions into the [comparison script](../scripts/native-check.jq).
+
+**Apple Silicon.** `just bench-native` builds the release binary and a disposable buyer app with Xcode. It needs one free lane and jq. The script uses direct execution to keep other daemon sessions out of the measurement. It releases its own lane on exit. Use `BENCH_DEVICE` and `BENCH_RUNTIME` to pin identifiers. The default is 10 samples, with a supported range of 5–100. Use at least 20 for p95 comparisons.
+
+1. Warm the Rust worker once per mode. Check that a missing ID still triggers hit testing.
+2. Alternate adaptive and exhaustive reads on the same unchanged app. Check the exact normalized result, masking only clock labels in the status bar. Record tree walk time, grid time, total wall time and actual hit tests. Grid time includes final normalization. Check a fresh presence-only read for the existing button with zero hit tests.
+3. Open two subscribers to one Live feed. Measure first JPEG time separately. For each 40 ms tap, record dispatch completion, the first changed JPEG observed after dispatch and verification of the exact next counter. A frame can show a pressed state before the app updates. Counter verification establishes the effect. The benchmark never repeats a failed tap.
+4. Inspect `build/native.*/report.json` and `load.txt`. No screen contents are saved in the report. Each pair must agree, all taps must be verified and adaptive probes must stay within 65% of exhaustive probes on this fixture. The process exits nonzero on failure.
+
+**Comparison.** Use clean revisions on the same Mac under comparable load. The comparator requires matching OS and architecture, Xcode, device type, runtime and sample count. It recomputes nearest-rank p50 and p95 from the raw samples. Any increase in either probe percentile fails. A timing percentile fails above 1.2 times its baseline plus 5 ms. These are review thresholds for this benchmark. Repeat a failing comparison with alternating revisions to distinguish host contention from a persistent change. The first Live frame is a single cold measurement outside the percentile gate.
+
+For the complete agent path, also run [the MCP loop](#end-to-end-agent-loop). It includes command scheduling, lease checks, AX targeting and the returned observation. A presence-only sample cannot substitute for this measurement.
+
 ## End-to-end agent loop
 
 ```sh
