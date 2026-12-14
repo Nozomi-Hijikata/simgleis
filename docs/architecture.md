@@ -25,7 +25,7 @@ CLI and MCP share typed Rust actions. MCP caches its worktree identity and schem
 
 One runtime owns a SQLx pool and per-lane FIFO workers. Workers retire when their callers finish. The dashboard joins the same FIFO as CLI and MCP commands for lane operations. A standalone wait reserves one turn per probe. Screenshot reads take a short turn to check the lane, then revalidate after capture. Video only needs a turn at startup. Independent processes coordinate through device locks. Each active helper keeps its input channel in a supervisor task. Direct clients can attach to the same endpoint or start a separate supervisor when needed.
 
-Overlapping device inventories share one lookup. Adjacent overlapping MCP observations of the same lane can share one response. Any intervening command on that lane breaks sharing. Completed reads expire immediately. A verified tap uses the matching accessibility tree for its response and graph. A later input always resolves its target against a fresh observation.
+Overlapping device inventories share one lookup. Adjacent overlapping MCP observations of the same lane can share one response. Any intervening command on that lane breaks sharing. Completed reads expire immediately. A verified tap uses the matching accessibility tree for its response and graph. The graph reuses the response fingerprint for the destination and for both endpoints of an unchanged transition. A later input always resolves its target against a fresh observation.
 
 ## Persistent ownership
 
