@@ -146,11 +146,12 @@ async fn input(reg: &Registry, entry: &Entry, id: &str, op: &Action) -> Result<O
         None
     };
     if let Some(identifier) = expected {
-        changed = Some(
-            h.wait_for(identifier)
-                .await
-                .context("tap sent, verification failed. Inspect before retrying")?,
-        );
+        let failure = "tap sent, verification failed. Inspect before retrying";
+        if recording.is_some() || observe {
+            changed = Some(h.wait_for(identifier).await.context(failure)?);
+        } else {
+            h.wait_present(identifier).await.context(failure)?;
+        }
     }
     if (recording.is_some() || observe)
         && let Some(before) = before

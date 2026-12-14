@@ -32,12 +32,36 @@ mod apple {
 }
 
 pub use apple::check;
+
+/// Presence is only for a yes/no assertion. It may omit hit-tested elements
+/// when the fresh tree already contains the requested normalized identifier.
+pub enum Query {
+    Adaptive,
+    Exhaustive,
+    Presence(String),
+}
+impl Query {
+    pub fn configured() -> Self {
+        if std::env::var_os("SIMGLEIS_AX_MODE").is_some_and(|m| m == "exhaustive") {
+            Self::Exhaustive
+        } else {
+            Self::Adaptive
+        }
+    }
+}
+pub struct Sample {
+    pub snapshot: Value,
+    pub probes: usize,
+    pub walk: Duration,
+    pub grid: Duration,
+}
+
 #[cfg_attr(
     not(all(target_os = "macos", target_arch = "aarch64")),
     allow(dead_code)
 )]
 enum Op {
-    Ax(std::time::Instant),
+    Ax(std::time::Instant, Query),
     Touch([f64; 2], Option<[f64; 2]>, u64),
     Type(String),
 }
@@ -47,7 +71,7 @@ enum Op {
 )]
 struct Work {
     op: Op,
-    reply: oneshot::Sender<Result<Value>>,
+    reply: oneshot::Sender<Result<Option<Sample>>>,
     _turn: OwnedMutexGuard<()>,
 }
 
@@ -81,7 +105,7 @@ impl Device {
             frames: Feed::default(),
         })
     }
-    async fn call(&self, op: Op, limit: Duration) -> Result<Value> {
+    async fn call(&self, op: Op, limit: Duration) -> Result<Option<Sample>> {
         let turn = self
             .turn
             .clone()
@@ -99,9 +123,13 @@ impl Device {
             .await
             .context("native operation timed out. Inspect before retrying")??
     }
+    pub async fn read(&self, query: Query, limit: Duration) -> Result<Sample> {
+        self.call(Op::Ax(std::time::Instant::now() + limit, query), limit)
+            .await?
+            .context("missing AX observation")
+    }
     pub async fn snapshot(&self, limit: Duration) -> Result<Value> {
-        self.call(Op::Ax(std::time::Instant::now() + limit), limit)
-            .await
+        Ok(self.read(Query::configured(), limit).await?.snapshot)
     }
     pub async fn touch(&self, from: [f64; 2], to: Option<[f64; 2]>, hold: u64) -> Result<()> {
         ensure!(

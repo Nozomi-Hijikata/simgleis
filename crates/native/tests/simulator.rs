@@ -10,17 +10,13 @@ async fn observe_and_stream() -> anyhow::Result<()> {
     for i in 0..11 {
         let start = Instant::now();
         let tree = dev.snapshot(limit).await?;
-        assert!(tree[0]["children"].is_array());
+        assert!(tree["elements"].is_array());
         if i > 0 {
             samples.push(start.elapsed().as_micros())
         } else {
-            let serde_json::Value::Array(roots) = tree else {
-                panic!("expected AX roots")
-            };
-            let snapshot = driver::normalize(roots)?;
             println!(
                 "AX elements: {}",
-                snapshot["elements"].as_array().unwrap().len()
+                tree["elements"].as_array().unwrap().len()
             );
         }
     }

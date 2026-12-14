@@ -141,8 +141,8 @@ pub(super) fn run(id: &str, rx: mpsc::Receiver<Work>, ready: oneshot::Sender<Res
             continue;
         }
         let result = autoreleasepool(|_| {
-            if let Op::Ax(deadline) = op {
-                return ax::snapshot(&dev, deadline, || reply.is_closed());
+            if let Op::Ax(deadline, query) = op {
+                return ax::snapshot(&dev, deadline, query, || reply.is_closed()).map(Some);
             }
             if client.is_none() {
                 client = Some(hid::Client::open(&dev)?);
@@ -151,13 +151,13 @@ pub(super) fn run(id: &str, rx: mpsc::Receiver<Work>, ready: oneshot::Sender<Res
             let outcome = match op {
                 Op::Touch(from, to, ms) => hid.touch(from, to, ms),
                 Op::Type(text) => hid.type_text(&text, || reply.is_closed()),
-                Op::Ax(_) => unreachable!(),
+                Op::Ax(..) => unreachable!(),
             };
             if outcome.is_err() {
                 client = None;
             }
             outcome?;
-            Ok(serde_json::Value::Null)
+            Ok(None)
         });
         drop(_turn);
         let _ = reply.send(result);

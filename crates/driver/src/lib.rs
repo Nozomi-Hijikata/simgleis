@@ -4,7 +4,7 @@ pub use device::DeviceDriver;
 mod ax;
 pub mod video;
 use anyhow::{Context, Result, ensure};
-pub use ax::normalize;
+pub use ax::{normalize, normalize_ref};
 use serde_json::Value;
 pub const NORMAL: std::time::Duration = std::time::Duration::from_secs(30);
 pub fn element_center(snap: &Value, identifier: &str) -> Result<[f64; 2]> {

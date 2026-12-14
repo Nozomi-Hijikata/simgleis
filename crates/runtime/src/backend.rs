@@ -50,13 +50,19 @@ impl DeviceDriver for Session {
     async fn snapshot(&mut self, limit: Duration) -> Result<Value> {
         match self {
             Self::Serve(h) => h.snapshot(limit).await,
-            Self::Native(h) => {
-                let Value::Array(roots) = h.snapshot(limit).await? else {
-                    bail!("expected native AX roots")
-                };
-                driver::normalize(roots)
-            }
+            Self::Native(h) => h.snapshot(limit).await,
         }
+    }
+    async fn presence_sample(&mut self, id: &str, limit: Duration) -> Result<Value> {
+        if let Self::Native(h) = self
+            && matches!(native::Query::configured(), native::Query::Adaptive)
+        {
+            return Ok(h
+                .read(native::Query::Presence(id.into()), limit)
+                .await?
+                .snapshot);
+        }
+        self.snapshot(limit).await
     }
     async fn tap_point(&mut self, p: [f64; 2], raw: bool) -> Result<()> {
         match self {

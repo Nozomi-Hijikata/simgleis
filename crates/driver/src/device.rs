@@ -22,36 +22,55 @@ pub trait DeviceDriver {
     }
 
     async fn wait_for(&mut self, id: &str) -> Result<Value> {
-        let deadline = Instant::now() + Duration::from_secs(10);
-        let mut changes = None;
-        loop {
-            let remaining = deadline.saturating_duration_since(Instant::now());
-            if remaining.is_zero() {
-                bail!("wait_timeout: {id}");
-            }
-            let snap = match self.snapshot(remaining).await {
-                Err(_) if Instant::now() >= deadline => bail!("wait_timeout: {id}"),
-                result => result?,
-            };
+        wait(self, id, false).await
+    }
+    /// Only callers that discard the snapshot can skip discovery after a match.
+    async fn wait_present(&mut self, id: &str) -> Result<()> {
+        wait(self, id, true).await.map(drop)
+    }
+    async fn presence_sample(&mut self, _id: &str, limit: Duration) -> Result<Value> {
+        self.snapshot(limit).await
+    }
+}
 
-            let elements = snap["elements"]
-                .as_array()
-                .context("expected AX elements")?;
-            if elements.iter().any(|v| v["id"] == id) {
-                anyhow::ensure!(
-                    snap["errors"].as_array().is_none_or(Vec::is_empty),
-                    "incomplete AX observation"
-                );
-                return Ok(snap);
-            }
-            changes
-                .get_or_insert_with(|| self.changes())
-                .pause(
-                    Duration::from_millis(250)
-                        .min(deadline.saturating_duration_since(Instant::now())),
-                )
-                .await;
+async fn wait(
+    driver: &mut (impl DeviceDriver + ?Sized),
+    id: &str,
+    presence: bool,
+) -> Result<Value> {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let mut changes = None;
+    loop {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            bail!("wait_timeout: {id}");
         }
+        let read = if presence {
+            driver.presence_sample(id, remaining).await
+        } else {
+            driver.snapshot(remaining).await
+        };
+        let snap = match read {
+            Err(_) if Instant::now() >= deadline => bail!("wait_timeout: {id}"),
+            result => result?,
+        };
+
+        let elements = snap["elements"]
+            .as_array()
+            .context("expected AX elements")?;
+        if elements.iter().any(|v| v["id"] == id) {
+            anyhow::ensure!(
+                snap["errors"].as_array().is_none_or(Vec::is_empty),
+                "incomplete AX observation"
+            );
+            return Ok(snap);
+        }
+        changes
+            .get_or_insert_with(|| driver.changes())
+            .pause(
+                Duration::from_millis(250).min(deadline.saturating_duration_since(Instant::now())),
+            )
+            .await;
     }
 }
 
@@ -62,12 +81,22 @@ mod tests {
     #[derive(Default)]
     struct Fixture {
         taps: usize,
+        probes: usize,
     }
     impl DeviceDriver for Fixture {
         async fn snapshot(&mut self, _: Duration) -> Result<Value> {
             Ok(json!({"screen":{"width":100,"height":100},"elements":[
                 {"id":"next","enabled":true,"frame":{"x":20,"y":30,"width":10,"height":40}},
                 {"id":format!("count.{}",self.taps)}]}))
+        }
+        async fn presence_sample(&mut self, id: &str, _: Duration) -> Result<Value> {
+            self.probes += 1;
+            let errors = if id == "incomplete" {
+                vec!["missing response"]
+            } else {
+                vec![]
+            };
+            Ok(json!({"elements":[{"id":id}],"errors":errors}))
         }
         async fn tap_point(&mut self, p: [f64; 2], raw: bool) -> Result<()> {
             assert_eq!(p, [0.25, 0.5]);
@@ -84,6 +113,16 @@ mod tests {
         fn changes(&self) -> Changes {
             Changes::new(None)
         }
+    }
+    #[tokio::test]
+    async fn only_discarded_assertions_may_use_partial_samples() {
+        let mut d = Fixture::default();
+        d.wait_present("count.0").await.unwrap();
+        assert!(d.wait_present("incomplete").await.is_err());
+        let full = d.wait_for("count.0").await.unwrap();
+        assert_eq!(full["elements"].as_array().unwrap().len(), 2);
+        d.tap_id("next").await.unwrap();
+        assert_eq!(d.probes, 2);
     }
     #[tokio::test]
     async fn contract() {

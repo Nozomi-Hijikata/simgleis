@@ -1,8 +1,10 @@
 use super::bridge::Bridge;
 use super::*;
+use crate::{Query, Sample};
 use objc2_foundation::{NSPoint, NSRect};
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
+use std::time::Instant;
 
 fn field(el: &AnyObject, name: &str) -> Option<String> {
     let v = value(el, name)?;
@@ -37,6 +39,7 @@ struct Walk {
     frames: HashSet<[i64; 4]>,
     leaves: Vec<NSRect>,
     translations: Obj,
+    probes: usize,
 }
 fn key(r: NSRect) -> [i64; 4] {
     [r.origin.x, r.origin.y, r.size.width, r.size.height].map(|x| x.round() as i64)
@@ -56,6 +59,7 @@ impl Walk {
             return None;
         }
         // SAFETY: objectAtPoint takes screen points, display zero and this walk's token.
+        self.probes += 1;
         let hit: Option<Obj> = unsafe {
             msg_send![&*self.bridge.translator,objectAtPoint:point,displayId:0u32,bridgeDelegateToken:&*self.bridge.token]
         };
@@ -125,9 +129,11 @@ impl Walk {
 
 pub(super) fn snapshot(
     device: &Obj,
-    deadline: std::time::Instant,
+    deadline: Instant,
+    query: Query,
     cancelled: impl Fn() -> bool,
-) -> Result<Value> {
+) -> Result<Sample> {
+    let start = Instant::now();
     // While an app is starting, the translator can expose a placeholder
     // without screen bounds. Only retry this read, never any preceding input.
     let mut delay = Duration::from_millis(50);
@@ -161,10 +167,35 @@ pub(super) fn snapshot(
         seen: HashMap::new(),
         frames: HashSet::new(),
         leaves: vec![],
+        probes: 0,
         translations: unsafe { msg_send![class!(NSMutableSet), new] },
     };
     let mut root = walk.node(&element, bounds, 0).context("missing AX root")?;
-    let full = std::env::var_os("SIMGLEIS_AX_MODE").is_some_and(|m| m == "exhaustive");
+    ensure!(
+        !walk.bridge.failed(),
+        "incomplete AX observation: simulator did not reply"
+    );
+    if let Query::Presence(id) = &query {
+        // Use the normalizer's exact filtering and generated paths. Full-screen
+        // wrappers must never satisfy an assertion that a regular read rejects.
+        let tree = driver::normalize_ref(std::slice::from_ref(&root))?;
+        if tree["elements"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|el| el["id"] == *id)
+        {
+            return Ok(Sample {
+                snapshot: tree,
+                probes: 0,
+                walk: start.elapsed(),
+                grid: Duration::ZERO,
+            });
+        }
+    }
+    let elapsed = start.elapsed();
+    let grid = Instant::now();
+    let full = matches!(query, Query::Exhaustive);
     let extra = crate::grid::discover(bounds.size.width, bounds.size.height, full, |x, y| {
         if cancelled() {
             return None;
@@ -176,5 +207,10 @@ pub(super) fn snapshot(
         !walk.bridge.failed(),
         "incomplete AX observation: simulator did not reply"
     );
-    Ok(Value::Array(vec![root]))
+    Ok(Sample {
+        snapshot: driver::normalize_ref(&[root])?,
+        probes: walk.probes,
+        walk: elapsed,
+        grid: grid.elapsed(),
+    })
 }
