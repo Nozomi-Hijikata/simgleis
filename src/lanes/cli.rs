@@ -53,6 +53,39 @@ impl TapTarget {
         }
     }
 }
+#[derive(Args, Default, serde::Serialize, serde::Deserialize)]
+pub struct HistoryFilter {
+    /// Only include this exact operation name.
+    #[arg(long)]
+    pub(super) operation: Option<String>,
+    /// Only include failed operations.
+    #[arg(long, conflicts_with = "succeeded")]
+    pub(super) failed: bool,
+    /// Only include successful operations.
+    #[arg(long)]
+    pub(super) succeeded: bool,
+    /// Match an exact client origin (cli, dashboard, mcp).
+    #[arg(long)]
+    pub(super) origin: Option<String>,
+    /// Match the process recording the operation.
+    #[arg(long, value_parser=clap::value_parser!(u32).range(1..))]
+    pub(super) pid: Option<u32>,
+    /// Minimum duration in milliseconds, inclusive.
+    #[arg(long)]
+    pub(super) min_ms: Option<u32>,
+    /// Include operations started in the last N seconds.
+    #[arg(long, value_parser=clap::value_parser!(u32).range(1..))]
+    pub(super) last_secs: Option<u32>,
+}
+
+#[derive(Clone, Copy, clap::ValueEnum, serde::Serialize, serde::Deserialize)]
+pub enum SortBy {
+    P95,
+    Failures,
+    Count,
+    Total,
+}
+
 #[derive(Subcommand, serde::Serialize, serde::Deserialize)]
 pub enum Action {
     /// Acquire or resume a background simulator.
@@ -77,23 +110,21 @@ pub enum Action {
     Stats {
         #[arg(long, default_value_t=1000, value_parser=clap::value_parser!(u32).range(1..=10000))]
         limit: u32,
-        /// Only include this exact operation name.
+        #[command(flatten)]
+        filter: HistoryFilter,
+        /// Combine lanes while keeping operations and origins separate.
         #[arg(long)]
-        operation: Option<String>,
-        /// Only include failed operations.
+        all_lanes: bool,
+        /// Order groups from highest to lowest, with missing values last.
         #[arg(long)]
-        failed: bool,
+        sort: Option<SortBy>,
     },
     /// Export recent operations as Chrome Trace Event JSON.
     Trace {
         #[arg(long, default_value_t=1000, value_parser=clap::value_parser!(u32).range(1..=10000))]
         limit: u32,
-        /// Only include this exact operation name.
-        #[arg(long)]
-        operation: Option<String>,
-        /// Only include failed operations.
-        #[arg(long)]
-        failed: bool,
+        #[command(flatten)]
+        filter: HistoryFilter,
     },
     /// Extend the current lease.
     Renew {

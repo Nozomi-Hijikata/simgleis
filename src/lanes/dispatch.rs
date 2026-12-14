@@ -38,26 +38,19 @@ pub async fn dispatch(op: Action, sel: Selector, abort: watch::Receiver<bool>) -
         *text = Some(s);
     }
 
-    if let Action::Stats {
-        limit,
-        operation,
-        failed,
-    }
-    | Action::Trace {
-        limit,
-        operation,
-        failed,
-    } = &op
-    {
+    if let Action::Stats { limit, filter, .. } | Action::Trace { limit, filter } = &op {
+        let report = match &op {
+            Action::Stats {
+                all_lanes, sort, ..
+            } => Some(super::history::Summary {
+                all_lanes: *all_lanes,
+                sort: *sort,
+            }),
+            _ => None,
+        };
         let history = Registry::open()
             .await?
-            .history(
-                sel.lane.as_deref(),
-                *limit,
-                matches!(op, Action::Trace { .. }),
-                operation.as_deref(),
-                *failed,
-            )
+            .history(sel.lane.as_deref(), *limit, filter, report)
             .await?;
         println!("{}", serde_json::to_string_pretty(&history)?);
         return Ok(true);

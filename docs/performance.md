@@ -38,11 +38,17 @@ The daemon is enabled by default for this workload. Set `BENCH_DAEMON=0` to meas
 simgleis stats
 simgleis stats --lane buyer --limit 200
 simgleis stats --operation tap-id --limit 100
+simgleis stats --origin mcp --last-secs 300 --all-lanes --sort p95
+simgleis trace --succeeded --min-ms 250
 simgleis trace --failed --lane buyer
 simgleis trace --lane buyer > buyer.trace.json
 ```
 
 From a checkout, `just stats` runs the same query and `just trace` writes a new file under `build/`. Both accept `--lane`, `--operation` (exact name), `--failed` and `--limit`. Filters apply before the limit. The default window is the last 1,000 completed operations, filtered by lane first. The maximum is 10,000.
+
+Use `--origin` for an exact client name, `--pid` for the recording process (often the shared daemon), `--last-secs` for start time and `--min-ms` for an inclusive duration floor. Choose either `--succeeded` or `--failed` to restrict outcomes. These filters apply to both commands before limiting rows.
+
+For `stats`, use `--all-lanes` to pool the selected samples across lanes (`lane: null`). Use `--sort p95|total|count|failures` for descending order, missing values last. Each group reports a fractional `failureRate`, `failedP95Ms` for failures alone and `totalMs` summed over both outcomes. Overlapping calls contribute independently.
 
 Statistics group by lane name, command and origin. Reusing a name includes older leases in that group. Counts include failures. Nearest-rank p50, p95, p99 and maximum durations use successful samples only and are null if every call failed. Durations cover the operation after CLI startup and registry initialization. A tap with a wait includes verification. Dashboard live-connect measures subscription setup through the helper response headers. The FPS badge measures JPEG decoding in the browser.
 
