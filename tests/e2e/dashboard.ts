@@ -53,6 +53,7 @@ try {
     page.click("#refresh"),
   ]);
   assert.equal(await images.first().getAttribute("src"), original);
+  let headerOffsets: number[] | undefined;
   for (const [width, height] of [
     [2400, 1220],
     [1440, 900],
@@ -70,6 +71,26 @@ try {
         ),
     );
     assert.equal(await images.count(), 8);
+    const offsets = await page.locator(".tile-head").evaluateAll((heads) =>
+      heads.map((head) => {
+        const bounds = head.getBoundingClientRect();
+        const left = (selector: string) =>
+          Math.round(
+            head.querySelector(selector)!.getBoundingClientRect().left -
+              bounds.left,
+          );
+        return [left('input[type="checkbox"]'), left("button.truncate")];
+      }),
+    );
+    assert.equal(offsets.length, 8);
+    headerOffsets ??= offsets[0];
+    for (const offset of offsets) {
+      assert.deepEqual(
+        offset,
+        headerOffsets,
+        "Lane controls shifted at " + width,
+      );
+    }
     assert(
       await page.evaluate(
         () =>

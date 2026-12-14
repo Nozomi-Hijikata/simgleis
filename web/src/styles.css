@@ -258,11 +258,21 @@ dialog {
   min-width: 0;
   font-weight: 620;
 }
-.tile-head span {
+.tile-head .handle {
+  display: grid;
+  place-items: center;
+  flex: 0 0 24px;
+  height: 32px;
   cursor: grab;
   color: var(--muted);
 }
-.tile-head button {
+.tile-head input[type="checkbox"] {
+  flex: 0 0 16px;
+  height: 16px;
+}
+.tile-head button.truncate {
+  display: flex;
+  min-width: 0;
   flex: 1;
   text-align: left;
   letter-spacing: -0.25px;
@@ -454,10 +464,6 @@ dialog::backdrop {
   .tile-head {
     font-size: 13px;
   }
-}
-.tile-head button.truncate {
-  display: flex;
-  min-width: 0;
 }
 .tile-head b {
   font-weight: inherit;
