@@ -1,6 +1,10 @@
-# simgleis
+<p align="center">
+  <img src="web/public/favicon.svg" width="144" alt="">
+</p>
 
-One iOS Simulator per coding agent.
+<h1 align="center">simgleis</h1>
+
+<p align="center">One iOS Simulator per coding agent.</p>
 
 Run several agents on the same Mac, give each Git worktree its own device, and watch them side by side in your browser.
 

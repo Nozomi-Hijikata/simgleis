@@ -125,15 +125,7 @@ export function App() {
       {!focus && (
         <header>
           <div className="brand">
-            <svg width="29" height="29" viewBox="0 0 32 32" fill="none" aria-hidden="true">
-              <rect width="32" height="32" rx="9" fill="var(--accent)" />
-              <path
-                d="M9 7v18m14-18v3c0 9-14 3-14 12m14-3v6"
-                stroke="white"
-                strokeWidth="3"
-                strokeLinecap="round"
-              />
-            </svg>
+            <img src="/favicon.svg" width="42" height="21" alt="" />
             simgleis
           </div>
           <span className="sub">Simulator console</span>
