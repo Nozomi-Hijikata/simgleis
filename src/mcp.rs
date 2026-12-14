@@ -24,7 +24,21 @@ fn build_tools() -> Vec<Value> {
     let wait_for = json!({"type":"string","minLength":1,"maxLength":4096,"description":"Identifier to wait for after the tap, before observing"});
     let wait_changed = json!({"type":"boolean","description":"Wait for any AX change after one tap. Mutually exclusive with waitFor."});
     let point = json!({"type":"number","minimum":0,"maximum":1});
+    let step = |key: &str, value: Value| json!({"type":"object","required":[key],"additionalProperties":false,"properties":{(key):value}});
+    let steps = json!({"type":"array","minItems":1,"maxItems":64,"items":{"oneOf":[
+        step("tapId",text.clone()),step("waitFor",text.clone()),
+        step("tap",json!({"type":"array","items":point,"minItems":2,"maxItems":2})),
+        step("swipe",json!({"type":"array","items":point,"minItems":4,"maxItems":4})),
+        step("type",json!({"type":"string","pattern":"^[ -~]+$","maxLength":1024})),
+        step("observe",json!({"const":true}))
+    ]}});
     let definitions = [
+        (
+            "sequence",
+            "Run ordered steps under one lock. Optional observe:true must be last. Stops at first error without rollback or retry.",
+            json!({"steps":steps}),
+            vec!["steps"],
+        ),
         (
             "status",
             "List simulator lanes and capacity.",
@@ -135,6 +149,7 @@ fn parse(params: &Value) -> Result<Action> {
                 })
             }
             Some("boolean") => v.is_boolean(),
+            Some("array") if k == "steps" => v.is_array(),
             Some("array") => v.as_array().is_some_and(|a| {
                 a.len() <= 64
                     && a.iter().all(|item| {
@@ -207,6 +222,9 @@ fn parse(params: &Value) -> Result<Action> {
                 no_repair_input: repair == "skip",
             }
         }
+        "sequence" => Action::Sequence {
+            steps: crate::lanes::sequence::Sequence::parse(args["steps"].clone())?,
+        },
         "status" => Action::Status,
         "graph" => Action::Graph,
         "renew" => Action::Renew { watch: false },
@@ -569,7 +587,11 @@ pub async fn serve(sel: Selector, mut abort: watch::Receiver<bool>) -> Result<()
         };
         let input = matches!(
             action,
-            Action::Tap { .. } | Action::TapId { .. } | Action::Swipe { .. } | Action::Type { .. }
+            Action::Sequence { .. }
+                | Action::Tap { .. }
+                | Action::TapId { .. }
+                | Action::Swipe { .. }
+                | Action::Type { .. }
         );
         let (tx, rx) = watch::channel(false);
         let route = if matches!(action, Action::Status | Action::Wait { .. }) {

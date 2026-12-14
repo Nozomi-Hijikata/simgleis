@@ -135,6 +135,7 @@ async fn input(reg: &Registry, entry: &Entry, id: &str, op: &Action) -> Result<O
         }
         _ => bail!("invalid input operation"),
     };
+    reg.feeds.notify(entry);
     let mut changed = if let Some(before) = before.as_ref().filter(|_| verify_change) {
         Some(
             agent::verify(&mut h, before)
@@ -363,6 +364,12 @@ async fn device(
         } => {
             output = super::visual::capture(before, &screens::capture(reg, id).await?, options)?
                 .to_string()
+        }
+        Action::Sequence { steps } => {
+            let mut helper = warm::connect(reg, e, id).await?;
+            let outcome = steps.execute(&mut helper, e, &abort).await;
+            reg.feeds.notify(e);
+            output = outcome?;
         }
         Action::Replay { file } => {
             let steps = agent::steps(file)?;

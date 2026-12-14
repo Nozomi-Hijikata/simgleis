@@ -151,6 +151,11 @@ pub enum Action {
         #[command(flatten)]
         options: super::visual::Options,
     },
+    /// Execute a JSON array of up to 64 steps under one lane lock.
+    Sequence {
+        #[arg(value_name="FILE", value_parser=super::sequence::Sequence::file)]
+        steps: super::sequence::Sequence,
+    },
     /// Replay a trusted JSONL tap recording against this lane.
     Replay { file: PathBuf },
     /// Install a prebuilt Simulator app.

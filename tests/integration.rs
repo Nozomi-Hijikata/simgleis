@@ -50,6 +50,7 @@ suite!(
     idle_helper_expires,
     verified_tap,
     agent_session,
+    sequence,
     semantic_session,
     mcp_session,
     daemon_session,

@@ -1,5 +1,5 @@
 //! AX observations are ephemeral. Recordings and diagnostics require explicit paths.
-use super::{Action, Entry, Owner, Registry, screens, warm};
+use super::{Action, Entry, Owner, Registry, screens};
 use crate::driver::{DeviceDriver, NORMAL};
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
@@ -93,7 +93,12 @@ pub(super) async fn verify(h: &mut impl DeviceDriver, before: &Value) -> Result<
     .context("AX change timed out")?
 }
 
-async fn owned(reg: &Registry, owner: &Owner, name: &str, lease: &str) -> Result<(Entry, File)> {
+pub(super) async fn owned(
+    reg: &Registry,
+    owner: &Owner,
+    name: &str,
+    lease: &str,
+) -> Result<(Entry, File)> {
     loop {
         match reg.find(name).await {
             Err(e)
@@ -158,40 +163,43 @@ pub(super) async fn wait_tree(
     target: Option<WaitTarget<'_>>,
     timeout_ms: Option<u64>,
     on_error: Option<&Path>,
-) -> Result<(String, Value)> {
-    let lease = reg.named(name).await?.lease;
+) -> Result<(String, std::sync::Arc<Value>)> {
+    let initial = reg.named(name).await?;
+    ensure!(
+        initial.owner == *owner && initial.allowed(owner),
+        "inactive or replaced lease"
+    );
+    let lease = initial.lease;
+    let feed = reg.feeds.subscribe(&lease);
+    let mut events = feed.events();
     let limit = timeout_ms.map(Duration::from_millis).unwrap_or(LIMIT);
     let result = timeout(limit, async {
         let mut previous = None;
-        let mut changes = None;
         let mut since = Instant::now();
+        let mut frames = None;
         loop {
-            // Let another process supply the change between observations.
-            let signal = {
+            let sample = feed.sample(reg, owner, name, &lease).await?;
+            let current = sample.tree;
+            let matched = if let Some(target) = &target {
+                target.matches(&current)
+            } else if previous.as_ref() != Some(&current) {
+                let changed = previous.is_some();
+                previous = Some(current.clone());
+                since = Instant::now();
+                changed && !stable
+            } else {
+                stable && since.elapsed() >= Duration::from_millis(400)
+            };
+            if matched {
                 let _turn = reg.actors.enter(name).await?;
                 let (mut e, _lock) = owned(reg, owner, name, &lease).await?;
-                let id = e.ready_id().await?;
-                let mut h = warm::connect(reg, &e, id).await?;
-                let current = tree(&mut h).await?;
-                if let Some(target) = &target {
-                    if target.matches(&current) {
-                        e.renew(reg).await?;
-                        return Ok((lease.clone(), current));
-                    }
-                } else if previous.as_ref() != Some(&current) {
-                    if previous.is_some() && !stable {
-                        e.renew(reg).await?;
-                        return Ok((lease.clone(), current));
-                    }
-                    previous = Some(current);
-                    since = Instant::now();
-                } else if stable && since.elapsed() >= Duration::from_millis(400) {
-                    e.renew(reg).await?;
-                    return Ok((lease.clone(), current));
-                }
-                changes.get_or_insert_with(|| h.changes())
-            };
-            signal.pause(POLL).await;
+                e.renew(reg).await?;
+                return Ok((lease.clone(), current));
+            }
+            tokio::select! {
+                _=frames.get_or_insert(sample.frames).pause(POLL)=>{},
+                _=events.changed()=>{},
+            }
         }
     })
     .await
