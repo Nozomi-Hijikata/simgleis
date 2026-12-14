@@ -138,6 +138,7 @@ semantic_session() {
     compact=$(sg observe --compact)
     ref=$(field '.elements[0].ref' "$compact")
     state=$(field .state "$compact")
+    MODE=ambiguous sg observe --compact | assert_json '(.elements|length)==2 and all(.elements[]; .idMatches==2) and .elements[0].ref!=.elements[1].ref'
     MODE=disabled sg observe --compact | assert_json '.elements==[]'
     result=$(sg tap "$ref" --wait-for buyer.cart --observe)
     assert_json '.changed and .graphSaved and .elements[0].id=="buyer.cart"' <<< "$result"

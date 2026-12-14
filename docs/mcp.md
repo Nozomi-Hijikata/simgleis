@@ -85,7 +85,7 @@ All tools except `status` accept an optional `lane` override. Leaving it out use
 
 When you already have a compact snapshot, pass its `state` to `observe` as `{"ifState":"0123456789abcdef"}`. A match returns only `{"state":"0123456789abcdef","unchanged":true}`. Reuse your previous elements in that case. A different tree or lease returns the full current snapshot. This reduces response size while still checking AX. Omit `ifState` if you discarded the previous elements.
 
-Copy `id` exactly for `tap_id`. If `idOmitted` is true, use `tap` with the returned `ref` instead. A shortened identifier could match another control.
+Copy `id` exactly for `tap_id`. If `idMatches` is present, multiple elements share the identifier. Resolve the intended element and use its fresh `ref` with `tap`. If `idOmitted` is true, use `tap` with the returned `ref` instead. A shortened identifier could match another control.
 
 Use `{"condition":"enabled","id":"buyer.open","observe":true}` with `wait` to get `state` and `elements` from the matching sample. This saves a second call and keeps the sample consistent with the check. Compact output excludes disabled and off-screen targets even when `present` succeeds. Omit `observe` for the usual `{"ok":true}` response.
 
