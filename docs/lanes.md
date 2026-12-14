@@ -102,7 +102,7 @@ simgleis tap-id buyer.open --wait-for buyer.cart --record buyer.jsonl --on-error
 simgleis observe --since before.json
 ```
 
-- `wait --stable` requires 400 ms of matching accessibility snapshots. `wait --changed` compares subsequent snapshots with the first sample. Both time out after ten seconds, release the lane lock between probes and stop if the lease changes. Changes confined to pixels are invisible to these checks.
+- `wait --stable` requires 400 ms of matching accessibility snapshots. `wait --changed` compares subsequent snapshots with the first sample. Both default to a ten-second timeout (override with `--timeout-ms`), release the lane lock between probes and stop if the lease changes. Changes confined to pixels are invisible to these checks.
 - With `tap` or `tap-id`, `--wait` captures a baseline before dispatch and waits up to ten seconds for an AX change while holding the lock. Prefer `--wait-for ID` when the expected result has a unique identifier. A clock or unrelated update could satisfy `--wait`.
 - Save a complete `observe` response as the baseline. The delta lists added and removed elements, including duplicates. Edits appear as a removal and an addition. The screen field appears only when screen metadata changes.
 - Run `simgleis renew --watch` in a separate process for long idle periods. It needs a TTL of at least two seconds and renews the original lease at one quarter of its TTL, capped at 30 seconds between renewals. Stop it with Ctrl-C. A replacement lease requires a new watcher.

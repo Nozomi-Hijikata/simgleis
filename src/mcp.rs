@@ -93,8 +93,8 @@ fn build_tools() -> Vec<Value> {
         ),
         (
             "wait",
-            "Wait up to 10 seconds. Supply id for present, enabled or gone. Omit id for stable or changed.",
-            json!({"condition":{"type":"string","enum":["present","enabled","gone","stable","changed"]},"id":text,"observe":{"type":"boolean","description":"Return the matching compact observation in the same call"}}),
+            "Wait up to timeoutMs (default 10000). Supply id for present, enabled or gone. Omit id for stable or changed.",
+            json!({"timeoutMs":{"type":"integer","minimum":1,"maximum":60000},"condition":{"type":"string","enum":["present","enabled","gone","stable","changed"]},"id":text,"observe":{"type":"boolean","description":"Return the matching compact observation in the same call"}}),
             vec!["condition"],
         ),
     ];
@@ -126,6 +126,13 @@ fn parse(params: &Value) -> Result<Action> {
     let fields = args.as_object().context("arguments must be an object")?;
     for (k, v) in fields {
         let valid = match spec["inputSchema"]["properties"][k]["type"].as_str() {
+            Some("integer") => {
+                let schema = &spec["inputSchema"]["properties"][k];
+                v.as_u64().is_some_and(|n| {
+                    n >= schema["minimum"].as_u64().unwrap_or(0)
+                        && n <= schema["maximum"].as_u64().unwrap_or(u64::MAX)
+                })
+            }
             Some("boolean") => v.is_boolean(),
             Some("array") => v.as_array().is_some_and(|a| {
                 a.len() <= 64
@@ -275,6 +282,7 @@ fn parse(params: &Value) -> Result<Action> {
                 enabled: mode == "enabled",
                 stable: mode == "stable",
                 changed: mode == "changed",
+                timeout_ms: args["timeoutMs"].as_u64(),
                 observe: args["observe"].as_bool().unwrap_or(false),
             }
         }

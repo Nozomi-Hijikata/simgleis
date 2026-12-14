@@ -26,6 +26,7 @@ The final call verifies the target and returns a new compact observation while h
 | --- | --- |
 | `swipe .5 .8 .5 .2 --observe` | Swipe from bottom to top in normalized screen coordinates. Use `--raw` for native portrait coordinates. |
 | `printf '%s' 'hello test' \| simgleis type --stdin --observe` | Type into the focused field. Accepts 1–1024 printable ASCII bytes. One final newline is stripped from stdin. |
+| `wait ID --timeout-ms 1500` | Limit the wait to 1.5 seconds. The range is 1–60000 ms and the default is 10000 ms. |
 | `wait ID` | Wait for the identifier to appear. |
 | `wait ID --gone` | Wait until no matching element is present. |
 | `wait ID --enabled` | Wait for at least one enabled match. |

@@ -68,6 +68,9 @@ helper_port_retry() {
 
 agent_session() {
     sg up; launch_buyer
+    reject --json-errors wait missing --timeout-ms 50
+    assert_json '.code=="timeout" and (.mayHaveApplied|not)' <error.log
+    reject wait missing --timeout-ms 0
     sg wait --stable --observe | assert_json '.elements[0].id=="buyer.open"'
     before=$(grep -c '^ax ' events)
     sg wait buyer.open --enabled --observe | assert_json '.elements[0].ref and .state'
@@ -163,7 +166,7 @@ mcp_session() {
     sg up; launch_buyer
     sg mcp > replies <<'JSON'
 {"jsonrpc":"2.0","id":1,"method":"initialize"}
-{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"wait","arguments":{"condition":"present","id":"buyer.open","observe":true}}}
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"wait","arguments":{"condition":"present","id":"buyer.open","observe":true,"timeoutMs":5000}}}
 {"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"wait","arguments":{"condition":"gone","id":"buyer.cart"}}}
 {"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"wait","arguments":{"condition":"stable","observe":"true"}}}
 JSON

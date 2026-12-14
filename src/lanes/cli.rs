@@ -214,6 +214,10 @@ pub enum Action {
         /// Wait for a different accessibility tree.
         #[arg(long)]
         changed: bool,
+        /// Bound the wait in milliseconds (default 10000, maximum 60000).
+        #[arg(long,value_parser=clap::value_parser!(u64).range(1..=60000))]
+        #[serde(default)]
+        timeout_ms: Option<u64>,
         /// Return the matching sample as a compact observation.
         #[arg(long)]
         #[serde(default)]
