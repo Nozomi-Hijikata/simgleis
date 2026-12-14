@@ -14,6 +14,8 @@ const event = (name: string) =>
 const path = "/helper/" + device;
 let tapped = false;
 let taps = 0;
+let visible = 0;
+const delay = Number(process.env.TEST_AX_DELAY_MS ?? 0);
 const connections = new WeakSet();
 
 const server = createServer((req, res) => {
@@ -45,7 +47,7 @@ const server = createServer((req, res) => {
     if (existsSync("ax-close")) res.setHeader("Connection", "close");
     const role = readFileSync("devices/" + device + "/role", "utf8").trim();
     const key = process.env.TEST_BENCH
-      ? "count." + taps
+      ? "count." + visible
       : !tapped
         ? "open"
         : role === "buyer"
@@ -71,7 +73,7 @@ const server = createServer((req, res) => {
       children: process.env.TEST_LOOP
         ? [
             { ...leaf, AXUniqueId: role + ".open" },
-            { ...leaf, AXUniqueId: role + ".count." + taps },
+            { ...leaf, AXUniqueId: role + ".count." + visible },
           ]
         : [leaf],
     };
@@ -93,6 +95,11 @@ const server = createServer((req, res) => {
   const timer = setInterval(() => {
     if (existsSync("disconnect")) return res.destroy();
     let data = before;
+    if (process.env.TEST_LOOP) {
+      const marker = Buffer.alloc(4);
+      marker.writeUInt32BE(visible);
+      data = Buffer.concat([before.subarray(0, 2), marker, before.subarray(2)]);
+    }
     if (after) {
       const jpeg = tapped ? after : before;
       const comment = Buffer.alloc(16);
@@ -132,7 +139,12 @@ new WebSocketServer({ server, path: path + "/ws" }).on("connection", (ws) => {
     begin = !begin;
     if (type === "end") {
       tapped = process.env.TEST_AFTER ? !tapped : true;
-      taps++;
+      const count = ++taps;
+      if (delay)
+        setTimeout(() => {
+          visible = count;
+        }, delay);
+      else visible = count;
       event("tap");
       writeFileSync("devices/" + device + "/tap", "");
       if (existsSync("drop")) return ws.terminate();

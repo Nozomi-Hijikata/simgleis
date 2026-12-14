@@ -16,7 +16,12 @@ export BENCH_REPORT=$(mktemp -d "$PWD/build/mcp.XXXXXXXX")
 export BENCH_REVISION=${BENCH_REVISION:-$(git describe --always --dirty)}
 source tests/support/sandbox.sh "$BENCH_BINARY"
 start_case
-if [[ $mode == loop ]]; then export TEST_LOOP=1 BENCH_DAEMON=${BENCH_DAEMON:-1}; fi
+if [[ $mode == loop ]]; then
+    export TEST_LOOP=1 BENCH_DAEMON=${BENCH_DAEMON:-1}
+    export TEST_AX_DELAY_MS=${BENCH_AX_DELAY_MS:-0} TEST_JPEG="$TEST_ROOT/frame.jpg"
+    [[ $TEST_AX_DELAY_MS =~ ^[0-9]{1,4}$ ]] || exit 2
+    printf '\377\330\377\331' >"$TEST_JPEG"
+fi
 if [[ $mode == observe || $mode == loop ]]; then export TEST_LIVE="$repo/tests/support/transport.ts"; fi
 export SIMGLEIS_DAEMON=${BENCH_DAEMON:-0} TEST_COUNT_TOOLS=1 SIMGLEIS_STATS=0 SIMGLEIS_MAX_LANES=$lanes
 for ((i=0;i<lanes;i++)); do

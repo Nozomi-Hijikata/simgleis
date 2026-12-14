@@ -14,6 +14,7 @@ pub struct Helper {
     pub port: u16,
     pub input: Input,
     pub video: bool,
+    pub(crate) frames: super::video::Video,
     url: String,
     device: String,
 }
@@ -85,6 +86,7 @@ impl Helper {
             ax: None,
             input: Input::Cli,
             video: false,
+            frames: Default::default(),
             port,
             url: format!("http://127.0.0.1:{port}"),
             device: id.to_owned(),
@@ -159,8 +161,15 @@ impl Helper {
         self.tap(element_center(&snap, identifier)?).await
     }
 
+    pub(crate) fn changes(&self) -> super::video::Changes {
+        super::video::Changes::new(
+            self.video
+                .then(|| self.frames.subscribe(self.port, &self.device)),
+        )
+    }
     pub async fn wait_for(&mut self, id: &str) -> Result<Value> {
         let deadline = Instant::now() + Duration::from_secs(10);
+        let mut changes = None;
         loop {
             let remaining = deadline.saturating_duration_since(Instant::now());
             if remaining.is_zero() {
@@ -181,10 +190,13 @@ impl Helper {
                 );
                 return Ok(snap);
             }
-            sleep(
-                Duration::from_millis(250).min(deadline.saturating_duration_since(Instant::now())),
-            )
-            .await;
+            changes
+                .get_or_insert_with(|| self.changes())
+                .pause(
+                    Duration::from_millis(250)
+                        .min(deadline.saturating_duration_since(Instant::now())),
+                )
+                .await;
         }
     }
 
