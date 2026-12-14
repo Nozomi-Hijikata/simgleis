@@ -109,6 +109,12 @@ async fn execute(
         Action::Dashboard { port, view_only } => {
             dashboard::serve(reg, owner, port, view_only, abort, None).await?
         }
+        Action::Checkpoint { action } => {
+            return super::checkpoint::manage(&reg, &owner, name, action).await;
+        }
+        Action::Fork { checkpoint } => {
+            return super::checkpoint::copy(&reg, &owner, &checkpoint, name, false).await;
+        }
         Action::Status => return Ok(serde_json::to_string_pretty(&reg.status(&owner).await?)?),
         Action::Pool {
             action: Pool::Drain,

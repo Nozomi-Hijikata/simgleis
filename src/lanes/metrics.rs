@@ -15,6 +15,8 @@ use std::time::Instant;
 impl Action {
     pub(crate) fn label(&self) -> Option<&'static str> {
         match self {
+            Self::Checkpoint { .. } => Some("checkpoint"),
+            Self::Fork { .. } => Some("fork"),
             Self::Up { .. } => Some("up"),
             Self::Resume => Some("resume"),
             Self::Graph => Some("graph"),

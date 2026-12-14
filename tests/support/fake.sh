@@ -31,6 +31,7 @@ case ${0##*/} in
             snapshot
             exit 0
         fi
+        if [[ $action == help && $id == clone ]]; then exit 0; fi
         if [[ $action == create ]]; then
             uid=$(uuidgen)
             mkdir "devices/$uid"
@@ -55,6 +56,12 @@ case ${0##*/} in
             spawn)
                 [[ $4 == notifyutil && $5 == -g && $6 == com.apple.coredevice.dtuhidd.active ]] || exit 1
                 if [[ -f "$d/blocked" ]]; then echo "$6 1"; else echo "$6 0"; fi ;;
+            clone)
+                [[ ! -e $d/booted && $mode != fail_clone ]] || exit 1
+                uid=$(uuidgen)
+                cp -R "$d" "devices/$uid"
+                echo "$4" >"devices/$uid/name"
+                echo "$uid" ;;
             shutdown) rm -f "$d/booted" ;;
             erase) [[ ! -e $d/booted ]] || exit 1; rm -f "$d/tap" "$d/role" ;;
             install|delete)

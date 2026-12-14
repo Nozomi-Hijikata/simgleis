@@ -98,3 +98,38 @@ expiry_and_identity() {
 }
 
 # Save binary responses directly. Never put PNG bytes in a shell variable.
+
+checkpoints() {
+    local src id cp first second
+    src=$(sg up --lane original)
+    id=$(field .udid "$src")
+    sg launch --lane original app -- buyer
+    sg tap-id --lane original buyer.open
+    MODE=fail_clone reject checkpoint create failed --lane original
+    [[ -f devices/$id/booted ]] || fail_assertion
+    sg status | assert_json '.lanes | length==1 and .[0].state=="ready"'
+    cp=$(sg checkpoint create logged-in --lane original)
+    assert_json '.state=="checkpoint" and .controllable==false' <<<"$cp"
+    [[ -f devices/$id/booted && ! -f devices/$(field .udid "$cp")/booted ]] || fail_assertion
+    sg checkpoint list | assert_json 'length==1 and .[0].name=="logged-in"'
+    reject up --lane logged-in
+    reject fork logged-in --lane original
+    reject fork logged-in --agent stranger --lane stolen
+    reject checkpoint delete logged-in --agent stranger
+    reject checkpoint delete original
+    reject release --pool --lane logged-in
+    first=$(sg fork logged-in --lane a)
+    second=$(sg fork logged-in --lane b)
+    [[ $(field .udid "$first") != "$(field .udid "$second")" && $(field .lease "$first") != "$(field .lease "$second")" ]] || fail_assertion
+    reject fork logged-in --lane overlimit
+    sg wait buyer.cart --lane a
+    rm "devices/$(field .udid "$first")/tap"
+    sg wait buyer.open --lane a
+    sg wait buyer.cart --lane b
+    sg checkpoint delete logged-in
+    sg checkpoint list | assert_json 'length==0'
+    sg release --lane original
+    sg release --lane a
+    sg release --lane b
+    sg status | assert_json '.lanes | length==0'
+}

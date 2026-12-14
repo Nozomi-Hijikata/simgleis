@@ -36,6 +36,7 @@ macro_rules! suite {
 suite!(
     lanes,
     persistent,
+    checkpoints,
     exclusive_device_lock,
     two_worktrees,
     pool,

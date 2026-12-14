@@ -79,7 +79,7 @@ pub async fn run(tool: &str, args: &[&str], limit: Duration) -> Result<String> {
 }
 
 pub async fn sim(args: &[&str]) -> Result<String> {
-    let limit = if args.first() == Some(&"bootstatus") {
+    let limit = if matches!(args.first(), Some(&"bootstatus" | &"clone")) {
         Duration::from_secs(120)
     } else {
         NORMAL

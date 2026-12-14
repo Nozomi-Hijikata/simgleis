@@ -281,6 +281,13 @@ pub enum Action {
         #[arg(long)]
         pool: bool,
     },
+    /// Manage private cold simulator copies. Creation restarts the source.
+    Checkpoint {
+        #[command(subcommand)]
+        action: super::checkpoint::Command,
+    },
+    /// Boot a new, private lane cloned from a checkpoint.
+    Fork { checkpoint: String },
     /// Manage clean, prebooted devices.
     Pool {
         #[command(subcommand)]
