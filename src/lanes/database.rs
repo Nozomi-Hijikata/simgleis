@@ -25,13 +25,19 @@ impl Registry {
             .busy_timeout(Duration::from_secs(5));
         let db = SqlitePoolOptions::new()
             .max_connections(1)
+            // data_version is connection-local. Keep this single connection stable.
+            .max_lifetime(None)
+            .idle_timeout(None)
             .connect_lazy_with(options);
         let reg = Self {
             root,
             db,
             limits: None,
             shutdown: None,
-            events: tokio::sync::watch::channel(()).0,
+            events: tokio::sync::broadcast::channel(128).0,
+            monitoring: Default::default(),
+            local: Default::default(),
+            actors: Default::default(),
             recording: env::var_os("SIMGLEIS_STATS").is_none_or(|v| v != "0"),
         };
         // The normal path needs no exclusive migration lock. Recheck under
@@ -49,6 +55,37 @@ impl Registry {
             reg.migrate().await?;
         }
         Ok(reg)
+    }
+
+    // Same-process writes publish their key immediately. SQLite data_version
+    // covers independent writers. One probe per pool, regardless of lane count.
+    pub(crate) fn changes(&self) -> tokio::sync::broadcast::Receiver<Option<String>> {
+        let rx = self.events.subscribe();
+        self.monitoring.call_once(|| {
+            let bus = self.events.downgrade();
+            let db = self.db.clone();
+            tokio::spawn(async move {
+                let mut previous = None;
+                loop {
+                    let Some(events) = bus.upgrade() else { break };
+                    if events.receiver_count() != 0 {
+                        let version = sqlx::query_scalar::<_, i64>("PRAGMA data_version")
+                            .fetch_one(&db)
+                            .await
+                            .ok();
+                        if version.is_none() || previous != version {
+                            let _ = events.send(None);
+                        }
+                        previous = version;
+                    } else {
+                        previous = None;
+                    }
+                    drop(events);
+                    tokio::time::sleep(Duration::from_millis(250)).await;
+                }
+            });
+        });
+        rx
     }
 
     pub async fn guard(&self) -> Result<File> {
@@ -120,7 +157,7 @@ impl Entry {
     pub(super) async fn save(&self, reg: &Registry) -> Result<()> {
         sqlx::query("INSERT INTO lanes(key,record) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET record=excluded.record")
             .bind(&self.key).bind(serde_json::to_string(self)?).execute(&reg.db).await?;
-        reg.events.send_replace(());
+        let _ = reg.events.send(Some(self.key.clone()));
         Ok(())
     }
     pub(super) async fn reload(&self, reg: &Registry) -> Result<Self> {
@@ -133,7 +170,7 @@ impl Entry {
             .execute(&reg.db)
             .await?;
         ensure!(deleted.rows_affected() == 1, "lane changed during removal");
-        reg.events.send_replace(());
+        let _ = reg.events.send(Some(self.key.clone()));
         Ok(())
     }
 }

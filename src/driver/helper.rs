@@ -10,6 +10,7 @@ use tokio::{
 
 pub struct Helper {
     child: Option<Group>,
+    pub(crate) ax: Option<super::Ax>,
     pub port: u16,
     pub input: Input,
     pub video: bool,
@@ -67,6 +68,7 @@ impl Helper {
         tokio::spawn(async move { while let Ok(Some(_)) = lines.next_line().await {} });
         Ok(Self {
             child: Some(child),
+            ax: ready["wsUrl"].is_string().then(super::Ax::default),
             input: if ready["wsUrl"].is_string() {
                 Input::Direct(Box::default())
             } else {
@@ -80,6 +82,7 @@ impl Helper {
     pub fn attach(id: &str, port: u16) -> Self {
         Self {
             child: None,
+            ax: None,
             input: Input::Cli,
             video: false,
             port,
@@ -92,6 +95,15 @@ impl Helper {
         if let Some(child) = &mut self.child {
             let _ = child.0.wait().await;
         }
+    }
+
+    pub async fn snapshot(&mut self, limit: Duration) -> Result<Value> {
+        if let Some(client) = &self.ax {
+            return timeout(limit, client.read(self.port, &self.device))
+                .await
+                .context("AX request timed out")?;
+        }
+        Ok(serde_json::from_str(&self.request(&["ax"], limit).await?)?)
     }
 
     pub async fn request(&mut self, args: &[&str], limit: Duration) -> Result<String> {
@@ -133,6 +145,7 @@ impl Helper {
             Input::Direct(channel) => {
                 return channel.tap(self.port, &self.device, [x, y], raw).await;
             }
+            Input::Local(tx) => return super::Tap::send(tx, [x, y], raw).await,
             Input::Supervisor(address) => return Input::forward(address, [x, y], raw).await,
             Input::Cli => ensure!(!raw, "live input requires a persistent channel"),
         }
@@ -142,7 +155,7 @@ impl Helper {
     }
 
     pub async fn tap_id(&mut self, identifier: &str) -> Result<()> {
-        let snap: Value = serde_json::from_str(&self.request(&["ax"], NORMAL).await?)?;
+        let snap = self.snapshot(NORMAL).await?;
         self.tap(element_center(&snap, identifier)?).await
     }
 
@@ -153,11 +166,11 @@ impl Helper {
             if remaining.is_zero() {
                 bail!("wait_timeout: {id}");
             }
-            let raw = match self.request(&["ax"], remaining).await {
+            let snap = match self.snapshot(remaining).await {
                 Err(_) if Instant::now() >= deadline => bail!("wait_timeout: {id}"),
                 result => result?,
             };
-            let snap: Value = serde_json::from_str(&raw)?;
+
             let elements = snap["elements"]
                 .as_array()
                 .context("expected serve-sim AX elements")?;

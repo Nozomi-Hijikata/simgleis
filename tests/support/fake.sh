@@ -128,6 +128,11 @@ case ${0##*/} in
             [[ $mode != uncertain ]] || exit 1
         else
             [[ $action == ax && $mode != broken-ax ]] || exit 1
+            if [[ -n ${TEST_LOOP:-} ]]; then
+                count=$(grep -c "^tap $4$" events || :)
+                jq -n --arg role "$role" --arg count "$count" '{screen:{width:400,height:800},elements:[["open",("count."+$count)][] as $key | {id:($role+"."+$key),role:"button",type:"Button",enabled:true,frame:{x:100,y:350,width:200,height:100}}]}'
+                exit 0
+            fi
             if [[ -n ${TEST_BENCH:-} ]]; then
                 count=$(grep -c "^tap $4$" events || :)
                 jq -n --arg id "$role.count.$count" '{elements:[{id:$id}]}'
@@ -137,6 +142,10 @@ case ${0##*/} in
                 jq -n '{screen:{width:400,height:800},elements:[range(100) as $i |
                     {id:("row."+($i|tostring)),label:("Item "+($i|tostring)),role:"button",type:"Button",
                      path:("list/"+($i|tostring)),value:"",enabled:true,frame:{x:0,y:($i*40),width:400,height:40}}]}'
+                exit 0
+            fi
+            if [[ -n ${TEST_COUNT_TOOLS:-} ]]; then
+                jq -n --arg id "$role.open" '{screen:{width:400,height:800},elements:[{id:$id,role:"button",type:"Button",enabled:true,frame:{x:100,y:350,width:200,height:100}}]}'
                 exit 0
             fi
             key=open

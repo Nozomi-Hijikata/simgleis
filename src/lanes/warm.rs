@@ -2,25 +2,51 @@
 //! Clients hold the lane lock. Only the supervisor holds helper.lock, including
 //! while starting or stopping. Never signal a PID read from the filesystem.
 use super::{Entry, Phase, Registry, lock};
-use crate::driver::{Helper, NORMAL};
+use crate::driver::{Ax, Helper, Input, NORMAL, Tap};
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
-use std::env;
-use std::fs;
-use std::fs::File;
-use std::io::Write;
-use std::path::Path;
-use tokio::sync::watch;
-use uuid::Uuid;
-
-use crate::driver::Input;
-use std::{fs::TryLockError, process::Stdio, time::Duration};
-use tokio::net::TcpListener;
+use std::{
+    collections::HashMap,
+    env, fs,
+    fs::{File, TryLockError},
+    io::Write,
+    path::Path,
+    process::Stdio,
+    sync::{Arc, Mutex},
+    time::Duration,
+};
 use tokio::{
     io::{AsyncBufReadExt, BufReader},
+    net::TcpListener,
     process::Command,
+    sync::{mpsc, watch},
     time::{sleep, timeout},
 };
+use uuid::Uuid;
+
+#[derive(Clone, Default)]
+pub(super) struct Sessions(Arc<Mutex<HashMap<String, Local>>>);
+struct Local {
+    lease: String,
+    port: u16,
+    video: bool,
+    ax: Ax,
+    taps: mpsc::Sender<Tap>,
+}
+impl Sessions {
+    fn attach(&self, id: &str, lease: &str) -> Option<Helper> {
+        let sessions = self.0.lock().unwrap();
+        let local = sessions.get(id)?;
+        if local.lease != lease || local.taps.is_closed() {
+            return None;
+        }
+        let mut helper = Helper::attach(id, local.port);
+        helper.ax = Some(local.ax.clone());
+        helper.input = Input::Local(local.taps.clone());
+        helper.video = local.video;
+        Some(helper)
+    }
+}
 
 #[derive(Serialize, Deserialize)]
 struct Endpoint {
@@ -38,6 +64,7 @@ impl Endpoint {
         let mut helper = Helper::attach(&self.device, self.port);
         if let Some(address) = self.socket {
             helper.input = Input::Supervisor(address);
+            helper.ax = Some(Ax::default());
         }
         helper.video = self.video;
         helper
@@ -70,6 +97,9 @@ pub(super) async fn drain(reg: &Registry, entry: &Entry) -> Result<()> {
 }
 
 pub(super) async fn connect(reg: &Registry, entry: &Entry, id: &str) -> Result<Helper> {
+    if let Some(local) = reg.local.attach(id, &entry.lease) {
+        return Ok(local);
+    }
     let dir = reg.root.join(format!("logs-{id}"));
     fs::create_dir_all(&dir)?;
     let path = dir.join("endpoint");
@@ -123,7 +153,10 @@ pub(super) async fn connect(reg: &Registry, entry: &Entry, id: &str) -> Result<H
         ep.port == port && ep.device == id && ep.lease == entry.lease,
         "helper changed during startup"
     );
-    Ok(ep.attach())
+    Ok(reg
+        .local
+        .attach(id, &entry.lease)
+        .unwrap_or_else(|| ep.attach()))
 }
 
 pub(crate) async fn supervise(
@@ -140,6 +173,7 @@ async fn run(
     mut abort: watch::Receiver<bool>,
     ready: Option<tokio::sync::oneshot::Sender<u16>>,
 ) -> Result<bool> {
+    let mut changes = reg.changes();
     let entry = reg.get(&key).await?.context("missing lane")?;
     let id = entry.udid.as_deref().context("missing device")?;
     let dir = reg.root.join(format!("logs-{id}"));
@@ -175,14 +209,38 @@ async fn run(
                 video: helper.video,
             },
         )?;
+        let (taps, mut incoming) = mpsc::channel::<Tap>(1);
+        if ready.is_some() && let Some(ax) = helper.ax.clone() {
+            let session = Local {
+                lease: lease.clone(),
+                port: helper.port,
+                video: helper.video,
+                ax,
+                taps,
+            };
+            reg.local.0.lock().unwrap().insert(id.to_owned(), session);
+        }
         if let Some(tx) = ready {
             let _ = tx.send(helper.port);
         } else {
             writeln!(std::io::stdout(), "{}", helper.port)?;
         }
 
+        let wake = |e:&Entry| tokio::time::Instant::now()
+            + e.remaining().unwrap_or_default().min(Duration::from_secs(3600));
+        let mut deadline = wake(&entry);
         loop {
             tokio::select! {
+                Some(tap) = incoming.recv() => {
+                    if tap.reply.is_closed() { continue; }
+                    let result = if current().await {
+                        helper.tap_point(tap.point, tap.raw).await
+                    } else {
+                        Err(anyhow::anyhow!("inactive lease"))
+                    };
+                    let _ = tap.reply.send(result);
+                    continue;
+                }
                 peer = async { listener.as_ref().unwrap().accept().await }, if listener.is_some() => {
                     let (peer, _) = peer?;
                     if let Input::Direct(channel) = &mut helper.input
@@ -190,15 +248,23 @@ async fn run(
                     {
                         eprintln!("{err:#}");
                     }
+                    continue;
                 }
                 _ = helper.exited() => break,
                 _ = abort.changed() => break,
-                _ = sleep(Duration::from_millis(250)) => if !current().await {break},
+                _ = tokio::time::sleep_until(deadline) => {},
+                event = changes.recv() => if matches!(event, Ok(Some(k)) if k != key) { continue },
             }
+            let e = entry.reload(&reg).await?;
+            if e.lease != lease || e.udid != entry.udid || e.phase != Phase::Ready || e.expired() {
+                break;
+            }
+            deadline = wake(&e);
         }
         Ok(true)
     }
     .await;
+    reg.local.0.lock().unwrap().remove(id);
     let _ = fs::remove_file(path);
     helper.stop().await;
     result

@@ -3,7 +3,7 @@ use super::Screens;
 use super::{Action, Entry, Owner, Phase, Registry, agent, screens, semantic, warm};
 use crate::driver::{NORMAL, sim};
 use anyhow::{Context, Result, bail, ensure};
-use serde_json::{Value, json};
+use serde_json::json;
 use std::fs::File;
 use std::io::Write;
 use std::path::PathBuf;
@@ -81,11 +81,11 @@ async fn input(reg: &Registry, entry: &Entry, id: &str, op: &Action) -> Result<O
             wait_for
         }
         Action::Inspect { id } => {
-            let raw = h.request(&["ax"], NORMAL).await?;
+            let mut snapshot = h.snapshot(NORMAL).await?;
             let Some(identifier) = id else {
-                return Ok(Some(raw));
+                return Ok(Some(snapshot.to_string()));
             };
-            let mut snapshot: Value = serde_json::from_str(&raw)?;
+
             let elements = snapshot["elements"]
                 .as_array_mut()
                 .context("missing AX elements")?;
@@ -234,6 +234,7 @@ pub async fn live_source(
     screens: &Screens,
 ) -> Result<LiveSource> {
     let _startup = screens.startup.acquire().await?;
+    let _turn = reg.actors.enter(name).await?;
     let (entry, _lock) = reg.find(name).await?;
     ensure!(
         entry.name == name && entry.lease == lease && entry.allowed(owner),
@@ -263,6 +264,7 @@ pub async fn web_action(
     op: Action,
     screens: &Screens,
 ) -> Result<Vec<u8>> {
+    let _turn = reg.actors.enter(name).await?;
     let (mut e, _lock) = reg.find(name).await?;
     ensure!(
         e.name == name && e.lease == lease && e.allowed(owner),
@@ -432,6 +434,7 @@ async fn device(
 #[cfg(feature = "dashboard")]
 impl Registry {
     pub async fn check_lane(&self, owner: &Owner, name: &str, lease: &str) -> Result<()> {
+        let _turn = self.actors.enter(name).await?;
         let (entry, _guard) = self.find(name).await?;
         ensure!(
             entry.lease == lease && entry.allowed(owner),
@@ -445,6 +448,7 @@ impl Registry {
             lifecycle::{Request, acquire},
         };
         ensure!(crate::names::valid_name(name), "invalid lane name");
+        let _turn = self.actors.enter(name).await?;
         acquire(
             self,
             Request {

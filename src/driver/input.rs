@@ -7,6 +7,7 @@ use std::time::Duration;
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::TcpStream,
+    sync::{mpsc, oneshot},
     time::{sleep, timeout},
 };
 use tokio_tungstenite::{WebSocketStream, client_async, tungstenite::Message};
@@ -16,7 +17,26 @@ const CONFIG: u8 = 0x82;
 const TOUCH: u8 = 3;
 const LIMIT: Duration = Duration::from_secs(5);
 
+pub struct Tap {
+    pub point: [f64; 2],
+    pub raw: bool,
+    pub reply: oneshot::Sender<Result<()>>,
+}
+impl Tap {
+    pub async fn send(tx: &mpsc::Sender<Self>, point: [f64; 2], raw: bool) -> Result<()> {
+        ensure!(point.iter().all(|v| (0.0..=1.0).contains(v)), "invalid tap");
+        let (reply, rx) = oneshot::channel();
+        tx.try_send(Self { point, raw, reply })
+            .map_err(|_| anyhow::anyhow!("lane busy or helper unavailable"))?;
+        timeout(Duration::from_secs(9), rx)
+            .await
+            .context("input deadline exceeded, inspect before retrying")?
+            .context("tap not confirmed, inspect before retrying")?
+            .context("tap not confirmed, inspect before retrying")
+    }
+}
 pub enum Input {
+    Local(mpsc::Sender<Tap>),
     Cli,
     Direct(Box<Channel>),
     Supervisor((u16, [u8; 16])),

@@ -18,6 +18,18 @@ These commands use isolated simulator doubles on every platform. They time a per
 
 Each run writes raw round times, p50/p95/p99 in milliseconds, mean response bytes and the number of external tool double invocations during measured rounds to `build/mcp.*/report.json`. Bun reports CPU microseconds and peak RSS for the MCP child over its lifetime, including warm-up. A separately started daemon is outside those resource counters. Compare wall times on the same host. Use native input benchmarks to assess Simulator latency.
 
+## End-to-end agent loop
+
+```sh
+BENCH_SAMPLES=40 just bench-agent-loop 3
+```
+
+On Apple Silicon with Xcode, run this from a checkout after `just setup`. The command builds the UIKit fixture and stages temporary buyer and seller lanes. It uses the current registry and capacity limits, then releases only the staged lanes. Stop an older daemon before switching builds. Stopping it disconnects its dashboards. Linux runs the same MCP workload against isolated test doubles.
+
+One client sends concurrent `observe` requests and checks the expected button on each lane. It sends concurrent `tap_id` calls with `waitFor` set to the next counter value. A round ends when all counters have advanced and all calls report a changed tree. Three warm-up rounds contribute to verified tap counts and are excluded from latency percentiles. Boot and installation are outside the timed region.
+
+The daemon is enabled by default for this workload. Set `BENCH_DAEMON=0` to measure direct execution. Reports use `build/loop-*/report.json` on macOS and `build/mcp.*/report.json` on Linux. Compare the same backend, lane count and tap duration. Tool counts only cover the Linux doubles.
+
 ## Operation history
 
 ```sh

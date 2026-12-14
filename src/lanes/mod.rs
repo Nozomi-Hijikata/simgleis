@@ -92,7 +92,10 @@ pub struct Registry {
     pub(crate) limits: Option<crate::capacity::Limits>,
     pub(crate) recording: bool,
     pub(crate) shutdown: Option<tokio::sync::watch::Receiver<bool>>,
-    pub(crate) events: tokio::sync::watch::Sender<()>,
+    events: tokio::sync::broadcast::Sender<Option<String>>,
+    monitoring: std::sync::Arc<std::sync::Once>,
+    local: warm::Sessions,
+    pub(crate) actors: crate::actors::Actors,
 }
 fn lock(path: &Path) -> Result<File> {
     let file = File::options()
@@ -125,8 +128,7 @@ impl Registry {
     // The monitor needs a single consistent SQLite read, without a capacity
     // scan or the system memory probe used by full status requests.
     #[cfg(feature = "dashboard")]
-    pub async fn lane_views(&self, owner: &Owner) -> Result<Value> {
-        let entries = self.entries().await?;
+    pub fn lane_views(entries: &[Entry], owner: &Owner) -> Result<Value> {
         Ok(serde_json::to_value(
             entries
                 .iter()
@@ -184,6 +186,17 @@ impl Entry {
     }
     fn sim_name(&self) -> String {
         format!("simgleis-live-{}", self.key)
+    }
+    pub(crate) fn remaining(&self) -> Option<std::time::Duration> {
+        if self.phase == Phase::Idle {
+            return None;
+        }
+        let until = std::time::Duration::from_secs(self.expires);
+        until.checked_sub(
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap_or_default(),
+        )
     }
     fn expired(&self) -> bool {
         self.phase != Phase::Idle && self.expires <= now()

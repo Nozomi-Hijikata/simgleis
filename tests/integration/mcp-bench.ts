@@ -2,9 +2,11 @@ import assert from "node:assert/strict";
 import { createInterface } from "node:readline";
 import { Readable } from "node:stream";
 import { readFileSync, writeFileSync } from "node:fs";
-const [exe, mode, n, s] = process.argv.slice(2);
+const [exe, mode, n, s, ...names] = process.argv.slice(2);
 const lanes = Number(n),
   samples = Number(s);
+const native = names.length > 0;
+if (native) assert.equal(names.length, lanes);
 const proc = Bun.spawn([exe, "mcp"], {
   stdin: "pipe",
   stdout: "pipe",
@@ -23,12 +25,19 @@ async function receive() {
   assert(!done, "unexpected EOF");
   const r = JSON.parse(value);
   assert(!r.error && !r.result.isError, value);
-  return { id: r.id, size: Buffer.byteLength(value) + 1 };
+  return {
+    id: r.id,
+    data: r.result.structuredContent,
+    size: Buffer.byteLength(value) + 1,
+  };
 }
-const deadline = setTimeout(() => {
-  proc.kill();
-  throw Error("MCP benchmark stalled");
-}, 120000);
+const deadline = setTimeout(
+  () => {
+    proc.kill();
+    throw Error("MCP benchmark stalled");
+  },
+  Math.max(120000, samples * 10000),
+);
 send({
   id: ++id,
   method: "initialize",
@@ -43,24 +52,44 @@ send({ method: "notifications/initialized" });
 const rounds: number[] = [];
 let bytes = 0;
 for (let round = -3; round < samples; round++) {
-  if (round === 0) writeFileSync("tools.log", "");
-  const pending = new Set<number>();
+  if (!native && round === 0) writeFileSync("tools.log", "");
   const start = performance.now();
-  for (let i = 0; i < lanes; i++) {
-    pending.add(++id);
-    send({
-      id,
-      method: "tools/call",
-      params: {
-        name: mode === "daemon" ? "renew" : mode,
-        arguments: { lane: "bench-" + i },
-      },
-    });
-  }
-  while (pending.size) {
-    const r = await receive();
-    assert(pending.delete(r.id));
-    if (round >= 0) bytes += r.size;
+  const steps =
+    mode === "loop"
+      ? ["observe", "tap_id"]
+      : [mode === "daemon" ? "renew" : mode];
+  for (const step of steps) {
+    const pending = new Map<number, string>();
+    for (let i = 0; i < lanes; i++) {
+      const lane = names[i] ?? "bench-" + i;
+      const role = i % 2 ? "seller" : "buyer";
+      const expected = role + ".count." + (round + 4);
+      pending.set(++id, step === "observe" ? role + ".open" : expected);
+      send({
+        id,
+        method: "tools/call",
+        params: {
+          name: step,
+          arguments:
+            step === "tap_id"
+              ? { lane, id: role + ".open", waitFor: expected }
+              : { lane },
+        },
+      });
+    }
+    while (pending.size) {
+      const r = await receive();
+      const target = pending.get(r.id);
+      assert(target && pending.delete(r.id));
+      if (step === "observe")
+        assert(
+          r.data.elements.some((e: { id: string }) => e.id === target),
+          "missing " + target,
+        );
+      if (step === "tap_id")
+        assert.equal(r.data.changed, true, "no AX change after verified tap");
+      if (round >= 0) bytes += r.size;
+    }
   }
   if (round >= 0) rounds.push(performance.now() - start);
 }
@@ -77,11 +106,13 @@ const report = {
   lanes,
   samples,
   execution: process.env.SIMGLEIS_DAEMON === "1" ? "daemon" : "direct",
-  toolProcesses: readFileSync("tools.log", "utf8")
-    .trim()
-    .split("\n")
-    .filter(Boolean).length,
-  bytesPerCall: bytes / lanes / samples,
+  backend: native ? "simulator" : "mock",
+  verifiedTaps: mode === "loop" ? lanes * (samples + 3) : undefined,
+  toolProcesses: native
+    ? undefined
+    : readFileSync("tools.log", "utf8").trim().split("\n").filter(Boolean)
+        .length,
+  bytesPerCall: bytes / lanes / samples / (mode === "loop" ? 2 : 1),
   p50: percentile(0.5),
   p95: percentile(0.95),
   p99: percentile(0.99),
