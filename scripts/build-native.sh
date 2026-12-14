@@ -17,10 +17,15 @@ cp "$root/crates/native/swift/Package.swift" "$pkg/"
 cp "$root/crates/native/swift/Driver.swift" "$native/"
 # Propagate the upstream HID delivery result instead of silently accepting a missing keyboard.
 (cd "$pkg" && patch -s -p0 < "$root/crates/native/swift/keyboard.patch")
-xcrun swift build --package-path "$pkg" -c release --product simgleis-native
+(cd "$pkg" && patch -s -p0 < "$root/crates/native/swift/startup.patch")
+mkdir -p "$pkg/Sources/Companion"
+cp "$root/crates/native/swift/Companion.swift" "$pkg/Sources/Companion/"
+xcrun swift build --package-path "$pkg" -c release
 out=$root/build/native
 mkdir -p "$out"
 cp "$tmp/LICENSE" "$out/serve-sim.LICENSE"
+install -m 755 "$pkg/.build/release/libSimgleisNative.dylib" "$out/libSimgleisNative.dylib"
 install -m 755 "$pkg/.build/release/simgleis-native" "$out/simgleis-native"
 "$out/simgleis-native" --version
 printf 'export PATH="%s:$PATH"\n' "$out"
+printf 'export SIMGLEIS_NATIVE_LIB="%s/libSimgleisNative.dylib"\n' "$out"

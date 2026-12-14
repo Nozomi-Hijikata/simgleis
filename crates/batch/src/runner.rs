@@ -54,15 +54,19 @@ pub async fn preflight(p: &Plan) -> Result<()> {
             .context("install simslim or omit slimProfile")?;
     }
     if p.lanes.iter().any(Lane::input) {
-        if runtime::backend::native()? {
-            ensure!(
-                run(native::PROGRAM, &["--version"], NORMAL).await? == "simgleis-native 1",
-                "unsupported native driver"
-            );
-        } else {
-            run("serve-sim", &["--version"], NORMAL)
-                .await
-                .context("install serve-sim for tap and waitFor")?;
+        match runtime::backend::native()? {
+            Some(native::Mode::Ffi) => native::check_ffi()?,
+            Some(native::Mode::Ipc) => {
+                ensure!(
+                    run(native::PROGRAM, &["--version"], NORMAL).await? == "simgleis-native 1",
+                    "unsupported native driver"
+                );
+            }
+            None => {
+                run("serve-sim", &["--version"], NORMAL)
+                    .await
+                    .context("install serve-sim for tap and waitFor")?;
+            }
         }
     }
     Ok(())

@@ -72,6 +72,8 @@ integration:
     TEST_DAEMON=0 bash tests/integration/transport.sh "${CARGO_TARGET_DIR:-target}/debug/simgleis"
     bash tests/integration/transport.sh "${CARGO_TARGET_DIR:-target}/debug/simgleis"
     bash tests/integration/native-live.sh "${CARGO_TARGET_DIR:-target}/debug/simgleis"
+    TEST_FFI=1 bash tests/integration/native-live.sh "${CARGO_TARGET_DIR:-target}/debug/simgleis"
+    bash scripts/test-ffi.sh c
     bash tests/integration/benchmark.sh "${CARGO_TARGET_DIR:-target}/debug/simgleis"
     bash tests/integration/commit_msg.sh
     bash tests/integration/profile.sh
@@ -214,6 +216,6 @@ bench-daemon lanes="3":
 bench-agent-loop lanes="3":
     bash scripts/bench-mcp.sh loop {{quote(lanes)}}
 
-# Build the optional Swift companion for the native driver.
+# Build the native Swift library and the optional IPC companion.
 native-build:
     bash scripts/build-native.sh

@@ -6,17 +6,19 @@ use serde_json::Value;
 use serve_sim::Helper;
 use std::{path::Path, sync::Arc, time::Duration};
 
-pub fn native() -> Result<bool> {
+pub use native::Mode;
+pub fn native() -> Result<Option<Mode>> {
     match std::env::var("SIMGLEIS_DRIVER") {
-        Ok(mode) if mode == "native" => Ok(true),
-        Ok(mode) if mode == "serve-sim" => Ok(false),
-        Err(std::env::VarError::NotPresent) => Ok(false),
-        _ => bail!("SIMGLEIS_DRIVER must be native or serve-sim"),
+        Ok(mode) if matches!(mode.as_str(), "native" | "native-ffi") => Ok(Some(Mode::Ffi)),
+        Ok(mode) if mode == "native-ipc" => Ok(Some(Mode::Ipc)),
+        Ok(mode) if mode == "serve-sim" => Ok(None),
+        Err(std::env::VarError::NotPresent) => Ok(None),
+        _ => bail!("SIMGLEIS_DRIVER must be serve-sim, native-ffi (native) or native-ipc"),
     }
 }
 
 pub async fn prepare_input(id: &str, allow_restart: bool) -> Result<bool> {
-    if native()? {
+    if native()?.is_some() {
         serve_sim::prepare_input(id, false).await.map_err(|err| {
             if err.to_string().starts_with("input repair required") {
                 anyhow::anyhow!("input repair required. Repair with the default driver first")
@@ -34,8 +36,8 @@ pub enum Session {
 }
 impl Session {
     pub async fn start(id: &str, dir: &Path) -> Result<Self> {
-        if native()? {
-            Ok(Self::Native(Arc::new(Native::start(id).await?)))
+        if let Some(mode) = native()? {
+            Ok(Self::Native(Arc::new(Native::start(id, mode, None).await?)))
         } else {
             Ok(Self::Serve(Box::new(Helper::start(id, dir).await?)))
         }
@@ -59,7 +61,7 @@ impl DeviceDriver for Session {
         match self {
             Self::Serve(h) => h.snapshot(limit).await,
             Self::Native(h) => {
-                let Value::Array(roots) = h.client.snapshot(limit).await? else {
+                let Value::Array(roots) = h.snapshot(limit).await? else {
                     bail!("expected native AX roots")
                 };
                 driver::normalize(roots)
@@ -69,19 +71,19 @@ impl DeviceDriver for Session {
     async fn tap_point(&mut self, p: [f64; 2], raw: bool) -> Result<()> {
         match self {
             Self::Serve(h) => h.tap_point(p, raw).await,
-            Self::Native(h) => h.client.touch(p, None, driver::hold_ms()).await,
+            Self::Native(h) => h.touch(p, None, driver::hold_ms()).await,
         }
     }
     async fn type_text(&self, text: &str) -> Result<()> {
         match self {
             Self::Serve(h) => h.type_text(text).await,
-            Self::Native(h) => h.client.type_text(text).await,
+            Self::Native(h) => h.type_text(text).await,
         }
     }
     async fn swipe(&mut self, from: [f64; 2], to: [f64; 2], raw: bool) -> Result<()> {
         match self {
             Self::Serve(h) => h.swipe(from, to, raw).await,
-            Self::Native(h) => h.client.touch(from, Some(to), 16).await,
+            Self::Native(h) => h.touch(from, Some(to), 16).await,
         }
     }
     fn changes(&self) -> Changes {

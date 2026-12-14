@@ -941,6 +941,7 @@ dependencies = [
  "anyhow",
  "bytes",
  "driver",
+ "libc",
  "serde_json",
  "tokio",
 ]

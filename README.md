@@ -45,7 +45,7 @@ Two agents working on checkout and inventory can both have a booted iPhone. A co
 
 ## Install
 
-The default driver uses serve-sim. The experimental [native driver](docs/native-driver.md) runs a Swift companion directly on Apple Silicon for upright iPhone simulators.
+The default driver uses serve-sim. The experimental [native driver](docs/native-driver.md) loads a Swift library in process on Apple Silicon for upright iPhone simulators. An isolated IPC mode is also available.
 
 Use a Mac with full Xcode selected, an installed iOS Simulator runtime and Rust 1.90 or newer. Open Xcode once to install its components. Check `xcrun simctl list runtimes` before starting a lane.
 

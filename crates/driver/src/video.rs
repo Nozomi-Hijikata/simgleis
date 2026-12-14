@@ -138,16 +138,35 @@ impl Default for Publisher {
 }
 impl Publisher {
     pub fn push(&mut self, tx: &watch::Sender<Frame>, jpeg: Bytes) {
-        if tx.borrow().jpeg != jpeg {
-            self.sequence += 1;
-        } else if self.last.elapsed() < Duration::from_millis(500) {
-            return;
+        if self.next(tx, &jpeg).is_some() {
+            tx.send_replace(Frame {
+                jpeg,
+                sequence: self.sequence,
+            });
         }
-        // Keep idle dashboards alive without waking AX on heartbeats.
-        tx.send_replace(Frame {
-            jpeg,
-            sequence: self.sequence,
-        });
+    }
+    /// Copy changed Swift buffers once. Reuse the existing bytes on heartbeats.
+    pub fn push_borrowed(&mut self, tx: &watch::Sender<Frame>, jpeg: &[u8]) {
+        if let Some(next) = self.next(tx, jpeg) {
+            let jpeg = if next {
+                Bytes::copy_from_slice(jpeg)
+            } else {
+                tx.borrow().jpeg.clone()
+            };
+            tx.send_replace(Frame {
+                jpeg,
+                sequence: self.sequence,
+            });
+        }
+    }
+    fn next(&mut self, tx: &watch::Sender<Frame>, data: &[u8]) -> Option<bool> {
+        let changed = tx.borrow().jpeg.as_ref() != data;
+        if changed {
+            self.sequence += 1
+        } else if self.last.elapsed() < Duration::from_millis(500) {
+            return None;
+        }
         self.last = Instant::now();
+        Some(changed)
     }
 }

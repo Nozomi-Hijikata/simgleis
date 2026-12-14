@@ -5,10 +5,11 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "Bounded stdio transport for the simgleis macOS device driver"
+description = "Swift C ABI and bounded stdio transports for the simgleis macOS device driver"
 publish = false
 
 [dependencies]
+libc.workspace = true
 driver.workspace = true
 bytes.workspace = true
 anyhow.workspace = true

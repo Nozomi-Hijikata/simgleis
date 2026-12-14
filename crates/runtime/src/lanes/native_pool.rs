@@ -1,4 +1,4 @@
-//! Reuse the control pipe within one registry and lease. Device locks serialize
+//! Reuse the native device within one registry and lease. Device locks serialize
 //! requests. The cache never holds a global mutex across a spawn or an AX read.
 use super::{Entry, Phase, Registry, lock};
 use crate::backend::{Native, Session};
@@ -13,13 +13,19 @@ use std::{
 pub(super) struct Pool(Arc<Mutex<HashMap<String, Slot>>>);
 struct Slot {
     client: Arc<Native>,
-    _guard: File,
+    _guard: Arc<File>,
 }
 impl Pool {
     pub fn retire(&self, lease: &str) {
         self.0.lock().unwrap().remove(lease);
     }
-    pub async fn connect(&self, reg: &Registry, e: &Entry, id: &str) -> Result<Session> {
+    pub async fn connect(
+        &self,
+        reg: &Registry,
+        e: &Entry,
+        id: &str,
+        mode: crate::backend::Mode,
+    ) -> Result<Session> {
         let cached = self
             .0
             .lock()
@@ -27,7 +33,7 @@ impl Pool {
             .get(&e.lease)
             .map(|s| s.client.clone());
         if let Some(client) = cached {
-            if client.client.available() {
+            if client.available() {
                 return Ok(Session::Native(client));
             }
             self.retire(&e.lease);
@@ -39,7 +45,8 @@ impl Pool {
                 "device helper already active. Use the same driver and daemon or release the lane",
             )
         })?;
-        let client = Arc::new(Native::start(id).await?);
+        let guard = Arc::new(guard);
+        let client = Arc::new(Native::start(id, mode, Some(guard.clone())).await?);
         let mut events = reg.changes();
         self.0.lock().unwrap().insert(
             e.lease.clone(),

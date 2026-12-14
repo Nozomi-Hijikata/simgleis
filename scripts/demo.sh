@@ -216,7 +216,13 @@ main() {
     local tools=(cargo xcrun codesign plutil jq uuidgen) tool
     if [[ $view_only == false ]]; then
         [[ $(uname -m) == arm64 ]] || die "Input requires native Apple Silicon."
-        if [[ ${SIMGLEIS_DRIVER:-serve-sim} == native ]]; then tools+=(simgleis-native); else tools+=(node serve-sim); fi
+        case ${SIMGLEIS_DRIVER:-serve-sim} in
+            native|native-ffi)
+                [[ ${SIMGLEIS_NATIVE_LIB:-} == /* && -f $SIMGLEIS_NATIVE_LIB ]] || die "Set SIMGLEIS_NATIVE_LIB to an absolute library path."
+                ;;
+            native-ipc) tools+=(simgleis-native) ;;
+            *) tools+=(node serve-sim) ;;
+        esac
     fi
     if [[ $loop_bench == true ]]; then tools+=(bun); fi
     for tool in "${tools[@]}"; do command -v "$tool" >/dev/null || die "Missing $tool. See README.md."; done
