@@ -110,3 +110,20 @@ renew_watch() {
     stop_child 130
     sg release
 }
+
+recording_safety() {
+    sg up; launch_buyer
+    reject tap .5 .5 --wait --wait-for buyer.cart
+    reject wait buyer.cart --stable
+    reject tap .5 .5 --record missing-dir/steps
+    [[ $(grep -c '^tap ' events || :) == 0 ]] || fail_assertion
+    mkdir previous
+    printf 'keep' > previous/failure.json
+    reject tap-id absent --on-error previous
+    [[ $(<previous/failure.json) == keep ]] || fail_assertion
+    MODE=uncertain reject tap .5 .5 --record steps
+    [[ ! -s steps ]] || fail_assertion
+    sg wait buyer.cart
+    [[ $(grep -c '^tap ' events) == 1 ]] || fail_assertion
+    sg release
+}

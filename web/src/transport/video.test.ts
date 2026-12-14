@@ -77,3 +77,26 @@ test("expedite one pending request and reject stale frames", async () => {
   expect(hasVideo(lane.lease)).toBe(false);
   stop();
 });
+
+test("recover a visible feed after the fast retries and stop on unsubscribe", () => {
+  vi.useFakeTimers();
+  vi.stubGlobal("WebSocket", Socket);
+  const random = vi.spyOn(Math, "random").mockReturnValue(0.5);
+  const stop = watch();
+  try {
+    for (const delay of [500, 1000, 2000, 15000]) {
+      const count = Socket.all.length;
+      Socket.all.at(-1)?.onclose();
+      vi.advanceTimersByTime(delay - 1);
+      expect(Socket.all).toHaveLength(count);
+      vi.advanceTimersByTime(1);
+      expect(Socket.all).toHaveLength(count + 1);
+    }
+    Socket.all.at(-1)?.onclose();
+    stop();
+    vi.advanceTimersByTime(30000);
+    expect(Socket.all).toHaveLength(5);
+  } finally {
+    random.mockRestore();
+  }
+});
