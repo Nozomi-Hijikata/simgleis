@@ -98,3 +98,67 @@ fn cli_only_help() {
     let help = String::from_utf8(output.stdout).unwrap();
     assert!(help.contains("tap") && !help.contains("dashboard"));
 }
+
+#[test]
+fn visual_diff() {
+    use std::fs::{self, File};
+    let dir = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+    fs::create_dir(&dir).unwrap();
+    for (name, data) in [("a.png", [0; 8]), ("b.png", [0, 0, 10, 0, 0, 20, 0, 0])] {
+        let mut encoder = png::Encoder::new(File::create(dir.join(name)).unwrap(), 2, 2);
+        encoder.set_color(png::ColorType::GrayscaleAlpha);
+        encoder
+            .write_header()
+            .unwrap()
+            .write_image_data(&data)
+            .unwrap();
+    }
+    let diff = |args: &[&str], code: i32| {
+        let out = Command::new(env!("CARGO_BIN_EXE_simgleis"))
+            .current_dir(&dir)
+            .args(["diff", "a.png", "b.png"])
+            .args(args)
+            .output()
+            .unwrap();
+        assert_eq!(
+            out.status.code(),
+            Some(code),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        if code == 2 {
+            assert!(out.stdout.is_empty());
+            return serde_json::Value::Null;
+        }
+        let report: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+        assert_eq!(report["passed"], code == 0);
+        report
+    };
+    let report = diff(&["--max-pixels", "2", "--max-ratio", "0.5"], 0);
+    assert_eq!(report["maxDelta"], 20);
+    assert_eq!(report["meanDelta"], 7.5);
+    diff(&["--max-pixels", "1"], 1);
+    diff(&["--max-ratio", "0.49"], 1);
+    let cropped = diff(
+        &[
+            "--region", "0,1,2,1", "--ignore", "1,1,1,1", "--ignore", "1,1,1,1",
+        ],
+        0,
+    );
+    assert_eq!(cropped["comparedPixels"], 1);
+    assert_eq!(cropped["ratio"], 1.0);
+    assert_eq!(cropped["bounds"]["y"], 1);
+    let rgb = diff(&["--ignore-alpha", "--tolerance", "10"], 0);
+    assert_eq!(rgb["maxDelta"], 10);
+    assert!(rgb["bounds"].is_null());
+    for args in [
+        ["--ignore", "0,0,2,2"],
+        ["--region", "4294967295,0,2,1"],
+        ["--region", "0,0,0,1"],
+        ["--max-ratio", "NaN"],
+        ["--max-ratio", "1.1"],
+    ] {
+        diff(&args, 2);
+    }
+    fs::remove_dir_all(dir).unwrap();
+}

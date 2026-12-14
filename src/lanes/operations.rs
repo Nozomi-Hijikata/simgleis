@@ -375,9 +375,9 @@ async fn device(
         }
 
         Action::Diff {
-            before, tolerance, ..
+            before, options, ..
         } => {
-            output = super::visual::compare(before, &screens::capture(reg, id).await?, *tolerance)?
+            output = super::visual::capture(before, &screens::capture(reg, id).await?, options)?
                 .to_string()
         }
         Action::Replay { file } => {

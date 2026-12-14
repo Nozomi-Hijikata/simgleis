@@ -12,15 +12,14 @@ pub async fn dispatch(op: Action, sel: Selector, abort: watch::Receiver<bool>) -
     if let Action::Diff {
         before,
         after: Some(after),
-        tolerance,
+        options,
     } = &op
     {
-        println!(
-            "{}",
-            super::visual::compare(before, &std::fs::read(after)?, *tolerance)?
-        );
-        return Ok(true);
+        let report = super::visual::files(before, after, options)?;
+        println!("{report}");
+        return Ok(report["passed"] == true);
     }
+    let live_diff = matches!(op, Action::Diff { .. });
     let mut op = op;
     if let Action::Type {
         text, stdin: true, ..
@@ -73,6 +72,9 @@ pub async fn dispatch(op: Action, sel: Selector, abort: watch::Receiver<bool>) -
     };
     if !output.is_empty() {
         println!("{output}");
+    }
+    if live_diff {
+        return Ok(serde_json::from_str::<serde_json::Value>(&output)?["passed"] == true);
     }
     Ok(true)
 }
