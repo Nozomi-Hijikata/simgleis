@@ -43,6 +43,7 @@ suite!(
     pool,
     resource_admission,
     expiry_and_identity,
+    tracked_app_lifetime,
 );
 
 suite!(
@@ -56,6 +57,7 @@ suite!(
     semantic_session,
     mcp_session,
     daemon_session,
+    daemon_interrupt_wait,
     daemon_start_race,
     mcp_cancel,
     mcp_observe_barrier,

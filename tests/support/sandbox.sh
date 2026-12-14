@@ -21,6 +21,18 @@ finish_case() {
         wait "$child" 2>/dev/null || :
     fi
     if [[ -e $TEST_ROOT/state/registry-v1/runtime.sock ]]; then "$binary" daemon stop >/dev/null || :; fi
+    # Direct-mode supervisors outlive the CLI. Release their fake devices while
+    # the registry still exists so each supervisor observes its lease ending.
+    if [[ -n ${TEST_LIVE:-} ]] && compgen -G "$TEST_ROOT/state/registry-v1/logs-*/endpoint" >/dev/null; then
+        (
+            cd "$TEST_ROOT"
+            export SIMGLEIS_HOME="$TEST_ROOT/state" SIMGLEIS_DAEMON=0 PATH="$TEST_ROOT:$base_path"
+            "$binary" status | jq -r '.lanes[] | select(.controllable) | .name' |
+                while IFS= read -r name; do
+                    "$binary" release --lane "$name" >/dev/null
+                done
+        )
+    fi
     rm -rf "${TEST_ROOT:?}"
 }
 

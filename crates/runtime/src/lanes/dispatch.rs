@@ -116,7 +116,7 @@ async fn execute(
             });
             let (lease, snapshot) = tokio::select! {
                 r = super::agent::wait_tree(&reg,&owner,name,stable,target,timeout_ms,on_error.as_deref()) => r?,
-                _ = abort.changed() => return Ok(String::new()),
+                _ = abort.changed() => anyhow::bail!("wait interrupted"),
             };
             if observe {
                 return Ok(super::semantic::compact(&lease, &snapshot).to_string());

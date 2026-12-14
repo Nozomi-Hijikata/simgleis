@@ -301,6 +301,39 @@ daemon_session() {
     sg daemon stop
 }
 
+daemon_interrupt_wait() {
+    export SIMGLEIS_DAEMON=1
+    sg up; launch_buyer
+    local client deadline rc
+    for client in cli mcp; do
+        : >events
+        if [[ $client == cli ]]; then
+            "$binary" --json-errors wait missing --observe >output.log 2>error.log &
+        else
+            "$binary" mcp >replies <<'JSON' &
+{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"test","version":"1"}}}
+{"jsonrpc":"2.0","method":"notifications/initialized"}
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"wait","arguments":{"condition":"present","id":"missing","observe":true}}}
+JSON
+        fi
+        child=$!
+        deadline=$((SECONDS+6))
+        until grep -q '^ax ' events; do ((SECONDS < deadline)) || fail_assertion; sleep 0.025; done
+        sg daemon stop
+        rc=0
+        wait "$child" || rc=$?
+        child=''
+        if [[ $client == cli ]]; then
+            [[ $rc == 2 && ! -s output.log ]] || fail_assertion
+            assert_json '.message=="wait interrupted" and .mayHaveApplied==false' <error.log
+        else
+            [[ $rc == 0 ]] || fail_assertion
+            jq -se '.[1].result | .isError and .structuredContent.message=="wait interrupted" and .structuredContent.mayHaveApplied==false' replies >/dev/null
+        fi
+    done
+    SIMGLEIS_DAEMON=0 sg release
+}
+
 mcp_cancel() {
     export SIMGLEIS_DAEMON=1
     sg up; launch_buyer
