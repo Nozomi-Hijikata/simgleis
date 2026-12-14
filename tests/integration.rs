@@ -43,6 +43,7 @@ suite!(
     pool,
     resource_admission,
     expiry_and_identity,
+    tracked_app_lifetime,
 );
 
 suite!(

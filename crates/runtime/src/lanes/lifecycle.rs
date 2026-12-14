@@ -22,6 +22,11 @@ impl Entry {
             .verify()
             .await?
             .context("device missing. Release this lane and retry")?;
+        // Rotating a lease does not close the tracked app. Clear it before a
+        // new boot, even if bootstatus fails and the next up finds it booted.
+        if state != "Booted" && self.app.take().is_some() {
+            self.save(reg).await?;
+        }
         if state == "Shutdown" {
             sim(&["boot", id]).await?;
         }
@@ -192,7 +197,6 @@ pub(super) async fn acquire(reg: &Registry, q: Request<'_>) -> Result<Option<Str
             || e.expired()
             || q.share.is_some_and(|visible| visible != e.shared)
         {
-            e.app = None;
             e.lease = Uuid::new_v4().to_string();
             e.shared = false;
         }

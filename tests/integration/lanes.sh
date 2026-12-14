@@ -82,6 +82,23 @@ resource_admission() {
     sg release --agent two
 }
 
+tracked_app_lifetime() {
+    local id
+    id=$(sg up | jq -er .udid)
+    launch_buyer
+    sg up --share --ttl 1 | assert_json '.app=="app" and .shared'
+    sleep 1.1
+    sg status | assert_json '.lanes[0] | .state=="expired" and .app==null'
+    sg up --ttl 60 | assert_json '.app=="app" and .shared==false'
+    touch "devices/$id/blocked"
+    reject --json-errors launch another
+    assert_json '.code=="input_repair_required"' <error.log
+    [[ -f devices/$id/blocked ]] || fail_assertion
+    xcrun simctl shutdown "$id"
+    sg up | assert_json '.app==null'
+    sg release
+}
+
 expiry_and_identity() {
     id=$(sg up --ttl 1 | jq -r .udid)
     sleep 1.1
