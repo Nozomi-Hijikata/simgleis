@@ -2,6 +2,7 @@ use std::process::Command;
 
 fn run(suite: &str, case: &str) {
     let output = Command::new("bash")
+        .current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
         .args([
             "tests/integration/run.sh",
             env!("CARGO_BIN_EXE_simgleis"),

@@ -1,6 +1,5 @@
 [workspace]
-members = ["crates/simgleis-native"]
-default-members = [".", "crates/simgleis-native"]
+members = ["crates/*"]
 resolver = "3"
 
 [workspace.package]
@@ -11,34 +10,27 @@ license = "MIT"
 repository = "https://github.com/Nozomi-Hijikata/simgleis"
 
 [workspace.dependencies]
-anyhow = "1"
-serde_json = "1"
-tokio = "1"
+batch = { path = "crates/batch", default-features = false }
+daemon = { path = "crates/daemon", default-features = false }
+dashboard = { path = "crates/dashboard", default-features = false }
+driver = { path = "crates/driver", default-features = false }
+mcp = { path = "crates/mcp", default-features = false }
+native = { path = "crates/native" }
+protocol = { path = "crates/protocol", default-features = false }
+runtime = { path = "crates/runtime", default-features = false }
+serve-sim = { path = "crates/serve-sim", default-features = false }
+store = { path = "crates/store", default-features = false }
+visual = { path = "crates/visual", default-features = false }
 
-[package]
-name = "simgleis"
-version.workspace = true
-edition.workspace = true
-rust-version.workspace = true
-description = "Run independent iOS Simulator workflows in parallel on one Mac"
-license.workspace = true
-repository.workspace = true
-
-[features]
-default = ["dashboard"]
-dashboard = ["dep:axum", "dep:flate2"]
-
-[dependencies]
-simgleis-native = { path = "crates/simgleis-native", version = "0.1.0" }
 bytes = "1"
-flate2 = { version = "1", optional = true }
-anyhow.workspace = true
-axum = { optional = true, version = "0.8", default-features = false, features = ["json","http1","tokio","ws"] }
+flate2 = "1"
+anyhow = "1"
+axum = { version = "0.8", default-features = false, features = ["json","http1","tokio","ws"] }
 clap = { version = "4", features = ["derive"] }
 libc = "0.2"
 serde = { version = "1", features = ["derive"] }
-serde_json.workspace = true
-tokio = { workspace = true, features = ["macros", "rt-multi-thread", "process", "signal", "sync", "time", "io-util", "net"] }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "process", "signal", "sync", "time", "io-util", "net"] }
 uuid = { version = "1", features = ["v4"] }
 futures-util = { version = "0.3", default-features = false, features = ["sink"] }
 tokio-tungstenite = "0.29"
@@ -48,6 +40,7 @@ http-body-util = "0.1"
 sqlx = { version = "0.8.6", default-features = false, features = ["sqlite", "runtime-tokio"] }
 png = "0.18.0"
 sha2 = "0.10.9"
+ts-rs = { version="11", features=["no-serde-warnings"] }
 
 [profile.release]
 strip = "symbols"
@@ -58,10 +51,3 @@ codegen-units = 1
 inherits = "release"
 debug = 1
 strip = false
-
-[build-dependencies]
-flate2 = { version = "1", optional = true }
-
-[dev-dependencies]
-tokio = { workspace = true, features = ["test-util"] }
-ts-rs = { version="11", features=["no-serde-warnings"] }

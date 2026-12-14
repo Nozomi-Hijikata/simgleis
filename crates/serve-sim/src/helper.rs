@@ -1,0 +1,209 @@
+use super::{Group, Input, NORMAL, command, run};
+use anyhow::{Context, Result, ensure};
+use serde_json::Value;
+use std::process::Stdio;
+use std::{fs::File, net::TcpListener, path::Path, time::Duration};
+use tokio::{
+    io::{AsyncBufReadExt, BufReader},
+    time::{sleep, timeout},
+};
+
+pub struct Helper {
+    child: Option<Group>,
+    pub ax: Option<super::Ax>,
+    pub port: u16,
+    pub input: Input,
+    pub video: bool,
+    pub frames: super::video::Video,
+    url: String,
+    device: String,
+}
+
+impl Helper {
+    pub async fn start(id: &str, dir: &Path) -> Result<Self> {
+        for attempt in 0..3 {
+            match Self::start_once(id, dir).await {
+                Err(err)
+                    if attempt < 2
+                        && std::fs::read_to_string(dir.join("helper.log")).is_ok_and(|log| {
+                            log.contains("EADDRINUSE") || log.contains("Address already in use")
+                        }) =>
+                {
+                    eprintln!("retrying helper after port collision: {err:#}");
+                    sleep(Duration::from_millis(25)).await;
+                }
+                other => return other,
+            }
+        }
+        unreachable!()
+    }
+
+    async fn start_once(id: &str, dir: &Path) -> Result<Self> {
+        let port = TcpListener::bind("127.0.0.1:0")?
+            .local_addr()?
+            .port()
+            .to_string();
+        let log = File::create(dir.join("helper.log"))?;
+        let mut child = Group(
+            command("serve-sim")
+                .args(["--no-preview", "--quiet", "--port", &port, id])
+                .stderr(log)
+                .spawn()?,
+        );
+        let mut lines = BufReader::new(child.0.stdout.take().unwrap()).lines();
+        let line = timeout(NORMAL, lines.next_line())
+            .await
+            .context("helper startup timed out")??
+            .context("helper exited before readiness (see helper.log)")?;
+        let ready: Value =
+            serde_json::from_str(&line).context("invalid serve-sim readiness JSON")?;
+        ensure!(
+            ready["device"] == id,
+            "unexpected helper device: {}",
+            ready["device"]
+        );
+        let port = ready["port"]
+            .as_u64()
+            .filter(|p| (1..=65535).contains(p))
+            .context("invalid helper port")?;
+        tokio::spawn(async move { while let Ok(Some(_)) = lines.next_line().await {} });
+        Ok(Self {
+            child: Some(child),
+            ax: ready["wsUrl"].is_string().then(super::Ax::default),
+            input: if ready["wsUrl"].is_string() {
+                Input::Direct(Box::default())
+            } else {
+                Input::Cli
+            },
+            video: ready["streamUrl"].is_string(),
+            ..Self::attach(id, port as u16)
+        })
+    }
+
+    pub fn attach(id: &str, port: u16) -> Self {
+        Self {
+            child: None,
+            ax: None,
+            input: Input::Cli,
+            video: false,
+            frames: Default::default(),
+            port,
+            url: format!("http://127.0.0.1:{port}"),
+            device: id.to_owned(),
+        }
+    }
+
+    pub async fn exited(&mut self) {
+        if let Some(child) = &mut self.child {
+            let _ = child.0.wait().await;
+        }
+    }
+
+    pub async fn request(&mut self, args: &[&str], limit: Duration) -> Result<String> {
+        if let Some(child) = &mut self.child {
+            ensure!(
+                child.0.try_wait()?.is_none(),
+                "helper exited (see helper.log)"
+            );
+        }
+        let target = ["--url", self.url.as_str(), "-d", self.device.as_str()];
+        run("serve-sim", &[args, &target].concat(), limit).await
+    }
+
+    pub async fn stop(mut self) {
+        if let Some(child) = &mut self.child
+            && let Some(pid) = child.0.id()
+        {
+            // SAFETY: only signal this invocation's process group.
+            unsafe {
+                libc::kill(-(pid as i32), libc::SIGTERM);
+            }
+            if timeout(Duration::from_secs(2), child.0.wait())
+                .await
+                .is_err()
+            {
+                drop(self);
+            }
+        }
+    }
+}
+
+impl super::DeviceDriver for Helper {
+    async fn snapshot(&mut self, limit: Duration) -> Result<Value> {
+        if let Some(client) = &self.ax {
+            return timeout(limit, client.read(self.port, &self.device))
+                .await
+                .context("AX request timed out")?;
+        }
+        Ok(serde_json::from_str(&self.request(&["ax"], limit).await?)?)
+    }
+
+    async fn type_text(&self, text: &str) -> Result<()> {
+        use tokio::io::AsyncWriteExt;
+        let mut child = Group(
+            command("serve-sim")
+                .args(["type", "--stdin", "--url", &self.url, "-d", &self.device])
+                .stdin(Stdio::piped())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()?,
+        );
+        timeout(NORMAL, async {
+            let mut pipe = child.0.stdin.take().context("missing stdin")?;
+            pipe.write_all(text.as_bytes()).await?;
+            drop(pipe);
+            ensure!(child.0.wait().await?.success(), "typing failed");
+            Ok(())
+        })
+        .await?
+    }
+    async fn tap_point(&mut self, [x, y]: [f64; 2], raw: bool) -> Result<()> {
+        match &mut self.input {
+            Input::Direct(channel) => {
+                return channel.tap(self.port, &self.device, [x, y], raw).await;
+            }
+            Input::Local(tx) => return super::Tap::send(tx, [x, y], raw).await,
+            Input::Supervisor(address) => return Input::forward(address, [x, y], raw).await,
+            Input::Cli => ensure!(!raw, "live input requires a persistent channel"),
+        }
+        self.request(&["tap", &x.to_string(), &y.to_string()], NORMAL)
+            .await?;
+        Ok(())
+    }
+
+    fn changes(&self) -> driver::video::Changes {
+        driver::video::Changes::new(
+            self.video
+                .then(|| self.frames.subscribe(self.port, &self.device)),
+        )
+    }
+    async fn swipe(&mut self, from: [f64; 2], to: [f64; 2], raw: bool) -> Result<()> {
+        use serde_json::json;
+        let steps = (0..=12)
+            .map(|i| {
+                let t = i as f64 / 12.;
+                let kind = match i {
+                    0 => "begin",
+                    12 => "end",
+                    _ => "move",
+                };
+                json!({
+                    "type":kind,
+                    "x":from[0]+(to[0]-from[0])*t,
+                    "y":from[1]+(to[1]-from[1])*t,
+                    "delayMs":16
+                })
+            })
+            .collect::<Vec<_>>();
+        let body = serde_json::to_string(&steps)?;
+        let mut args = vec!["gesture", &body];
+        if raw {
+            args.push("--raw");
+        }
+
+        self.request(&args, NORMAL)
+            .await
+            .context("swipe not confirmed")?;
+        Ok(())
+    }
+}

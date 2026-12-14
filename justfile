@@ -13,7 +13,7 @@ setup:
 
 # Export shared types from the Rust protocol.
 bindings:
-    SIMGLEIS_EXPORT_TYPES=1 cargo test --locked --bin simgleis protocol::bindings
+    SIMGLEIS_EXPORT_TYPES=1 cargo test --locked -p protocol --features dashboard bindings
 
 # Rebuild the checked-in console for cargo install.
 web-build: bindings
@@ -21,7 +21,7 @@ web-build: bindings
 
 # Report and verify the gzip payload embedded by Cargo.
 web-size:
-    cargo test --locked --bin simgleis dashboard::assets::tests::bundle_size -- --exact --nocapture
+    cargo test --locked -p dashboard --features dashboard assets::tests::bundle_size -- --exact --nocapture
 
 # Detect stale assets without writing to the working tree.
 web-check:
@@ -64,8 +64,7 @@ typecheck:
 
 # Test the Rust core and React UI without a simulator.
 unit: web-test
-    cargo test --locked --bin simgleis
-    cargo test --locked -p simgleis-native
+    cargo test --locked --workspace --lib --bins
 
 # Exercise CLI, SQLite, transport and developer tools without a browser.
 integration:
@@ -112,7 +111,7 @@ check-all: check web-check e2e
 
 # Install the current checkout into Cargo's bin directory.
 install:
-    cargo install --locked --path .
+    cargo install --locked --path crates/cli
 
 # Replace the installed CLI with the latest main, leaving the checkout untouched.
 update:

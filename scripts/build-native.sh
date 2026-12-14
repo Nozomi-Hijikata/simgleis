@@ -13,10 +13,10 @@ git -C "$tmp/git" archive "$rev" LICENSE packages/serve-sim/Sources/{SimNative,S
 pkg=$tmp/packages/serve-sim
 native=$pkg/Sources/SimNative
 rm "$native/sim-module.swift" "$native/build.sh"
-cp "$root/crates/simgleis-native/swift/Package.swift" "$pkg/"
-cp "$root/crates/simgleis-native/swift/Driver.swift" "$native/"
+cp "$root/crates/native/swift/Package.swift" "$pkg/"
+cp "$root/crates/native/swift/Driver.swift" "$native/"
 # Propagate the upstream HID delivery result instead of silently accepting a missing keyboard.
-(cd "$pkg" && patch -s -p0 < "$root/crates/simgleis-native/swift/keyboard.patch")
+(cd "$pkg" && patch -s -p0 < "$root/crates/native/swift/keyboard.patch")
 xcrun swift build --package-path "$pkg" -c release --product simgleis-native
 out=$root/build/native
 mkdir -p "$out"

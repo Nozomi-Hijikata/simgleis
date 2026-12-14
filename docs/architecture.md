@@ -4,20 +4,27 @@
 
 Build a single Rust CLI with Cargo. Use Tokio for asynchronous child processes, a bounded set of worker tasks and cooperative cancellation. The coordinator joins workers after cleanup. Keep the scheduler and plan parser independent of macOS so they can run against fake drivers on Linux. Use a local registry for persistent devices and shared capacity. Keep batch artifacts in independent run directories.
 
+## Cargo workspace
+
+The CLI package and installed binary are both named `simgleis`. All libraries are private workspace members. The CLI routes commands to batch, MCP, daemon and interactive handlers. The daemon owns the socket protocol shared by CLI and MCP. The runtime owns lane actors and never imports those front ends. The driver crate contains the device contract, AX processing and frame notifications. Runtime supervision and batch startup still use concrete serve-sim handles.
+
+Run `cargo test --workspace --locked` for all members, `cargo test -p driver --locked` for the device contract or `cargo build -p simgleis --no-default-features --locked` for the CLI without the console. Install a checkout with `cargo install --path crates/cli --locked`.
+
 ## Source map
 
 | Location | Responsibility |
 | --- | --- |
-| [main.rs](../src/main.rs) | Parse the command, choose a runtime and handle shutdown. |
-| [daemon.rs](../src/daemon.rs) and [actors.rs](../src/actors.rs) | Start a registry-scoped runtime, handle local connections and schedule bounded per-lane work. |
-| [mcp.rs](../src/mcp.rs) | Validate JSON-RPC tools, correlate concurrent requests and map typed actions to results. |
-| [batch](../src/batch/) | Validate plans, schedule disposable workers and recover interrupted runs from journals. |
-| [lanes](../src/lanes/) | Own persistent devices and leases. The CLI schema and dispatch, lifecycle transitions, device operations, SQLx storage, metrics, snapshots and helper supervision each have their own module. |
-| [driver](../src/driver/) | Manage external processes, serve-sim helpers, accessibility targeting and input transport. |
-| [protocol.rs](../src/protocol.rs) | Define dashboard requests, input commands and catalog types shared with TypeScript. |
-| [dashboard](../src/dashboard/) | Serve the console, route API calls and relay video. |
-| [capacity.rs](../src/capacity.rs) | Share admission and memory limits across batch and persistent devices. |
-| [atomic.rs](../src/atomic.rs) and [names.rs](../src/names.rs) | Write JSON atomically and validate names shared by both execution modes. |
+| [main.rs](../crates/cli/src/main.rs) | Parse the command, choose a runtime and handle shutdown. |
+| [daemon](../crates/daemon/src/lib.rs) and [actors.rs](../crates/runtime/src/actors.rs) | Start a registry-scoped runtime, handle local connections and schedule bounded per-lane work. |
+| [mcp](../crates/mcp/src/lib.rs) | Validate JSON-RPC tools, correlate concurrent requests and map typed actions to results. |
+| [batch](../crates/batch/) | Validate plans, schedule disposable workers and recover interrupted runs from journals. |
+| [lanes](../crates/runtime/src/lanes/) | Own persistent devices and leases. The CLI schema and dispatch, lifecycle transitions, device operations, SQLx storage, metrics, snapshots and helper supervision each have their own module. |
+| [driver](../crates/driver/) and [serve-sim](../crates/serve-sim/) | Manage external processes, serve-sim helpers, accessibility targeting and input transport. |
+| [protocol](../crates/protocol/src/lib.rs) | Define dashboard requests, input commands and catalog types shared with TypeScript. |
+| [dashboard](../crates/dashboard/src/) | Serve the console, route API calls and relay video. |
+| [capacity.rs](../crates/runtime/src/capacity.rs) | Share admission and memory limits across batch and persistent devices. |
+| [store](../crates/store/) | Own SQLite connections, schema, registry migrations and atomic file writes. |
+| [visual](../crates/visual/) | Decode and compare screenshots using regions, masks and budgets. |
 
 ## Interactive execution
 
@@ -112,13 +119,13 @@ Before distributing a release, review the locked Rust dependency graph and appli
 
 ## Accessibility waits
 
-After a missed AX check, [the video driver](../src/driver/video.rs) subscribes to the helper's local MJPEG stream when available. Within one daemon, waits and dashboard viewers for the same helper and lease share the upstream connection. Separate processes may open separate connections. The last reader leaving cancels the stream. No frames are written to disk.
+After a missed AX check, [the video driver](../crates/serve-sim/src/video.rs) subscribes to the helper's local MJPEG stream when available. Within one daemon, waits and dashboard viewers for the same helper and lease share the upstream connection. Separate processes may open separate connections. The last reader leaving cancels the stream. No frames are written to disk.
 
 The initial frame and subsequent byte changes advance a sequence number. Identical heartbeats keep the dashboard alive without triggering extra AX reads. A wait coalesces frame bursts for a minimum interval of 50 ms after a miss. Standalone waits and change verification retry after 120 ms at most, identifier waits after 250 ms, plus the time needed for each probe. A stream failure leaves the timer active for the rest of that wait. Only AX samples count toward the 400 ms stability window.
 
 ## Dashboard capture path
 
-The [React console](../web/src/) uses a [catalog hook](../web/src/features/useCatalog.ts) to coalesce updates and Zustand for layout preferences. Vite builds the [embedded files](../src/dashboard/dist/). Axum serves the UI and [versioned protocol](dashboard.md) on the same loopback origin. The server permits four concurrent captures across tabs. Each tab queues visible snapshots with four client slots and aborts obsolete work.
+The [React console](../web/src/) uses a [catalog hook](../web/src/features/useCatalog.ts) to coalesce updates and Zustand for layout preferences. Vite builds the [embedded files](../crates/dashboard/src/dist/). Axum serves the UI and [versioned protocol](dashboard.md) on the same loopback origin. The server permits four concurrent captures across tabs. Each tab queues visible snapshots with four client slots and aborts obsolete work.
 
 Overlapping reads share an in-flight device inventory query. Once callers finish the lookup, the weak reference retains no device list. Every capture checks the lane before and after I/O. Only then does the server compare a lease-specific frame fingerprint with the browser's previous value. A match returns HTTP 204 without a PNG body. The fingerprint is a bandwidth optimization and grants no access. Input, lifecycle operations and CLI screenshots always verify device identity independently.
 

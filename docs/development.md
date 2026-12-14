@@ -60,7 +60,7 @@ Choose the lowest layer that can reproduce a failure.
 
 | Layer | Command | Scope |
 | --- | --- | --- |
-| Unit | `just unit` | Vitest and Testing Library in `web/src` plus Rust tests beside the implementation in [src](../src/). Cover plan validation, device identity, lease access, coordinate transforms, accessibility targets and frame parsing. No simulator, sockets or subprocess fixtures. |
+| Unit | `just unit` | Vitest and Testing Library in `web/src` plus Rust tests beside the implementation in [crates](../crates/). Cover plan validation, device identity, lease access, coordinate transforms, accessibility targets and frame parsing. No simulator, sockets or subprocess fixtures. |
 | Integration | `just integration` | [Process contracts](../tests/integration.rs) run the compiled CLI against isolated registries, real SQLite and simulator doubles. [Additional checks](../tests/integration/) cover WebSocket behavior, benchmark reports, commit rules and profiler selection. |
 | Browser E2E | `just e2e` | [Playwright](../tests/e2e/) drives Chromium against the embedded dashboard. Eight synthetic lanes cover narrow and wide layouts, filtering, navigation, live reconnects, taps and handoff to the CLI. |
 | Native E2E | `just e2e-native` | Run the [UIKit fixture](../fixture/LaneFixture.swift) on iOS Simulators with Xcode on Apple Silicon. This separate stress run creates disposable devices. See [native validation](validation.md). |
@@ -74,7 +74,7 @@ Run `just docs-check` to check local Markdown links, client configuration syntax
 ### Focused reruns
 
 ```sh
-cargo test --locked --bin simgleis batch::plan
+cargo test --locked -p batch plan
 cargo test --locked --test integration registry::migrate_registry
 cargo test --locked --test integration input::
 cargo build --locked
