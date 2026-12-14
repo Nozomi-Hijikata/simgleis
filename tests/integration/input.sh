@@ -239,7 +239,17 @@ JSON
 
 mcp_app_lifecycle() {
     local uid
-    uid=$(field .udid "$(sg up)")
+    config=$(sg up)
+    uid=$(field .udid "$config")
+    device=$(field .device "$config")
+    runtime=$(field .runtime "$config")
+    sg mcp >replies <<JSON
+{"jsonrpc":"2.0","id":1,"method":"initialize"}
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"up","arguments":{"device":"$device","runtime":"$runtime","ttlSeconds":600}}}
+{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"up","arguments":{"ttlSeconds":0}}}
+{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"up","arguments":{"runtime":"unavailable"}}}
+JSON
+    jq -se --arg uid "$uid" 'sort_by(.id) | .[1].result.structuredContent.udid==$uid and (.[1].result.structuredContent.expires-now|.>550 and .<=600) and .[2].error.code==-32602 and .[3].result.isError' replies >/dev/null
     touch "devices/$uid/blocked"
     mkdir -p nested/Fake.app
     ln -s /tmp Outside.app

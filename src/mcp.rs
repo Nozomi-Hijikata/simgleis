@@ -34,7 +34,7 @@ fn build_tools() -> Vec<Value> {
         (
             "up",
             "Acquire or resume a simulator. May allocate and boot a new device. Check status first.",
-            json!({}),
+            json!({"device":{"type":"string","minLength":1,"maxLength":4096,"description":"Exact simulator device type identifier"},"runtime":{"type":"string","minLength":1,"maxLength":4096,"description":"Exact iOS runtime identifier"},"ttlSeconds":{"type":"integer","minimum":1,"maximum":u32::MAX,"description":"Lease duration in seconds. New lanes default to 3600."}}),
             vec![],
         ),
         (
@@ -211,8 +211,13 @@ fn parse(params: &Value) -> Result<Action> {
         "graph" => Action::Graph,
         "renew" => Action::Renew { watch: false },
         "up" => Action::Up {
-            spec: Default::default(),
-            ttl: None,
+            spec: crate::lanes::Spec {
+                device: args["device"].as_str().map(str::to_owned),
+                runtime: args["runtime"].as_str().map(str::to_owned),
+            },
+            ttl: args["ttlSeconds"]
+                .as_u64()
+                .and_then(std::num::NonZeroU64::new),
             share: false,
             private: false,
         },
