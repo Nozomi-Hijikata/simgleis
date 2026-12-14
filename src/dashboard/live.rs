@@ -1,7 +1,6 @@
 //! One authenticated video subscription per visible lane. Neither the
 //! dashboard token nor the helper endpoint is exposed in the stream URL.
 use super::*;
-use crate::lanes::{LiveSource, live_source};
 use anyhow::{Context, ensure};
 use axum::{
     body::Bytes,
@@ -10,6 +9,7 @@ use axum::{
         ws::{Message, WebSocket},
     },
 };
+use runtime::lanes::{LiveSource, live_source};
 use tokio::time::{Duration, timeout};
 #[derive(Deserialize)]
 struct Subscription {
@@ -134,7 +134,7 @@ impl Feed {
 }
 
 async fn publish(
-    mut leases: watch::Receiver<Vec<crate::lanes::Entry>>,
+    mut leases: watch::Receiver<Vec<runtime::lanes::Entry>>,
     owner: Owner,
     source: Arc<LiveSource>,
     mut body: watch::Receiver<driver::video::Frame>,

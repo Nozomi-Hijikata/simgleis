@@ -249,8 +249,8 @@ pub async fn schedule(
     output: &Path,
     abort: watch::Receiver<bool>,
 ) -> Result<bool> {
-    let reservation = crate::capacity::Batch::reserve(jobs.min(p.lanes.len())).await?;
-    let jobs = reservation.len();
+    let reservation = runtime::capacity::Batch::reserve(jobs.min(p.lanes.len())).await?;
+    let jobs = reservation.slots();
     let participants = p.lanes.iter().filter(|l| l.synchronized()).count();
     ensure!(
         participants <= jobs,

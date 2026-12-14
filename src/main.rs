@@ -1,13 +1,12 @@
-mod actors;
+mod interactive;
+use runtime::{failure, lanes};
 
-mod batch;
-mod capacity;
 mod daemon;
 #[cfg(feature = "dashboard")]
 mod dashboard;
 
 mod guide;
-mod lanes;
+
 mod mcp;
 
 use anyhow::Result;
@@ -75,7 +74,7 @@ async fn dispatch(
             Ok(true)
         }
         Action::Supervisor { key, lease } => lanes::warm::supervise(key, lease, abort).await,
-        Action::Interactive(action) => lanes::dispatch(action, selector, abort).await,
+        Action::Interactive(action) => interactive::dispatch(action, selector, abort).await,
         Action::Check { plan } => {
             let plan = Plan::load(&plan)?;
             println!("Valid plan: {} lane(s)", plan.lanes.len());
@@ -154,32 +153,4 @@ async fn run(cli: Cli) -> ExitCode {
         }
     };
     ExitCode::from(if *abort.borrow() { 130 } else { code })
-}
-
-fn failure(error: &anyhow::Error, input: bool) -> serde_json::Value {
-    let message = format!("{error:#}");
-    let (code, next, uncertain) = if message.starts_with("input repair required") {
-        ("input_repair_required", "confirm_restart", false)
-    } else if message.starts_with("stale reference") {
-        ("stale_reference", "observe", false)
-    } else if message.starts_with("lane busy") {
-        ("lane_busy", "wait", false)
-    } else if message.starts_with("lease expired")
-        || message.starts_with("lane not found")
-        || message.starts_with("inactive or replaced")
-    {
-        ("inactive_lease", "up", false)
-    } else if message.contains("timed out") || message.contains("wait_timeout") {
-        ("timeout", "observe", input)
-    } else if message.starts_with("no matching")
-        || message.starts_with("ambiguous accessibility")
-        || message.starts_with("element is disabled")
-    {
-        ("target_unavailable", "observe", false)
-    } else if input {
-        ("input_unconfirmed", "observe", true)
-    } else {
-        ("operation_failed", "inspect", false)
-    };
-    serde_json::json!({"code":code,"message":message,"next":next,"mayHaveApplied":uncertain})
 }

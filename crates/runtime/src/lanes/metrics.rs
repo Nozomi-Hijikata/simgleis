@@ -13,7 +13,7 @@ use std::{
 use std::time::Instant;
 
 impl Action {
-    pub(crate) fn label(&self) -> Option<&'static str> {
+    pub fn label(&self) -> Option<&'static str> {
         match self {
             Self::Checkpoint { .. } => Some("checkpoint"),
             Self::Fork { .. } => Some("fork"),

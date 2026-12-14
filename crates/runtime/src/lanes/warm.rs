@@ -162,11 +162,7 @@ pub(super) async fn connect(reg: &Registry, entry: &Entry, id: &str) -> Result<H
         .unwrap_or_else(|| ep.attach()))
 }
 
-pub(crate) async fn supervise(
-    key: String,
-    lease: String,
-    abort: watch::Receiver<bool>,
-) -> Result<bool> {
+pub async fn supervise(key: String, lease: String, abort: watch::Receiver<bool>) -> Result<bool> {
     run(Registry::open().await?, key, lease, abort, None).await
 }
 async fn run(

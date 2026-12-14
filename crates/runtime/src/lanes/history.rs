@@ -5,7 +5,7 @@ use futures_util::TryStreamExt;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 #[derive(Default)]
-pub(crate) struct Summary {
+pub struct Summary {
     pub all_lanes: bool,
     pub sort: Option<SortBy>,
 }

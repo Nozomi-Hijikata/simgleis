@@ -1,7 +1,7 @@
 //! One private socket per registry. One request per connection makes EOF a
 //! cancellation signal. Only connection establishment can be retried.
-use crate::lanes::{Action, Owner, Registry, dispatch};
 use anyhow::{Context, Result, bail, ensure};
+use runtime::lanes::{Action, Owner, Registry, dispatch};
 use serde::{Deserialize, Serialize};
 use std::{
     env,
@@ -51,7 +51,7 @@ enum Request {
         action: Box<Action>,
         mcp: bool,
         recording: bool,
-        limits: Option<crate::capacity::Limits>,
+        limits: Option<runtime::capacity::Limits>,
     },
 }
 type Reply = std::result::Result<String, String>;
@@ -193,9 +193,9 @@ pub async fn call(
     let mut s = start(&root()?).await?;
     ensure!(!*abort.borrow(), "cancelled");
     let limits = match &action {
-        Action::Status | Action::Up { .. } => Some(crate::capacity::Limits::current()?),
+        Action::Status | Action::Up { .. } => Some(runtime::capacity::Limits::current()?),
         #[cfg(feature = "dashboard")]
-        Action::Dashboard { .. } => Some(crate::capacity::Limits::current()?),
+        Action::Dashboard { .. } => Some(runtime::capacity::Limits::current()?),
         _ => None,
     };
     let request = Request::Run {
