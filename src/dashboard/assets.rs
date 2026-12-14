@@ -22,6 +22,7 @@ macro_rules! asset {
     };
 }
 
+pub(super) const ICON: Asset = asset!("favicon.svg", "image/svg+xml");
 pub(super) const JS: Asset = asset!("dashboard.js", "text/javascript");
 pub(super) const CSS: Asset = asset!("dashboard.css", "text/css");
 pub(super) const LICENSES: Asset = asset!("licenses.md", "text/plain");

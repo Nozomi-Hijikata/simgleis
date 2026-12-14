@@ -13,7 +13,12 @@ use std::{
 #[cfg(feature = "dashboard")]
 fn main() -> io::Result<()> {
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
-    for name in ["dashboard.js", "dashboard.css", "licenses.md"] {
+    for name in [
+        "favicon.svg",
+        "dashboard.js",
+        "dashboard.css",
+        "licenses.md",
+    ] {
         let path = format!("src/dashboard/dist/{name}");
         println!("cargo:rerun-if-changed={path}");
         let mut bytes = fs::read(path)?;

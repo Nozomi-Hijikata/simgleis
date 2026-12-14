@@ -19,6 +19,15 @@ try {
   await page.screenshot({ path: process.env.TEST_JPEG });
   await page.setViewportSize({ width: 1920, height: 1080 });
   await page.goto(readFileSync("server.log", "utf8").trim());
+  assert.equal(
+    await page.locator('link[rel="icon"]').getAttribute("href"),
+    "/favicon.svg",
+  );
+  await page.evaluate(async () => {
+    const icon = new Image();
+    icon.src = "/favicon.svg";
+    await icon.decode();
+  });
   for (const file of ["dashboard.js", "dashboard.css"]) {
     const sizes = await page.evaluate((file) => {
       const [entry] = performance.getEntriesByName(
