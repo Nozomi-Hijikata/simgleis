@@ -8,22 +8,27 @@ pub(super) fn fingerprint(lease: &str, snapshot: &Value) -> String {
     let mut hash = Sha256::new();
     hash.update(lease);
     hash.update(snapshot.to_string());
-    format!("{:x}", hash.finalize())[..16].to_owned()
+    let digest = hash.finalize();
+    format!(
+        "{:016x}",
+        u64::from_be_bytes(digest[..8].try_into().unwrap())
+    )
 }
 
 pub(super) fn compact(lease: &str, snapshot: &Value) -> Value {
     let state = fingerprint(lease, snapshot);
-    let mut items = vec![];
+
     let elements = snapshot["elements"]
         .as_array()
         .map_or(&[][..], Vec::as_slice);
+    let mut items = Vec::with_capacity(elements.len());
     // tap-id checks the entire snapshot, including disabled and off-screen matches.
     let mut counts = std::collections::HashMap::new();
-    for id in elements.iter().filter_map(|el| el["id"].as_str()) {
+    for id in elements.iter().filter_map(selector) {
         *counts.entry(id).or_insert(0usize) += 1;
     }
     for (index, el) in elements.iter().enumerate() {
-        if crate::driver::center(snapshot, el).is_err() {
+        if el["enabled"] != true || crate::driver::center(snapshot, el).is_err() {
             continue;
         }
         let mut item = json!({"ref":format!("@e{}-{}",index+1,state)});
@@ -31,8 +36,9 @@ pub(super) fn compact(lease: &str, snapshot: &Value) -> Value {
         if let Some(id) = el["id"].as_str().filter(|s| !s.is_empty()) {
             if id.len() <= 4096 && !id.contains('\0') {
                 item["id"] = json!(id);
-                if counts[id] > 1 {
-                    item["idMatches"] = json!(counts[id]);
+                let matches = counts[id];
+                if matches > 1 {
+                    item["idMatches"] = json!(matches);
                 }
             } else {
                 item["idOmitted"] = json!(true);
@@ -40,21 +46,36 @@ pub(super) fn compact(lease: &str, snapshot: &Value) -> Value {
         }
         for key in ["role", "type", "label"] {
             if let Some(value) = el[key].as_str().filter(|s| !s.is_empty()) {
-                item[key] = json!(value.chars().take(120).collect::<String>());
+                let end = if value.len() <= 120 {
+                    value.len()
+                } else {
+                    value
+                        .char_indices()
+                        .nth(120)
+                        .map_or(value.len(), |(i, _)| i)
+                };
+                item[key] = Value::String(value[..end].to_owned());
             }
         }
         items.push(item);
     }
-    json!({"state":state,"elements":items})
+    let mut result = json!({});
+    result["state"] = Value::String(state);
+    result["elements"] = Value::Array(items);
+    result
+}
+
+fn selector(el: &Value) -> Option<&str> {
+    el["id"]
+        .as_str()
+        .filter(|id| !id.is_empty() && id.len() <= 4096 && !id.contains('\0'))
 }
 
 // Count exact identifiers, including repeats. Keep labels and AX values out of the diff.
 pub(super) fn id_changes(before: &Value, compact_after: &Value) -> Value {
     let mut counts = std::collections::BTreeMap::new();
     for el in before["elements"].as_array().into_iter().flatten() {
-        if let Some(id) = el["id"]
-            .as_str()
-            .filter(|id| !id.is_empty() && id.len() <= 4096 && !id.contains('\0'))
+        if let Some(id) = selector(el)
             && crate::driver::center(before, el).is_ok()
         {
             *counts.entry(id).or_insert(0i64) -= 1;
@@ -85,35 +106,50 @@ pub(super) fn id_changes(before: &Value, compact_after: &Value) -> Value {
     json!({"added":added,"removed":removed,"truncated":truncated})
 }
 
-pub(super) fn resolve(lease: &str, snapshot: &Value, reference: &str) -> Result<[f64; 2]> {
+pub(super) fn resolve(
+    lease: &str,
+    snapshot: &Value,
+    reference: &str,
+) -> Result<([f64; 2], String)> {
     let (number, state) = reference
         .strip_prefix("@e")
         .and_then(|s| s.split_once('-'))
         .context("invalid reference: run observe --compact")?;
-    ensure!(
-        state == fingerprint(lease, snapshot),
-        "stale reference: run observe --compact"
-    );
+    let actual = fingerprint(lease, snapshot);
+    ensure!(state == actual, "stale reference: run observe --compact");
     let index = number
         .parse::<usize>()?
         .checked_sub(1)
         .context("invalid reference")?;
-    crate::driver::center(snapshot, &snapshot["elements"][index])
+    Ok((
+        crate::driver::center(snapshot, &snapshot["elements"][index])?,
+        actual,
+    ))
 }
 
 // Lazily add an auxiliary table to existing v1 registries. The foreign key
 // removes an edge on retirement. Never carry a graph into the next lease.
 async fn prepare(reg: &Registry) -> Result<()> {
-    sqlx::query(
-        "CREATE TABLE IF NOT EXISTS transitions (
+    reg.graph_ready
+        .get_or_try_init(|| async {
+            sqlx::query(
+                "CREATE TABLE IF NOT EXISTS transitions (
             id INTEGER PRIMARY KEY,
             device_key TEXT NOT NULL REFERENCES lanes(key) ON DELETE CASCADE,
             generation TEXT NOT NULL, source TEXT NOT NULL,
             action TEXT NOT NULL, destination TEXT NOT NULL
          )",
-    )
-    .execute(&reg.db)
-    .await?;
+            )
+            .execute(&reg.db)
+            .await?;
+            sqlx::query(
+                "CREATE INDEX IF NOT EXISTS transitions_lane ON transitions(device_key,generation)",
+            )
+            .execute(&reg.db)
+            .await?;
+            Ok::<_, sqlx::Error>(())
+        })
+        .await?;
     Ok(())
 }
 pub(super) async fn record(
@@ -194,7 +230,9 @@ mod tests {
         assert!(omitted.get("id").is_none());
         assert_eq!(omitted["idOmitted"], true);
         assert_eq!(
-            resolve("lease", &tree, omitted["ref"].as_str().unwrap()).unwrap(),
+            resolve("lease", &tree, omitted["ref"].as_str().unwrap())
+                .unwrap()
+                .0,
             [0.7, 0.1]
         );
     }
@@ -206,7 +244,7 @@ mod tests {
         assert_eq!(result["elements"].as_array().unwrap().len(), 1);
         assert!(!result.to_string().contains("omitted"));
         let r = result["elements"][0]["ref"].as_str().unwrap();
-        assert_eq!(resolve("one", &s, r).unwrap(), [0.5, 0.5]);
+        assert_eq!(resolve("one", &s, r).unwrap().0, [0.5, 0.5]);
         assert!(resolve("two", &s, r).is_err());
         s["elements"][1]["frame"]["x"] = json!(1);
         assert!(resolve("one", &s, r).is_err());
