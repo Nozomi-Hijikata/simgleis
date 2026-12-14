@@ -18,7 +18,7 @@ simgleis mcp <<'JSON'
 JSON
 ```
 
-Expect four JSON lines in order. The first includes instructions and capabilities. The remaining replies list 13 tools, three guides and two prompts. Notifications have no reply. Running `simgleis mcp` alone waits silently for a client. EOF ends the server.
+Expect four JSON lines in order. The first includes instructions and capabilities. The remaining replies list 13 tools, four guides and two prompts. Notifications have no reply. Running `simgleis mcp` alone waits silently for a client. EOF ends the server.
 
 ## Configure one client
 
@@ -118,6 +118,7 @@ Use `resources/list` and `resources/read` with these exact URIs. The content is 
 | URI | CLI fallback | Topic |
 | --- | --- | --- |
 | `simgleis://guides/start` | `simgleis guide start` | [Set up an app and lane](guides/start.md) |
+| `simgleis://guides/observe` | `simgleis guide observe` | [Find a control and inspect changes](guides/observe.md) |
 | `simgleis://guides/verify` | `simgleis guide verify` | [Confirm one action](guides/verify.md) |
 | `simgleis://guides/recover` | `simgleis guide recover` | [Resolve uncertain input](guides/recover.md) |
 

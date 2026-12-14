@@ -76,17 +76,40 @@ const examples = new Map(
   ]),
 );
 assert.equal(examples.size, tools.tools.length);
-for (const { name, inputSchema } of tools.tools) {
-  const args = examples.get(name);
-  assert(args, name);
+const checkArgs = (name: string, args: Record<string, unknown>) => {
+  const { inputSchema } = tools.tools.find(
+    (t: { name: string }) => t.name === name,
+  );
   for (const key of inputSchema.required)
     assert(Object.hasOwn(args, key), name + " missing " + key);
-  for (const key of Object.keys(args))
-    assert.equal(
-      Array.isArray(args[key]) ? "array" : typeof args[key],
-      inputSchema.properties[key].type,
-      name + " " + key,
-    );
+  for (const [key, value] of Object.entries(args)) {
+    const schema = inputSchema.properties[key];
+    assert(schema, name + " unknown " + key);
+    if (schema.type === "integer") {
+      assert(typeof value === "number" && Number.isSafeInteger(value));
+      assert(value >= schema.minimum && value <= schema.maximum);
+    } else {
+      assert.equal(
+        Array.isArray(value) ? "array" : typeof value,
+        schema.type,
+        name + " " + key,
+      );
+    }
+    if (schema.enum) assert(schema.enum.includes(value), name + " " + key);
+  }
+};
+for (const { name } of tools.tools) {
+  const args = examples.get(name);
+  assert(args, name);
+  checkArgs(name, args);
+}
+const calls = [
+  ...read("docs/guides/observe.md").matchAll(/^```json\n(.*)\n```$/gm),
+];
+assert.equal(calls.length, 3);
+for (const [, line] of calls) {
+  const call = JSON.parse(line);
+  checkArgs(call.name, call.arguments);
 }
 const requests = resources.resources.map(
   ({ uri }: { uri: string }, i: number) =>
@@ -99,7 +122,7 @@ const requests = resources.resources.map(
 );
 const results = discover([...requests, prompt]).slice(4);
 assert.equal(results.pop().result.messages[0].role, "user");
-assert.equal(results.length, 3);
+assert.equal(results.length, 4);
 for (const [i, { name, uri }] of resources.resources.entries()) {
   assert(doc.includes(uri));
   const text = read("docs/guides/" + name + ".md");
