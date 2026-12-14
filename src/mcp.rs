@@ -1,5 +1,7 @@
 //! Stdio tool server. Each bounded tool invokes the same lane-locked CLI path.
 //! The client cannot provide arbitrary command lines, executable names or files.
+mod guidance;
+
 use crate::lanes::Selector;
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Value, json};
@@ -10,7 +12,8 @@ use std::{
 
 const VERSION: &str = "2025-11-25";
 fn tools() -> Vec<Value> {
-    let text = json!({"type":"string","minLength":1});
+    let text = json!({"type":"string","minLength":1,"maxLength":4096,"description":"Accessibility identifier, up to 4096 UTF-8 bytes"});
+    let wait_for = json!({"type":"string","minLength":1,"maxLength":4096,"description":"Identifier to wait for after the tap, before observing"});
     let point = json!({"type":"number","minimum":0,"maximum":1});
     let definitions = [
         (
@@ -19,7 +22,12 @@ fn tools() -> Vec<Value> {
             json!({}),
             vec![],
         ),
-        ("up", "Acquire or resume a simulator.", json!({}), vec![]),
+        (
+            "up",
+            "Acquire or resume a simulator. May allocate and boot a new device. Check status first.",
+            json!({}),
+            vec![],
+        ),
         (
             "resume",
             "Reattach to an active lease with a fresh observation and transitions.",
@@ -42,38 +50,49 @@ fn tools() -> Vec<Value> {
         (
             "tap",
             "Tap a fresh element reference and observe. Prefer waitFor for a known result.",
-            json!({"ref":text,"waitFor":text}),
+            json!({"ref":{"type":"string","pattern":"^@e","maxLength":4096,"description":"Copy the exact ref from a fresh observation"},"waitFor":wait_for}),
             vec!["ref"],
         ),
         (
             "tap_id",
             "Tap one unique accessibility identifier and observe.",
-            json!({"id":text,"waitFor":text}),
+            json!({"id":text,"waitFor":wait_for}),
             vec!["id"],
         ),
         (
             "swipe",
-            "Swipe normalized coordinates and observe.",
+            "Swipe from (x,y) to (toX,toY) and observe. Top left is (0,0), bottom right is (1,1).",
             json!({"x":point,"y":point,"toX":point,"toY":point}),
             vec!["x", "y", "toX", "toY"],
         ),
         (
             "type",
             "Type printable ASCII in the focused field and observe.",
-            json!({"text":text}),
+            json!({"text":{"type":"string","minLength":1,"maxLength":1024,"pattern":"^[ -~]+$","description":"Printable ASCII for the focused field. Avoid secrets."}}),
             vec!["text"],
         ),
         (
             "wait",
-            "Wait for an identifier or a state condition.",
+            "Wait up to 10 seconds. Supply id for present, enabled or gone. Omit id for stable or changed.",
             json!({"condition":{"type":"string","enum":["present","enabled","gone","stable","changed"]},"id":text}),
             vec!["condition"],
         ),
     ];
-    definitions.into_iter().map(|(name,description,mut properties,required)|{
- if name!="status"{properties["lane"]=json!({"type":"string","description":"Optional active lane name"});}
- json!({"name":name,"description":description,"inputSchema":{"type":"object","properties":properties,"required":required,"additionalProperties":false}})
- }).collect()
+    definitions.into_iter().map(|(name,description,mut properties,required)| {
+        if name != "status" {
+            properties["lane"] = json!({
+                "type":"string","pattern":"^[a-z][a-z0-9_-]{0,47}$",
+                "description":"Override the server lane for this call. Omit to use the configured lane."
+            });
+        }
+        json!({
+            "name":name, "description":description,
+            "inputSchema":{
+                "type":"object","properties":properties,
+                "required":required,"additionalProperties":false
+            }
+        })
+    }).collect()
 }
 
 fn call(sel: &Selector, params: &Value) -> Result<(bool, String)> {
@@ -183,7 +202,7 @@ fn call(sel: &Selector, params: &Value) -> Result<(bool, String)> {
     ))
 }
 
-fn request(sel: &Selector, msg: Value, ready: &mut bool) -> Option<Value> {
+fn request(sel: &Selector, msg: Value, version: &mut Option<&'static str>) -> Option<Value> {
     let id = msg["id"].clone();
     let error = |code: i64, message: &str| json!({"jsonrpc":"2.0","id":id,"error":{"code":code,"message":message}});
     if msg["jsonrpc"] != "2.0" || !msg["method"].is_string() {
@@ -193,22 +212,48 @@ fn request(sel: &Selector, msg: Value, ready: &mut bool) -> Option<Value> {
     let p = &msg["params"];
     let result = match msg["method"].as_str()? {
         "initialize" => {
-            let version = match p["protocolVersion"].as_str() {
-                Some(v @ ("2024-11-05" | "2025-03-26" | "2025-06-18")) => v,
+            let negotiated = match p["protocolVersion"].as_str() {
+                Some("2024-11-05") => "2024-11-05",
+                Some("2025-03-26") => "2025-03-26",
+                Some("2025-06-18") => "2025-06-18",
                 _ => VERSION,
             };
-            *ready = true;
-            json!({"protocolVersion":version,"capabilities":{"tools":{}},"serverInfo":{"name":"simgleis","version":env!("CARGO_PKG_VERSION")}})
+            *version = Some(negotiated);
+            json!({"protocolVersion":negotiated,"instructions":guidance::INSTRUCTIONS,"capabilities":{"tools":{},"resources":{},"prompts":{}},"serverInfo":{"name":"simgleis","version":env!("CARGO_PKG_VERSION")}})
         }
         "ping" => json!({}),
-        _ if !*ready => return Some(error(-32002, "Initialize first")),
+        _ if version.is_none() => return Some(error(-32002, "Initialize first")),
+        "resources/list" => guidance::list(),
+        "resources/templates/list" => json!({"resourceTemplates":[]}),
+        "resources/read" => {
+            let Some(uri) = p["uri"].as_str() else {
+                return Some(error(-32602, "Missing resource URI"));
+            };
+            let Some(resource) = guidance::read(uri) else {
+                return Some(error(-32002, "Resource not found"));
+            };
+            resource
+        }
+        "prompts/list" => guidance::prompts(),
+        "prompts/get" => {
+            let Some(prompt) = guidance::prompt(p) else {
+                return Some(error(-32602, "Unknown prompt or invalid arguments"));
+            };
+            prompt
+        }
         "tools/list" => json!({"tools":tools()}),
         "tools/call" => {
             let (failed, text) = match call(sel, p) {
                 Ok(v) => v,
                 Err(e) => return Some(error(-32602, &e.to_string())),
             };
-            json!({"isError":failed,"content":[{"type":"text","text":text}]})
+            let mut result = json!({"isError":failed,"content":[{"type":"text","text":text}]});
+            if matches!(*version, Some("2025-06-18" | VERSION))
+                && let Ok(object @ Value::Object(_)) = serde_json::from_str(&text)
+            {
+                result["structuredContent"] = object;
+            }
+            result
         }
         _ => return Some(error(-32601, "Method not found")),
     };
@@ -216,10 +261,10 @@ fn request(sel: &Selector, msg: Value, ready: &mut bool) -> Option<Value> {
 }
 
 pub fn serve(sel: Selector) -> Result<()> {
-    let mut ready = false;
+    let mut version = None;
     for line in io::stdin().lock().lines() {
         let response = match serde_json::from_str(&line?) {
-            Ok(msg) => request(&sel, msg, &mut ready),
+            Ok(msg) => request(&sel, msg, &mut version),
             Err(_) => Some(
                 json!({"jsonrpc":"2.0","id":null,"error":{"code":-32700,"message":"Parse error"}}),
             ),

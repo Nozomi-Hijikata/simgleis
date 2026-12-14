@@ -2,6 +2,8 @@
 
 [Overview](../README.md) · [Architecture](architecture.md) · [Example plan](../examples/two-lanes.json)
 
+For an agent session, start with [MCP troubleshooting](mcp.md#troubleshooting) or [recover without duplicate input](guides/recover.md).
+
 ## Local checks
 
 Run [the portable suites](development.md#test-pyramid) with `just check-all`. Use `just e2e-native` on an Apple Silicon Mac after [setup](../README.md) to run a two-lane stress plan. The demo has not yet been qualified on macOS.

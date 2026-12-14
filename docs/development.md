@@ -67,6 +67,10 @@ Choose the lowest layer that can reproduce a failure.
 
 Install Chromium once with `bun run --bun playwright install chromium` or point `CHROMIUM` at a browser executable. The older `just browser` command is an alias for `just e2e`. Native E2E is separate from `just check-all`.
 
+### Check guides and MCP
+
+Run `just docs-check` to check local Markdown links, client configuration syntax, the documented stdio handshake, tool examples and embedded guide contents. Run `cargo test --locked --test integration mcp_` for discovery errors, legacy responses and a simulated buyer session. Neither check needs Xcode.
+
 ### Focused reruns
 
 ```sh

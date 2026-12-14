@@ -4,6 +4,7 @@ mod capacity;
 #[cfg(feature = "dashboard")]
 mod dashboard;
 mod driver;
+mod guide;
 mod lanes;
 mod mcp;
 mod names;
@@ -33,6 +34,8 @@ struct Cli {
 enum Action {
     /// Serve agent tools over newline-delimited JSON-RPC on stdin/stdout.
     Mcp,
+    /// Read embedded setup, verification and recovery guides offline.
+    Guide { topic: Option<guide::Guide> },
     #[command(hide = true, name = "__helper")]
     Supervisor { key: String, lease: String },
     #[command(flatten)]
@@ -57,6 +60,10 @@ async fn dispatch(
     abort: watch::Receiver<bool>,
 ) -> Result<bool> {
     match action {
+        Action::Guide { topic } => {
+            guide::show(topic);
+            Ok(true)
+        }
         Action::Mcp => unreachable!("stdio runs outside the async runtime"),
         Action::Supervisor { key, lease } => lanes::warm::supervise(key, lease, abort).await,
         Action::Interactive(action) => lanes::dispatch(action, selector, abort).await,

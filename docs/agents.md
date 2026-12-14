@@ -54,24 +54,4 @@ Use `resume` after an agent restart. It verifies the current active lease and bo
 
 ## MCP over stdio
 
-Run `simgleis mcp` from the same worktree as the CLI. A typical MCP client configuration is shown below. Use the installed executable's absolute path if your client does not inherit PATH.
-
-```json
-{
-  "mcpServers": {
-    "simgleis": {
-      "command": "simgleis",
-      "args": ["mcp", "--agent", "buyer"]
-    }
-  }
-}
-```
-
-The server handles one request at a time. Each tool calls the installed CLI with the selected agent and optional lane. Keep the client working directory and agent name consistent. Use the CLI for app installation, launch, file operations and release.
-
-- `status`, `up`, `renew`, `resume`, `observe` and `graph` cover lane control and observation.
-- `tap` takes `ref`. `tap_id` takes `id`. Both accept an optional `waitFor` identifier.
-- `type` accepts `text`. `swipe` takes `x`, `y`, `toX` and `toY`. Input tools return a compact observation.
-- `wait` takes `condition` and an `id` for `present`, `gone` or `enabled`. Omit the identifier for `stable` and `changed`.
-
-Check `isError` before using tool output. A failed tool call can still have changed the device. Run `observe` before considering another input.
+Follow [client setup](mcp.md) to connect to the same lane. See [tool arguments](mcp.md#tools) and [response handling](mcp.md#handle-responses). The [buyer walkthrough](walkthrough.md) shows how to confirm a single tap from either interface.

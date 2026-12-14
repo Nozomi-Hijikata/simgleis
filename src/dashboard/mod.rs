@@ -54,7 +54,7 @@ async fn index(
     let host = app.authority(&headers).ok_or(StatusCode::FORBIDDEN)?;
     const POLICY: &str = concat!(
         "default-src 'none'; script-src 'self'; style-src 'self'; ",
-        "img-src blob:; connect-src 'self' ws://HOST; frame-ancestors 'none'; base-uri 'none'"
+        "img-src 'self' blob:; connect-src 'self' ws://HOST; frame-ancestors 'none'; base-uri 'none'"
     );
     Ok((
         [
@@ -90,6 +90,10 @@ pub async fn serve(
     let updates = control::monitor(reg.clone(), owner.clone(), abort.clone(), leases.clone());
     let router = Router::new()
         .route("/", get(index))
+        .route(
+            "/favicon.svg",
+            get(async |headers: HeaderMap| assets::ICON.serve(&headers)),
+        )
         .route(
             "/dashboard.css",
             get(async |headers: HeaderMap| assets::CSS.serve(&headers)),
