@@ -149,7 +149,7 @@ pub enum Action {
         before: PathBuf,
         after: Option<PathBuf>,
         #[command(flatten)]
-        options: super::visual::Options,
+        options: visual::Options,
     },
     /// Execute a JSON array of up to 64 steps under one lane lock.
     Sequence {

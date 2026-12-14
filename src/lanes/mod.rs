@@ -14,7 +14,7 @@ mod operations;
 mod screens;
 mod semantic;
 pub(crate) mod sequence;
-mod visual;
+
 pub(crate) mod warm;
 
 pub use cli::{Action, Selector, Spec};
@@ -24,9 +24,10 @@ pub use operations::{LiveSource, live_source, web_action};
 #[cfg(feature = "dashboard")]
 pub use screens::Screens;
 
-use crate::protocol::{Catalog, Lane};
-use crate::{capacity::Capacity, names::valid_name};
+use crate::capacity;
 use anyhow::{Context, Result, ensure};
+use protocol::valid_name;
+use protocol::{Catalog, Lane};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
@@ -43,14 +44,13 @@ fn now() -> u64 {
         .unwrap_or_default()
         .as_secs()
 }
-#[cfg_attr(test, derive(ts_rs::TS))]
-#[derive(Serialize, Deserialize, Clone, PartialEq)]
-pub struct Owner {
-    worktree: PathBuf,
-    agent: String,
+pub use protocol::Owner;
+pub(crate) trait OwnerExt: Sized {
+    fn current(sel: &Selector) -> Result<Self>;
+    fn name(&self, sel: &Selector) -> Result<String>;
 }
-impl Owner {
-    pub(crate) fn current(sel: &Selector) -> Result<Self> {
+impl OwnerExt for Owner {
+    fn current(sel: &Selector) -> Result<Self> {
         let agent = sel
             .agent
             .clone()
@@ -68,7 +68,7 @@ impl Owner {
         };
         Ok(Self { worktree, agent })
     }
-    pub(crate) fn name(&self, sel: &Selector) -> Result<String> {
+    fn name(&self, sel: &Selector) -> Result<String> {
         if let Some(s) = &sel.lane {
             ensure!(valid_name(s), "invalid lane name");
             return Ok(s.clone());
@@ -146,7 +146,7 @@ impl Registry {
         let entries = self.entries().await?;
         let lanes = entries.iter().map(|e| e.lane(owner)).collect::<Vec<_>>();
         Ok(serde_json::to_value(Catalog {
-            capacity: Capacity::with_count(self, lanes.len())?,
+            capacity: capacity::with_count(self, lanes.len())?,
             lanes,
             now: now(),
         })?)

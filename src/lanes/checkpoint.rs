@@ -1,7 +1,8 @@
 //! Cold simulator copies. A pending clone is never a pool candidate or resumable lane.
 use super::{Entry, Owner, Phase, Registry, warm};
-use crate::{capacity::Capacity, driver::sim, names::valid_name};
+use crate::{capacity, driver::sim};
 use anyhow::{Context, Result, ensure};
+use protocol::valid_name;
 use uuid::Uuid;
 
 #[derive(clap::Subcommand, serde::Serialize, serde::Deserialize)]
@@ -100,7 +101,7 @@ pub(super) async fn copy(
                 .any(|e| e.phase != Phase::Idle && e.name == name),
             "target name already exists"
         );
-        Capacity::with_count(reg, entries.len())?.require()?;
+        capacity::with_count(reg, entries.len())?.require()?;
         let lock = dst.lock(reg)?;
         dst.touch(reg).await?;
         lock

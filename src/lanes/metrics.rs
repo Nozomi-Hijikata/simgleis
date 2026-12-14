@@ -1,7 +1,7 @@
 //! Bounded operation history. Never persist arguments, screen content or error text.
 use super::{Action, Registry};
-use crate::names::valid_name;
 use anyhow::Result;
+use protocol::valid_name;
 use serde_json::{Value, json};
 use std::env;
 use std::fs::File;

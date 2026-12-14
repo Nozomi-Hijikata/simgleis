@@ -116,11 +116,11 @@ fn read_png(path: &Path) -> Result<Image> {
         .with_context(|| format!("cannot decode PNG {}", path.display()))
 }
 
-pub(super) fn files(before: &Path, after: &Path, options: &Options) -> Result<Value> {
+pub fn files(before: &Path, after: &Path, options: &Options) -> Result<Value> {
     compare(read_png(before)?, read_png(after)?, options)
 }
 
-pub(super) fn capture(path: &Path, current: &[u8], options: &Options) -> Result<Value> {
+pub fn capture(path: &Path, current: &[u8], options: &Options) -> Result<Value> {
     compare(
         read_png(path)?,
         decode(Cursor::new(current)).context("invalid simulator PNG")?,

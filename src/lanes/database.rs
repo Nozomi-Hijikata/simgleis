@@ -1,8 +1,8 @@
 //! SQLite owns durable state. The catalog and lane file locks still coordinate
 //! multi-step simulator operations across independent CLI processes.
 use super::{Entry, Registry};
-use crate::names::valid_name;
 use anyhow::{Context, Result, ensure};
+use protocol::valid_name;
 use std::env;
 use std::fs;
 use std::fs::File;

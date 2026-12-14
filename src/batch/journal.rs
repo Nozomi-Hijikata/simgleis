@@ -1,5 +1,6 @@
-use crate::{atomic::write, driver::sim, names::valid_name};
+use crate::{atomic::write, driver::sim};
 use anyhow::{Context, Result, bail, ensure};
+use protocol::valid_name;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{

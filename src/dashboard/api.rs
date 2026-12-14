@@ -1,6 +1,5 @@
 use super::App;
 use crate::lanes::{Action, web_action};
-use crate::protocol::Request;
 use anyhow::Result;
 use axum::{
     Json,
@@ -8,6 +7,7 @@ use axum::{
     http::{HeaderMap, StatusCode, header},
     response::{IntoResponse, Response},
 };
+use protocol::Request;
 use std::hash::{DefaultHasher, Hasher};
 pub(super) async fn handle(
     State(app): State<App>,

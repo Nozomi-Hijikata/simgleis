@@ -14,10 +14,10 @@ Build a single Rust CLI with Cargo. Use Tokio for asynchronous child processes, 
 | [batch](../src/batch/) | Validate plans, schedule disposable workers and recover interrupted runs from journals. |
 | [lanes](../src/lanes/) | Own persistent devices and leases. The CLI schema and dispatch, lifecycle transitions, device operations, SQLx storage, metrics, snapshots and helper supervision each have their own module. |
 | [driver](../src/driver/) | Manage external processes, serve-sim helpers, accessibility targeting and input transport. |
-| [protocol.rs](../src/protocol.rs) | Define dashboard requests, input commands and catalog types shared with TypeScript. |
+| [protocol.rs](../crates/protocol/src/lib.rs) | Define dashboard requests, input commands and catalog types shared with TypeScript. |
 | [dashboard](../src/dashboard/) | Serve the console, route API calls and relay video. |
 | [capacity.rs](../src/capacity.rs) | Share admission and memory limits across batch and persistent devices. |
-| [atomic.rs](../src/atomic.rs) and [names.rs](../src/names.rs) | Write JSON atomically and validate names shared by both execution modes. |
+| [atomic.rs](../src/atomic.rs) and [names.rs](../crates/protocol/src/lib.rs) | Write JSON atomically and validate names shared by both execution modes. |
 
 ## Interactive execution
 

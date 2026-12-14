@@ -363,8 +363,8 @@ async fn device(
         Action::Diff {
             before, options, ..
         } => {
-            output = super::visual::capture(before, &screens::capture(reg, id).await?, options)?
-                .to_string()
+            output =
+                visual::capture(before, &screens::capture(reg, id).await?, options)?.to_string()
         }
         Action::Sequence { steps } => {
             let mut helper = warm::connect(reg, e, id).await?;
@@ -456,7 +456,7 @@ impl Registry {
             cli::Spec,
             lifecycle::{Request, acquire},
         };
-        ensure!(crate::names::valid_name(name), "invalid lane name");
+        ensure!(protocol::valid_name(name), "invalid lane name");
         let _turn = self.actors.enter(name).await?;
         acquire(
             self,

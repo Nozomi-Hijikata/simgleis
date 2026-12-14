@@ -1,8 +1,44 @@
 //! Version 1 wire types shared by the dashboard and the Rust service.
-use crate::{capacity::Capacity, lanes::Owner};
-#[cfg(feature = "dashboard")]
-use serde::Deserialize;
-use serde::Serialize;
+use anyhow::{Result, ensure};
+use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
+pub fn valid_name(s: &str) -> bool {
+    s.len() <= 48
+        && s.starts_with(|c: char| c.is_ascii_lowercase())
+        && s.bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'_' | b'-'))
+}
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Serialize, Deserialize, Clone, PartialEq)]
+pub struct Owner {
+    pub worktree: PathBuf,
+    pub agent: String,
+}
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Capacity {
+    pub maximum: usize,
+    pub managed: usize,
+    pub batch: usize,
+    pub available_mb: usize,
+    pub per_lane_mb: usize,
+    pub reserve_mb: usize,
+    pub free: usize,
+}
+
+impl Capacity {
+    pub fn require(&self) -> Result<()> {
+        ensure!(
+            self.free > 0,
+            "no free simulator capacity ({} managed, {} batch, {} MiB available). Check simgleis status or prune idle lanes",
+            self.managed,
+            self.batch,
+            self.available_mb
+        );
+        Ok(())
+    }
+}
 
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Serialize)]
@@ -128,7 +164,7 @@ fn bindings() {
     for ty in types {
         out.push_str(&format!("export {ty}\n"));
     }
-    let path = "web/src/generated/protocol.ts";
+    let path = "../../web/src/generated/protocol.ts";
     if std::env::var_os("SIMGLEIS_EXPORT_TYPES").is_some() {
         std::fs::write(path, &out).unwrap();
     }

@@ -333,7 +333,7 @@ async fn peer(state: Rc<Runtime>, mut s: Stream) -> Result<()> {
             limits,
         } => {
             ensure!(
-                supported(&action) && crate::names::valid_name(&name),
+                supported(&action) && protocol::valid_name(&name),
                 "invalid runtime request"
             );
             let (tx, rx) = watch::channel(false);

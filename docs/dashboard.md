@@ -11,7 +11,7 @@ The [React console](../web/src/) and the CLI use the same Rust lane registry and
 | `/ws/v1/video/{lane}` | One WebSocket per visible live device | JPEG frames with client backpressure |
 | `/licenses` | HTTP GET | Third-party frontend notices |
 
-The legacy `/api` and `/live` routes remain available. Only send requests to the dashboard origin printed by the CLI. Socket upgrades require a matching Host and Origin. Authenticate within five seconds. The HTTP API requires `X-Simgleis` and JSON content. The [Rust definitions](../src/protocol.rs) generate [TypeScript bindings](../web/src/generated/protocol.ts).
+The legacy `/api` and `/live` routes remain available. Only send requests to the dashboard origin printed by the CLI. Socket upgrades require a matching Host and Origin. Authenticate within five seconds. The HTTP API requires `X-Simgleis` and JSON content. The [Rust definitions](../crates/protocol/src/lib.rs) generate [TypeScript bindings](../web/src/generated/protocol.ts).
 
 ## HTTP
 

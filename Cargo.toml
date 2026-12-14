@@ -1,21 +1,22 @@
-[package]
-name = "simgleis"
+[workspace]
+members = ["crates/*"]
+resolver = "3"
+
+[workspace.package]
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.90"
-description = "Run independent iOS Simulator workflows in parallel on one Mac"
 license = "MIT"
 repository = "https://github.com/Nozomi-Hijikata/simgleis"
 
-[features]
-default = ["dashboard"]
-dashboard = ["dep:axum", "dep:flate2"]
+[workspace.dependencies]
+protocol = { path = "crates/protocol", default-features = false }
+visual = { path = "crates/visual", default-features = false }
 
-[dependencies]
 bytes = "1"
-flate2 = { version = "1", optional = true }
+flate2 = "1"
 anyhow = "1"
-axum = { optional = true, version = "0.8", default-features = false, features = ["json","http1","tokio","ws"] }
+axum = { version = "0.8", default-features = false, features = ["json","http1","tokio","ws"] }
 clap = { version = "4", features = ["derive"] }
 libc = "0.2"
 serde = { version = "1", features = ["derive"] }
@@ -30,6 +31,48 @@ http-body-util = "0.1"
 sqlx = { version = "0.8.6", default-features = false, features = ["sqlite", "runtime-tokio"] }
 png = "0.18.0"
 sha2 = "0.10.9"
+ts-rs = { version="11", features=["no-serde-warnings"] }
+
+[package]
+name = "simgleis"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Run independent iOS Simulator workflows in parallel on one Mac"
+
+[features]
+default = ["dashboard"]
+dashboard = ["dep:axum", "dep:flate2", "protocol/dashboard"]
+
+[dependencies]
+anyhow.workspace = true
+axum = { workspace = true, optional = true }
+bytes.workspace = true
+clap.workspace = true
+flate2 = { workspace = true, optional = true }
+futures-util.workspace = true
+http-body-util.workspace = true
+hyper.workspace = true
+hyper-util.workspace = true
+libc.workspace = true
+protocol.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+sqlx.workspace = true
+tokio.workspace = true
+tokio-tungstenite.workspace = true
+uuid.workspace = true
+visual.workspace = true
+
+[dev-dependencies]
+png.workspace = true
+tokio = { workspace = true, features = ["test-util"] }
+
+[build-dependencies]
+flate2 = { workspace = true, optional = true }
 
 [profile.release]
 strip = "symbols"
@@ -40,10 +83,3 @@ codegen-units = 1
 inherits = "release"
 debug = 1
 strip = false
-
-[build-dependencies]
-flate2 = { version = "1", optional = true }
-
-[dev-dependencies]
-tokio = { version = "1", features = ["test-util"] }
-ts-rs = { version="11", features=["no-serde-warnings"] }
