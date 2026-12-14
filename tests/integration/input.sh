@@ -138,6 +138,10 @@ recording_safety() {
 semantic_session() {
     sg up; launch_buyer
     sg wait buyer.open --enabled
+    MODE=ambiguous reject --json-errors wait buyer.open --actionable --timeout-ms 300
+    assert_json '.code=="timeout"' <error.log
+    sg wait buyer.open --actionable --observe | assert_json '.elements[0].id=="buyer.open"'
+    reject wait buyer.open --actionable --gone
     compact=$(sg observe --compact)
     ref=$(field '.elements[0].ref' "$compact")
     state=$(field .state "$compact")
@@ -166,7 +170,7 @@ mcp_session() {
     sg up; launch_buyer
     sg mcp > replies <<'JSON'
 {"jsonrpc":"2.0","id":1,"method":"initialize"}
-{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"wait","arguments":{"condition":"present","id":"buyer.open","observe":true,"timeoutMs":5000}}}
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"wait","arguments":{"condition":"actionable","id":"buyer.open","observe":true,"timeoutMs":5000}}}
 {"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"wait","arguments":{"condition":"gone","id":"buyer.cart"}}}
 {"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"wait","arguments":{"condition":"stable","observe":"true"}}}
 JSON

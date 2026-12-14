@@ -208,6 +208,10 @@ pub enum Action {
         /// Wait for a matching enabled element.
         #[arg(long, requires = "identifier")]
         enabled: bool,
+        /// Wait for a unique enabled target with an on-screen center.
+        #[arg(long,requires="identifier",conflicts_with_all=["enabled","gone"])]
+        #[serde(default)]
+        actionable: bool,
         /// Wait for an unchanged accessibility tree for 400 ms.
         #[arg(long)]
         stable: bool,
