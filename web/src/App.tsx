@@ -155,11 +155,30 @@ export function App() {
           </Button>
         </header>
       )}
-      <main className={focus ? "focused" : ""}>
+      <main aria-label="Simulator console" className={focus ? "focused" : ""}>
         {!focus && (
           <>
             <div className="heading">
-              <h1>Local simulators</h1>
+              {cap && (
+                <div className="metrics">
+                  <span>
+                    <b>
+                      {cap.managed} / {cap.maximum}
+                    </b>{" "}
+                    managed
+                  </span>
+                  <span>
+                    <b>{cap.free}</b> free slots
+                  </span>
+                  <span>
+                    <b>{cap.batch}</b> batch
+                  </span>
+                  <span>
+                    <b>{(cap.availableMb / 1024).toFixed(1)} GiB</b> available
+                  </span>
+                  {viewOnly && <b>View only</b>}
+                </div>
+              )}
               <div className="toolbar">
                 <div className="segment">
                   <Button
@@ -217,26 +236,6 @@ export function App() {
                 )}
               </div>
             </div>
-            {cap && (
-              <div className="metrics">
-                <span>
-                  <b>
-                    {cap.managed} / {cap.maximum}
-                  </b>{" "}
-                  managed
-                </span>
-                <span>
-                  <b>{cap.free}</b> free slots
-                </span>
-                <span>
-                  <b>{cap.batch}</b> batch
-                </span>
-                <span>
-                  <b>{(cap.availableMb / 1024).toFixed(1)} GiB</b> available
-                </span>
-                {viewOnly && <b>View only</b>}
-              </div>
-            )}
             {grid && (
               <div className="filters">
                 <label className="search">
