@@ -77,7 +77,7 @@ All tools except `status` accept an optional `lane` override. Leaving it out use
 | `renew` | `{}` | Extend a lease once. For long pauses use `simgleis renew --watch` in a shell. |
 | `observe` | `{}` | Get a compact accessibility snapshot with `state` and `elements`. |
 | `tap_id` | `{"id":"buyer.open","waitFor":"buyer.cart"}` | Tap one unique identifier and wait for a result before observing. |
-| `tap` | `{"ref":"@e3-0123456789abcdef"}` | Substitute a fresh reference from this lane. Both tap tools accept optional `waitFor`. |
+| `tap` | `{"ref":"@e3-0123456789abcdef"}` | Substitute a fresh reference from this lane. Both tap tools accept `waitFor` or `waitChanged`. |
 | `type` | `{"text":"hello test"}` | Enter 1–1024 printable ASCII characters into a focused field. |
 | `swipe` | `{"x":0.5,"y":0.8,"toX":0.5,"toY":0.2}` | Swipe upward. The top left is (0,0) and the bottom right is (1,1). |
 | `wait` | `{"condition":"enabled","id":"buyer.open"}` | Use an ID for `present`, `enabled`, `actionable` or `gone`. Omit it for `stable` or `changed`. |
@@ -86,6 +86,8 @@ All tools except `status` accept an optional `lane` override. Leaving it out use
 When you already have a compact snapshot, pass its `state` to `observe` as `{"ifState":"0123456789abcdef"}`. A match returns only `{"state":"0123456789abcdef","unchanged":true}`. Reuse your previous elements in that case. A different tree or lease returns the full current snapshot. This reduces response size while still checking AX. Omit `ifState` if you discarded the previous elements.
 
 Copy `id` exactly for `tap_id`. If `idMatches` is present, multiple elements share the identifier. Resolve the intended element and use its fresh `ref` with `tap`. If `idOmitted` is true, use `tap` with the returned `ref` instead. A shortened identifier could match another control.
+
+When the next identifier is unknown, pass `"waitChanged":true` to `tap` or `tap_id` to wait up to ten seconds for a different AX tree after one tap. An unrelated update can satisfy this check. Prefer `waitFor` when a specific result is known. Supplying both options with `waitChanged` enabled is rejected before input.
 
 Use `actionable` before `tap_id` to wait for a unique, enabled element with an on-screen center. Overlays can still block input.
 
