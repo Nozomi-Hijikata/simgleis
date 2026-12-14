@@ -15,7 +15,7 @@ import type { Command, Lane } from "@/generated/protocol";
 import { short } from "@/lib/layout";
 import { useLayout } from "@/store";
 import { control } from "@/transport/control";
-import { hasVideo, prioritize } from "@/transport/video";
+import { hasVideo } from "@/transport/video";
 import { Inspector } from "./Inspector";
 import { MediaTools } from "./MediaTools";
 import { Screen, type ScreenHandle } from "./Screen";
@@ -102,7 +102,6 @@ export function Detail({
       note("Waiting for a fresh frame. Nothing sent.");
       return;
     }
-    if (live) prioritize(lane.lease);
     if (command.method !== "input.tap") arm("off");
     clearTimeout(later.current);
     setOutline("");

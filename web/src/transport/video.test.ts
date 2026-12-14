@@ -56,7 +56,7 @@ test("refresh starts a new socket after retries run out", () => {
   expect(Socket.all).toHaveLength(5);
   stop();
 });
-test("expedite one pending request and reject stale frames", async () => {
+function mockFrames() {
   vi.useFakeTimers();
   vi.stubGlobal("WebSocket", Socket);
   vi.stubGlobal(
@@ -66,6 +66,24 @@ test("expedite one pending request and reject stale frames", async () => {
     },
   );
   vi.stubGlobal("URL", { createObjectURL: () => "blob:test", revokeObjectURL: vi.fn() });
+}
+
+test.each([1, 8])("share the frame budget with %i boosted tiles", async (count) => {
+  mockFrames();
+  const stops = Array.from({ length: 8 }, (_, i) =>
+    subscribe({ ...lane, lease: String(i) }, vi.fn(), vi.fn(), 1000 / 12),
+  );
+  for (let i = 0; i < count; i++) prioritize(String(i));
+  await Promise.all(Socket.all.map((ws) => ws.onmessage({ data: new Blob() })));
+  vi.advanceTimersByTime(40);
+  expect(Socket.all[0].send).toHaveBeenCalledTimes(count === 1 ? 1 : 0);
+  expect(Socket.all[7].send).not.toHaveBeenCalled();
+  vi.advanceTimersByTime(80);
+  for (const ws of Socket.all) expect(ws.send).toHaveBeenCalledTimes(1);
+  for (const stop of stops) stop();
+});
+test("expedite one pending request and reject stale frames", async () => {
+  mockFrames();
   const stop = subscribe(lane, vi.fn(), vi.fn(), 100);
   const ws = Socket.all[0];
   await ws.onmessage({ data: new Blob() });

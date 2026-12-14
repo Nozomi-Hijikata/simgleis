@@ -2,6 +2,7 @@ import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import type { Lane } from "@/generated/protocol";
 import { control } from "@/transport/control";
+import { prioritize } from "@/transport/video";
 import { useGridInput } from "./useGridInput";
 
 afterEach(() => {
@@ -22,6 +23,8 @@ test("sync taps only target selected leases and never retry uncertain replies", 
     ["one", "three"].map((lane) => ({ lane, lease: lane, x: 0.25, y: 0.4, raw: true })),
   );
   expect(result.current.armed).toBe(false);
+  expect(prioritize).toHaveBeenCalledTimes(1);
+  expect(prioritize).toHaveBeenCalledWith("one");
   expect(result.current.result).toContain("No confirmation");
 });
 test("changing selected devices disarms sync input", () => {

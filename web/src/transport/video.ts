@@ -169,9 +169,14 @@ function start(lane: Pick<Lane, "name" | "lease">) {
       const min = Math.min(...Array.from(feed.listeners, (l) => l.interval));
       // Bound total grid decode work while preserving full rate in Detail.
       if (min === 0) return 0;
-      return performance.now() < feed.boostUntil
-        ? 1000 / 30
-        : Math.max(min, (1000 * feeds.size) / 96);
+      const now = performance.now();
+      let weight = 0;
+      for (const f of feeds.values()) {
+        if (f.listeners.size) weight += now < f.boostUntil ? 3 : 1;
+      }
+      return now < feed.boostUntil
+        ? Math.max(1000 / 30, (1000 * weight) / (3 * 96))
+        : Math.max(min, (1000 * weight) / 96);
     },
   );
   return Object.assign(feed, connection);

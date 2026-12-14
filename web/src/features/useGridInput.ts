@@ -36,15 +36,16 @@ export function useGridInput(lanes: Lane[], marked: string[], enabled: boolean, 
       report("All selected devices must have a fresh live frame. Nothing sent.");
       return;
     }
-    for (const l of targets) prioritize(l.lease);
     setSending(true);
     const replies = await Promise.allSettled(
-      targets.map((l) =>
-        control.send({
+      targets.map(async (l) => {
+        await control.send({
           method: "input.tap",
           params: { lane: l.name, lease: l.lease, x, y, raw: true },
-        }),
-      ),
+        });
+        // Keep input ahead of video and never accelerate an unconfirmed tap.
+        prioritize(l.lease);
+      }),
     );
     report(
       replies
