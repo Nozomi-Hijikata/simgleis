@@ -95,8 +95,9 @@ fn action(cmd: Command) -> (String, String, Action) {
             p.lane,
             p.lease,
             Action::Tap {
-                x: p.x,
-                y: p.y,
+                x: p.x.into(),
+                y: Some(p.y),
+                observe: false,
                 raw: p.raw,
                 wait_for: None,
                 wait: false,
@@ -109,8 +110,24 @@ fn action(cmd: Command) -> (String, String, Action) {
             from,
             to,
             raw,
-        } => (lane, lease, Action::Swipe { from, to, raw }),
-        Command::Type { lane, lease, text } => (lane, lease, Action::Type { text }),
+        } => (
+            lane,
+            lease,
+            Action::Swipe {
+                points: [from, to].concat(),
+                raw,
+                observe: false,
+            },
+        ),
+        Command::Type { lane, lease, text } => (
+            lane,
+            lease,
+            Action::Type {
+                text: Some(text),
+                stdin: false,
+                observe: false,
+            },
+        ),
     }
 }
 

@@ -1,7 +1,6 @@
 use super::{Group, Input, NORMAL, command, run};
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::Value;
-#[cfg(feature = "dashboard")]
 use std::process::Stdio;
 use std::{fs::File, net::TcpListener, path::Path, time::Duration};
 use tokio::{
@@ -106,7 +105,6 @@ impl Helper {
         run("serve-sim", &[args, &target].concat(), limit).await
     }
 
-    #[cfg(feature = "dashboard")]
     pub async fn type_text(&self, text: &str) -> Result<()> {
         use tokio::io::AsyncWriteExt;
         let mut child = Group(
@@ -191,7 +189,7 @@ impl Helper {
     }
 }
 
-fn element_center(snap: &Value, identifier: &str) -> Result<[f64; 2]> {
+pub(crate) fn element_center(snap: &Value, identifier: &str) -> Result<[f64; 2]> {
     let mut matches = snap["elements"]
         .as_array()
         .context("missing AX elements")?
@@ -204,6 +202,10 @@ fn element_center(snap: &Value, identifier: &str) -> Result<[f64; 2]> {
         matches.next().is_none(),
         "ambiguous accessibility identifier"
     );
+    center(snap, element)
+}
+
+pub(crate) fn center(snap: &Value, element: &Value) -> Result<[f64; 2]> {
     ensure!(element["enabled"] == true, "element is disabled");
     let center = |axis: &str, extent: &str| -> Result<f64> {
         let origin = element["frame"][axis]

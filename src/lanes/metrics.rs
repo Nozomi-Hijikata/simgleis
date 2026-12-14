@@ -16,6 +16,9 @@ impl Action {
     pub(crate) fn label(&self) -> Option<&'static str> {
         match self {
             Self::Up { .. } => Some("up"),
+            Self::Resume => Some("resume"),
+            Self::Graph => Some("graph"),
+            Self::Diff { .. } => Some("diff"),
             Self::Observe { .. } => Some("observe"),
             Self::Replay { .. } => Some("replay"),
             Self::Renew { watch: false } => Some("renew"),
@@ -24,9 +27,7 @@ impl Action {
             Self::Terminate { .. } => Some("terminate"),
             Self::Inspect { .. } => Some("inspect"),
             Self::Tap { .. } => Some("tap"),
-            #[cfg(feature = "dashboard")]
             Self::Swipe { .. } => Some("swipe"),
-            #[cfg(feature = "dashboard")]
             Self::Type { .. } => Some("type"),
             Self::TapId { .. } => Some("tap-id"),
             Self::Wait { .. } => Some("wait"),

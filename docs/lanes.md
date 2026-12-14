@@ -50,6 +50,8 @@ simgleis release --lane login-flow --pool
 
 ## Commands
 
+See [agent control](agents.md) for compact observations, reference taps, typing, swipes, waits, visual comparisons, session recovery and MCP configuration.
+
 | Command | Behavior |
 | --- | --- |
 | `up` or `acquire` | Resume the same lease or claim a compatible clean device. Otherwise create one. Use `--device` and `--runtime` with exact identifiers to override the default iPhone on the newest available iOS runtime. |

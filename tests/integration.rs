@@ -50,6 +50,8 @@ suite!(
     idle_helper_expires,
     verified_tap,
     agent_session,
+    semantic_session,
+    mcp_session,
     recording_safety,
     observe_change,
     renew_watch,

@@ -1,6 +1,6 @@
 #[cfg(feature = "dashboard")]
 use super::Screens;
-use super::{Action, Entry, Owner, Phase, Registry, agent, screens, warm};
+use super::{Action, Entry, Owner, Phase, Registry, agent, screens, semantic, warm};
 use crate::driver::{NORMAL, sim};
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Value, json};
@@ -20,12 +20,18 @@ async fn install(id: &str, app: &std::path::Path) -> Result<()> {
 }
 
 async fn input(reg: &Registry, entry: &Entry, id: &str, op: &Action) -> Result<Option<String>> {
-    if let Action::Tap { x, y, .. } = op {
-        ensure!(
-            (0.0..=1.0).contains(x) && (0.0..=1.0).contains(y),
-            "coordinates must be in [0,1]"
-        );
-    }
+    let reference = if let Action::Tap { x, y, .. } = op {
+        x.point(*y)?.is_none()
+    } else {
+        false
+    };
+    let observe = matches!(
+        op,
+        Action::Tap { observe: true, .. }
+            | Action::TapId { observe: true, .. }
+            | Action::Swipe { observe: true, .. }
+            | Action::Type { observe: true, .. }
+    );
     let mut h = reg
         .stage(&entry.name, "connect-helper", warm::connect(reg, entry, id))
         .await?;
@@ -34,7 +40,7 @@ async fn input(reg: &Registry, entry: &Entry, id: &str, op: &Action) -> Result<O
         op,
         Action::Tap { wait: true, .. } | Action::TapId { wait: true, .. }
     );
-    let before = if recording.is_some() || verify_change {
+    let before = if recording.is_some() || verify_change || reference || observe {
         Some(agent::tree(&mut h).await?)
     } else {
         None
@@ -47,7 +53,17 @@ async fn input(reg: &Registry, entry: &Entry, id: &str, op: &Action) -> Result<O
             raw,
             ..
         } => {
-            reg.stage(&entry.name, "dispatch-tap", h.tap_point([*x, *y], *raw))
+            let point = match x {
+                super::cli::TapTarget::Reference(r) => semantic::resolve(
+                    &entry.lease,
+                    before.as_ref().context("missing observation")?,
+                    r,
+                )?,
+                super::cli::TapTarget::Coordinate(_) => {
+                    x.point(*y)?.context("expected coordinates")?
+                }
+            };
+            reg.stage(&entry.name, "dispatch-tap", h.tap_point(point, *raw))
                 .await?;
             wait_for
         }
@@ -56,7 +72,12 @@ async fn input(reg: &Registry, entry: &Entry, id: &str, op: &Action) -> Result<O
             wait_for,
             ..
         } => {
-            h.tap_id(identifier).await?;
+            if let Some(snapshot) = &before {
+                h.tap(crate::driver::element_center(snapshot, identifier)?)
+                    .await?;
+            } else {
+                h.tap_id(identifier).await?;
+            }
             wait_for
         }
         Action::Inspect { id } => {
@@ -73,13 +94,76 @@ async fn input(reg: &Registry, entry: &Entry, id: &str, op: &Action) -> Result<O
                 json!({"screen":snapshot["screen"],"elements":snapshot["elements"]}).to_string(),
             ));
         }
-        Action::Observe { since } => {
+        Action::Observe { compact: true, .. } => {
+            return Ok(Some(
+                semantic::compact(&entry.lease, &agent::tree(&mut h).await?).to_string(),
+            ));
+        }
+        Action::Observe { since, .. } => {
             return agent::observe(&mut h, since.as_deref()).await.map(Some);
         }
         Action::Wait {
             identifier: Some(identifier),
+            gone,
+            enabled,
             ..
-        } => return h.wait_for(identifier).await.map(|_| None),
+        } => {
+            if !gone && !enabled {
+                return h.wait_for(identifier).await.map(|_| None);
+            }
+            return agent::wait_id(&mut h, identifier, *gone)
+                .await
+                .map(|_| None);
+        }
+        Action::Swipe { points, raw, .. } => {
+            let [x1, y1, x2, y2] = points.as_slice() else {
+                bail!("expected four coordinates")
+            };
+            let (from, to, raw) = ([*x1, *y1], [*x2, *y2], *raw);
+            ensure!(
+                from.iter()
+                    .chain(to.iter())
+                    .all(|v| (0.0..=1.0).contains(v)),
+                "invalid swipe"
+            );
+            let steps = (0..=12)
+                .map(|i| {
+                    let t = i as f64 / 12.;
+                    let kind = match i {
+                        0 => "begin",
+                        12 => "end",
+                        _ => "move",
+                    };
+                    json!({
+                        "type":kind,
+                        "x":from[0]+(to[0]-from[0])*t,
+                        "y":from[1]+(to[1]-from[1])*t,
+                        "delayMs":16
+                    })
+                })
+                .collect::<Vec<_>>();
+            let body = serde_json::to_string(&steps)?;
+            let mut args = vec!["gesture", &body];
+            if raw {
+                args.push("--raw");
+            }
+
+            h.request(&args, NORMAL)
+                .await
+                .context("swipe not confirmed")?;
+            &None
+        }
+        Action::Type { text, .. } => {
+            let text = text.as_deref().context("missing input text")?;
+            ensure!(
+                !text.is_empty()
+                    && text.len() <= 1024
+                    && text.bytes().all(|b| (32..=126).contains(&b)),
+                "expected printable ASCII"
+            );
+            h.type_text(text).await.context("typing not confirmed")?;
+            &None
+        }
         _ => bail!("invalid input operation"),
     };
     let changed = if let Some(before) = before.as_ref().filter(|_| verify_change) {
@@ -96,16 +180,30 @@ async fn input(reg: &Registry, entry: &Entry, id: &str, op: &Action) -> Result<O
             .await
             .context("tap sent, verification failed. Inspect before retrying")?;
     }
-    if let (Some(recording), Some(before)) = (recording, before) {
+    if (recording.is_some() || observe)
+        && let Some(before) = before
+    {
         let after = match changed {
             Some(v) => v,
             None => agent::tree(&mut h)
                 .await
-                .context("tap sent, recording snapshot failed. Do not retry")?,
+                .context("input sent, observation failed. Do not retry")?,
         };
-        recording
-            .append(&before, &after)
-            .context("tap sent, could not save recording. Do not retry")?;
+        if let Some(recording) = recording {
+            recording
+                .append(&before, &after)
+                .context("tap sent, could not save recording. Do not retry")?;
+        }
+        if observe {
+            let mut output = semantic::compact(&entry.lease, &after);
+            output["changed"] = json!(before != after);
+            output["graphSaved"] = json!(
+                semantic::record(reg, entry, &before, op.label().unwrap_or("input"), &after)
+                    .await
+                    .is_ok()
+            );
+            return Ok(Some(output.to_string()));
+        }
     }
     Ok(None)
 }
@@ -201,52 +299,11 @@ pub async fn web_action(
             e.udid.as_deref().context("missing device")
         })
         .await?;
-    if let Action::Swipe { from, to, raw } = op {
-        ensure!(
-            from.iter()
-                .chain(to.iter())
-                .all(|v| (0.0..=1.0).contains(v)),
-            "invalid swipe"
-        );
-        let steps = (0..=12)
-            .map(|i| {
-                let t = i as f64 / 12.;
-                let kind = match i {
-                    0 => "begin",
-                    12 => "end",
-                    _ => "move",
-                };
-                json!({
-                    "type":kind,
-                    "x":from[0]+(to[0]-from[0])*t,
-                    "y":from[1]+(to[1]-from[1])*t,
-                    "delayMs":16
-                })
-            })
-            .collect::<Vec<_>>();
-        let body = serde_json::to_string(&steps)?;
-        let mut args = vec!["gesture", &body];
-        if raw {
-            args.push("--raw");
-        }
-        warm::connect(reg, &e, id)
-            .await?
-            .request(&args, NORMAL)
-            .await?;
-        e.renew(reg).await?;
-        return Ok(b"{}".to_vec());
-    }
-    if let Action::Type { text } = op {
-        ensure!(
-            !text.is_empty() && text.len() <= 1024 && text.bytes().all(|b| (32..=126).contains(&b)),
-            "expected printable ASCII"
-        );
-        warm::connect(reg, &e, id).await?.type_text(&text).await?;
-        e.renew(reg).await?;
-        return Ok(b"{}".to_vec());
-    }
     let result = input(reg, &e, id, &op).await?;
-    if matches!(op, Action::Tap { .. }) {
+    if matches!(
+        op,
+        Action::Tap { .. } | Action::Swipe { .. } | Action::Type { .. }
+    ) {
         e.renew(reg).await?;
     }
     Ok(result.unwrap_or_else(|| "{}".into()).into_bytes())
@@ -294,10 +351,31 @@ async fn device(
     op: Action,
     abort: tokio::sync::watch::Receiver<bool>,
 ) -> Result<()> {
+    if matches!(op, Action::Graph) {
+        println!("{}", semantic::graph(reg, e).await?);
+        return Ok(());
+    }
     let name = e.name.as_str();
     let id = reg.stage(name, "verify-device", e.ready_id()).await?;
     match &op {
         Action::Renew { .. } => {}
+        Action::Resume => {
+            let mut helper = warm::connect(reg, e, id).await?;
+            let current = semantic::compact(&e.lease, &agent::tree(&mut helper).await?);
+            e.renew(reg).await?;
+            println!(
+                "{}",
+                json!({"lane":e.view(owner),"observation":current,"graph":semantic::graph(reg,e).await?})
+            );
+            return Ok(());
+        }
+
+        Action::Diff {
+            before, tolerance, ..
+        } => println!(
+            "{}",
+            super::visual::compare(before, &screens::capture(reg, id).await?, *tolerance)?
+        ),
         Action::Replay { file } => {
             let steps = agent::steps(file)?;
             for (i, step) in steps.iter().enumerate() {
@@ -341,6 +419,8 @@ async fn device(
         }
         Action::Tap { .. }
         | Action::TapId { .. }
+        | Action::Type { .. }
+        | Action::Swipe { .. }
         | Action::Observe { .. }
         | Action::Inspect { .. }
         | Action::Wait { .. } => {

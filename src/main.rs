@@ -5,6 +5,7 @@ mod capacity;
 mod dashboard;
 mod driver;
 mod lanes;
+mod mcp;
 mod names;
 mod protocol;
 
@@ -20,6 +21,9 @@ use tokio::{
 #[derive(Parser)]
 #[command(version, about)]
 struct Cli {
+    /// Emit machine-readable command errors on stderr.
+    #[arg(long, global = true)]
+    json_errors: bool,
     #[command(flatten)]
     selector: lanes::Selector,
     #[command(subcommand)]
@@ -27,6 +31,8 @@ struct Cli {
 }
 #[derive(Subcommand)]
 enum Action {
+    /// Serve agent tools over newline-delimited JSON-RPC on stdin/stdout.
+    Mcp,
     #[command(hide = true, name = "__helper")]
     Supervisor { key: String, lease: String },
     #[command(flatten)]
@@ -51,6 +57,7 @@ async fn dispatch(
     abort: watch::Receiver<bool>,
 ) -> Result<bool> {
     match action {
+        Action::Mcp => unreachable!("stdio runs outside the async runtime"),
         Action::Supervisor { key, lease } => lanes::warm::supervise(key, lease, abort).await,
         Action::Interactive(action) => lanes::dispatch(action, selector, abort).await,
         Action::Check { plan } => {
@@ -68,7 +75,22 @@ async fn dispatch(
 }
 
 fn main() -> ExitCode {
-    let cli = Cli::parse();
+    let cli=Cli::try_parse().unwrap_or_else(|error|{
+        if error.use_stderr() && std::env::args_os().take_while(|a|a!="--").any(|a|a=="--json-errors"){
+            eprintln!("{}",serde_json::json!({"code":"invalid_arguments","message":error.to_string(),"next":"help","mayHaveApplied":false}));
+            std::process::exit(2)
+        }
+        error.exit()
+    });
+    if matches!(cli.command, Action::Mcp) {
+        return match mcp::serve(cli.selector) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(err) => {
+                eprintln!("MCP transport: {err:#}");
+                ExitCode::FAILURE
+            }
+        };
+    }
     // Only parallel batches and HTTP servers need a worker pool. Single
     // commands and per-device supervisors drive one lane at a time.
     let mut builder = match cli.command {
@@ -97,14 +119,54 @@ async fn run(cli: Cli) -> ExitCode {
         eprintln!("Stopping. Disposable workers will clean up.");
         tx.send_replace(true);
     });
+    let input = matches!(
+        &cli.command,
+        Action::Interactive(
+            lanes::Action::Tap { .. }
+                | lanes::Action::TapId { .. }
+                | lanes::Action::Swipe { .. }
+                | lanes::Action::Type { .. }
+                | lanes::Action::Replay { .. }
+        )
+    );
     let result = dispatch(cli.command, cli.selector, abort.clone()).await;
     let code = match result {
         Ok(true) => 0,
         Ok(false) => 1,
         Err(e) => {
-            eprintln!("error: {e:#}");
+            if cli.json_errors {
+                eprintln!("{}", failure(&e, input));
+            } else {
+                eprintln!("error: {e:#}");
+            }
             2
         }
     };
     ExitCode::from(if *abort.borrow() { 130 } else { code })
+}
+
+fn failure(error: &anyhow::Error, input: bool) -> serde_json::Value {
+    let message = format!("{error:#}");
+    let (code, next, uncertain) = if message.starts_with("stale reference") {
+        ("stale_reference", "observe", false)
+    } else if message.starts_with("lane busy") {
+        ("lane_busy", "wait", false)
+    } else if message.starts_with("lease expired")
+        || message.starts_with("lane not found")
+        || message.starts_with("inactive or replaced")
+    {
+        ("inactive_lease", "up", false)
+    } else if message.contains("timed out") || message.contains("wait_timeout") {
+        ("timeout", "observe", input)
+    } else if message.starts_with("no matching")
+        || message.starts_with("ambiguous accessibility")
+        || message.starts_with("element is disabled")
+    {
+        ("target_unavailable", "observe", false)
+    } else if input {
+        ("input_unconfirmed", "observe", true)
+    } else {
+        ("operation_failed", "inspect", false)
+    };
+    serde_json::json!({"code":code,"message":message,"next":next,"mayHaveApplied":uncertain})
 }

@@ -102,3 +102,7 @@ Run `just bench-size` to compare release executables for the same target. The la
 Recovery starts when the simulated outage ends and finishes when all tiles report Live. The streaming CPU percentage uses Chromium renderer CPU time over the sampling window and can exceed 100% across cores. The JS heap excludes native image buffers. Sequence gaps include intentional pacing. Compare runs on the same host with the same browser. Use `just bench` on macOS for native CLI measurements.
 
 Release builds strip symbols and use ThinLTO with a single code generation unit. The decode comparison is an isolated experiment. The dashboard still uses image elements for pointer coordinates, capture and accessibility.
+
+### Agent response sizes
+
+Run `just bench-agent` to compare full, compact and unchanged delta JSON on a synthetic accessibility list of 100 enabled rows with 20 visible centers. The benchmark verifies the element counts and reports stdout bytes including newlines. These are payload sizes. Actual token counts and the fraction of omitted nodes vary with the model and screen.

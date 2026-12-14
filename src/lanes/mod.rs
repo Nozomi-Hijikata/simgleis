@@ -10,6 +10,8 @@ mod metrics;
 mod migration;
 mod operations;
 mod screens;
+mod semantic;
+mod visual;
 pub(crate) mod warm;
 
 pub use cli::{Action, Selector};

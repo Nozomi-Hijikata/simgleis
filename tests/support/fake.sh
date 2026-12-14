@@ -98,7 +98,8 @@ case ${0##*/} in
         shift
         if [[ $action == gesture ]]; then
             jq -e 'length==13 and .[0].type=="begin" and .[-1].type=="end"' <<<"$1" >/dev/null
-            [[ $2 == --raw && $3 == --url && $5 == -d ]] || exit 1
+            if [[ $2 == --raw ]]; then shift; fi
+            [[ $2 == --url && $4 == -d ]] || exit 1
             exit 0
         elif [[ $action == type ]]; then
             [[ $1 == --stdin && $2 == --url && $4 == -d && $(cat) == "hello test" ]] || exit 1
@@ -120,6 +121,12 @@ case ${0##*/} in
             if [[ -n ${TEST_BENCH:-} ]]; then
                 count=$(grep -c "^tap $4$" events || :)
                 jq -n --arg id "$role.count.$count" '{elements:[{id:$id}]}'
+                exit 0
+            fi
+            if [[ $mode == agent_list ]]; then
+                jq -n '{screen:{width:400,height:800},elements:[range(100) as $i |
+                    {id:("row."+($i|tostring)),label:("Item "+($i|tostring)),role:"button",type:"Button",
+                     path:("list/"+($i|tostring)),value:"",enabled:true,frame:{x:0,y:($i*40),width:400,height:40}}]}'
                 exit 0
             fi
             key=open

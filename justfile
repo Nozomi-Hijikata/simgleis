@@ -185,3 +185,7 @@ bench-build:
 # Compare HTML image decoding with a worker and transferable bitmaps.
 bench-decode:
     bun tests/e2e/decode.ts
+
+# Compare agent response sizes on a fixed accessibility list.
+bench-agent:
+    bash scripts/bench-agent.sh
