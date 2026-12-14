@@ -23,7 +23,8 @@ A **lane** keeps a simulator, its owner and its lease together. Run `simgleis up
 
 - Keep a device across CLI calls. Install, launch, inspect, tap and capture screenshots.
 - Watch several lanes in Grid or follow one agent in Detail. Filter by lane, agent, device, runtime or UDID.
-- Tap an accessibility identifier and wait for the result under one lane lock.
+- [Control lanes from agents](docs/agents.md) through the CLI or the built-in MCP server.
+- Tap an accessibility identifier or snapshot reference, wait for the result and observe under one lane lock.
 - Reuse erased, prebooted simulators and limit new allocations based on available memory.
 - Run disposable test plans in parallel and keep screenshots, logs and a JSON report.
 - Monitor devices with Xcode alone using `--view-only`. The dashboard prints a private `http://localhost:PORT/#…` URL and binds only to loopback.
@@ -87,6 +88,9 @@ bun run demo
 | `simgleis dashboard` | Print a private dashboard URL |
 | `simgleis inspect [--id ID]` | Read the accessibility tree or return exact matches |
 | `simgleis tap-id ID --wait-for RESULT` | Tap once and verify a visible identifier |
+| `simgleis observe --compact` | Get enabled elements and fresh tap references |
+| `simgleis resume` | Return the current lane, observation and transition graph |
+| `simgleis mcp` | Serve 11 agent tools over stdio |
 | `simgleis wait --stable` | Wait for the accessibility tree to settle |
 | `simgleis observe --since before.json` | List added and removed elements |
 | `simgleis renew --watch` | Keep the current lease alive until stopped |
