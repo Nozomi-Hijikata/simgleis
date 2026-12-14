@@ -48,6 +48,13 @@ fn command(tool: &str) -> Command {
 
 pub async fn run(tool: &str, args: &[&str], limit: Duration) -> Result<String> {
     let action = args.first().copied().unwrap_or("");
+    // Include only the simctl verb in diagnostics. Later arguments can
+    // contain launch parameters or text supplied by the caller.
+    let action = if tool == "xcrun" && action == "simctl" {
+        format!("simctl {}", args.get(1).copied().unwrap_or(""))
+    } else {
+        action.to_string()
+    };
     let mut child = Group(
         command(tool)
             .args(args)
@@ -76,7 +83,7 @@ pub async fn run(tool: &str, args: &[&str], limit: Duration) -> Result<String> {
 }
 
 pub async fn sim(args: &[&str]) -> Result<String> {
-    let limit = if matches!(args.first(), Some(&"bootstatus" | &"clone")) {
+    let limit = if matches!(args.first(), Some(&"bootstatus" | &"clone" | &"install")) {
         Duration::from_secs(120)
     } else {
         NORMAL
