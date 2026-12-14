@@ -85,6 +85,8 @@ All tools except `status` accept an optional `lane` override. Leaving it out use
 
 Copy `id` exactly for `tap_id`. If `idOmitted` is true, use `tap` with the returned `ref` instead. A shortened identifier could match another control.
 
+Use `{"condition":"enabled","id":"buyer.open","observe":true}` with `wait` to get `state` and `elements` from the matching sample. This saves a second call and keeps the sample consistent with the check. Compact output excludes disabled and off-screen targets even when `present` succeeds. Omit `observe` for the usual `{"ok":true}` response.
+
 Both `waitFor` and `wait` check accessibility immediately. If the condition is still pending, a new video frame can trigger an earlier check, even without a dashboard. Only a fresh accessibility result can satisfy the condition. Periodic checks continue when the screen stays still or video disconnects.
 
 A single stdio connection accepts up to 64 pending calls. Give each request a unique ID and match responses by ID. Different lanes run concurrently. Commands for the same lane queue in order with a limit of 32 waiting jobs per mailbox. Status and standalone waits run independently. A wait checks the same lease on each poll and releases its lock between observations. Await the result of `up` or `launch` before waiting on that device.

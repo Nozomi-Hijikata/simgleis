@@ -68,7 +68,10 @@ helper_port_retry() {
 
 agent_session() {
     sg up; launch_buyer
-    sg wait --stable
+    sg wait --stable --observe | assert_json '.elements[0].id=="buyer.open"'
+    before=$(grep -c '^ax ' events)
+    sg wait buyer.open --enabled --observe | assert_json '.elements[0].ref and .state'
+    [[ $(grep -c '^ax ' events) == $((before+1)) ]] || fail_assertion
     sg observe >before.json
     sg observe --since before.json | assert_json '.added==[] and .removed==[]'
     sg tap-id buyer.open --wait --record steps.jsonl
@@ -92,12 +95,13 @@ agent_session() {
 observe_change() {
     id=$(sg up | jq -r .udid)
     launch_buyer
-    sg wait --changed &
+    sg wait --changed --observe >changed.json &
     child=$!
     until grep -q '^ax ' events; do ((SECONDS < 8)) || fail_assertion; sleep 0.05; done
     touch "devices/$id/tap"
     wait "$child"
     child=''
+    assert_json '.elements[0].id=="buyer.cart"' <changed.json
     sg release
 }
 
@@ -155,6 +159,13 @@ semantic_session() {
 
 mcp_session() {
     sg up; launch_buyer
+    sg mcp > replies <<'JSON'
+{"jsonrpc":"2.0","id":1,"method":"initialize"}
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"wait","arguments":{"condition":"present","id":"buyer.open","observe":true}}}
+{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"wait","arguments":{"condition":"gone","id":"buyer.cart"}}}
+{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"wait","arguments":{"condition":"stable","observe":"true"}}}
+JSON
+    jq -se 'sort_by(.id) | .[1].result.structuredContent.elements[0].id=="buyer.open" and .[2].result.structuredContent=={"ok":true} and .[3].error.code==-32602' replies >/dev/null
     sg mcp > replies <<'JSON'
 {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"test","version":"1"}}}
 {"jsonrpc":"2.0","method":"notifications/initialized"}

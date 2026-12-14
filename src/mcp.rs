@@ -94,7 +94,7 @@ fn build_tools() -> Vec<Value> {
         (
             "wait",
             "Wait up to 10 seconds. Supply id for present, enabled or gone. Omit id for stable or changed.",
-            json!({"condition":{"type":"string","enum":["present","enabled","gone","stable","changed"]},"id":text}),
+            json!({"condition":{"type":"string","enum":["present","enabled","gone","stable","changed"]},"id":text,"observe":{"type":"boolean","description":"Return the matching compact observation in the same call"}}),
             vec!["condition"],
         ),
     ];
@@ -126,6 +126,7 @@ fn parse(params: &Value) -> Result<Action> {
     let fields = args.as_object().context("arguments must be an object")?;
     for (k, v) in fields {
         let valid = match spec["inputSchema"]["properties"][k]["type"].as_str() {
+            Some("boolean") => v.is_boolean(),
             Some("array") => v.as_array().is_some_and(|a| {
                 a.len() <= 64
                     && a.iter().all(|item| {
@@ -263,6 +264,7 @@ fn parse(params: &Value) -> Result<Action> {
                 enabled: mode == "enabled",
                 stable: mode == "stable",
                 changed: mode == "changed",
+                observe: args["observe"].as_bool().unwrap_or(false),
             }
         }
         _ => bail!("unknown tool"),

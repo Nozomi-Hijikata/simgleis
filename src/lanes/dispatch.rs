@@ -166,11 +166,16 @@ async fn execute(
             gone,
             enabled,
             stable,
+            observe,
             ..
         } => {
-            tokio::select! {
-              r=super::agent::wait_tree(&reg,&owner,name,stable,identifier.as_deref().map(|id|(id,gone,enabled)),on_error.as_deref())=>r?,
-              _=abort.changed()=>{}
+            let target = identifier.as_deref().map(|id| (id, gone, enabled));
+            let (lease, snapshot) = tokio::select! {
+                r = super::agent::wait_tree(&reg,&owner,name,stable,target,on_error.as_deref()) => r?,
+                _ = abort.changed() => return Ok(String::new()),
+            };
+            if observe {
+                return Ok(super::semantic::compact(&lease, &snapshot).to_string());
             }
         }
         _ => return operate(&reg, &owner, name, op, on_error.as_deref(), abort).await,
