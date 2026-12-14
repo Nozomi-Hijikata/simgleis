@@ -127,11 +127,6 @@ footer,
 .feedback {
   justify-content: space-between;
 }
-h1 {
-  font-size: 25px;
-  letter-spacing: -0.9px;
-  font-weight: 680;
-}
 h2 {
   font-weight: 650;
   font-size: 16px;
@@ -139,7 +134,6 @@ h2 {
 }
 .metrics {
   gap: 6px 22px;
-  margin-top: 6px;
   font-variant-numeric: tabular-nums;
 }
 .metrics b {

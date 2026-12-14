@@ -16,10 +16,10 @@ simgleis dashboard --view-only
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/dashboard-dark.png">
-  <img alt="simgleis dashboard showing two buyer and two seller lanes side by side" src="docs/dashboard.png" width="100%">
+  <img alt="Four simgleis lanes showing a cart, order confirmation, inventory and recent orders" src="docs/dashboard.png" width="100%">
 </picture>
 
-*Live grid with four simulated buyer and seller screens.*
+*Four independent lanes in the dashboard. These sample shopping screens illustrate a buyer and seller workflow. The bundled demo uses a simpler UIKit fixture.*
 
 A **lane** keeps a simulator, its owner and its lease together. Run `simgleis up` again in the same worktree to resume it. Open the URL printed by the dashboard to see the screen. Run `simgleis release` when you're done.
 
