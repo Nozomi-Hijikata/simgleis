@@ -8,6 +8,8 @@ just setup
 just --list
 ```
 
+The root `bunfig.toml` sets a seven-day minimum release age (604800 seconds) for new dependency resolutions. Keep using `bun install --frozen-lockfile` to reproduce the checked-in graph.
+
 Bun executes the TypeScript tests and Linux benchmark helper directly. Install Node.js 22 or 24 for the native serve-sim helper on macOS. Setup adds rustfmt and Clippy to the active Rust toolchain, installs locked Bun dependencies and registers hooks in this checkout. Linux contributors can install the same tools from their upstream releases. No Xcode installation is needed to run the local checks.
 
 | Recipe | Behavior |
@@ -37,7 +39,7 @@ Bun executes the TypeScript tests and Linux benchmark helper directly. Install N
 The [web workspace](../web/) uses React 19, Vite, TypeScript, Tailwind CSS, a shadcn-style Base UI button, Lucide and Zustand. Keep simulator state on the server. Persist layout preferences only. See the [dashboard protocol](dashboard.md).
 
 1. Run `just web-server` in one terminal. Keep the URL private.
-2. Run `just web-dev` in another. Use the printed dashboard URL with only the port changed from `5174` to `5173`. Retain the fragment. Vite proxies HTTP and both socket routes to the Rust server.
+2. Run `just web-dev` in another. Use the printed `http://localhost:5174/` URL with the port changed to `5173`. Retain the fragment. Vite proxies HTTP and both socket routes to the Rust server.
 3. Run `just web-test` for Vitest and Testing Library. Use `just bindings` after changing Rust wire types.
 4. Run `just web-build` before committing UI changes. Commit the generated types and embedded files with their sources. Cargo consumers need no frontend build tools.
 5. Run `just web-check` to compare a clean Vite build with the checked-in assets. `just check-all` also covers the browser flows. Use the pinned Bun version for reproducible builds.

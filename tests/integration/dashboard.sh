@@ -47,6 +47,8 @@ dashboard() {
     "$binary" dashboard --agent viewer >server.log &
     child=$!
     read_url
+    [[ $url == http://localhost:* ]] || fail_assertion
+    url=${url/localhost/127.0.0.1} api list 200 numeric
     token=invalid api list 403 denied
     api list 200 listing
     assert_json '.lanes[0].controllable==false' <listing

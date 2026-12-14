@@ -14,9 +14,7 @@ pub(super) async fn handle(
     headers: HeaderMap,
     Json(req): Json<Request>,
 ) -> Response {
-    if headers
-        .get(header::HOST)
-        .is_none_or(|v| v != app.host.as_str())
+    if app.authority(&headers).is_none()
         || headers
             .get("x-simgleis")
             .is_none_or(|v| v != app.token.as_str())
