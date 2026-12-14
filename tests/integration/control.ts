@@ -20,7 +20,7 @@ async function api(body: object, status = 200) {
   if (status === 200) return response.json();
 }
 const ws = new WebSocket(`ws://${url.host}/ws/v1/control`, {
-  origin: url.origin,
+  headers: { Origin: url.origin },
 });
 await once(ws, "open");
 const pending = new Map<

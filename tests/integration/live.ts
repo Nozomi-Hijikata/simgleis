@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { execFileSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 import WebSocket from "ws";
@@ -15,15 +16,24 @@ const lane = lanes.find((l) => l.name === name);
 assert(lane, "expected active lane");
 const { lease } = lane;
 const connect = () =>
-  new WebSocket("ws://" + url.host + "/live", { origin: url.origin });
+  new WebSocket("ws://" + url.host + "/live", {
+    headers: { Origin: url.origin },
+  });
 const deadline = setTimeout(() => {
   throw Error("Live channel timed out");
 }, 8000);
 if (mode === "view-only") {
-  const ws = connect();
-  const [, response] = await once(ws, "unexpected-response");
-  assert.equal(response.statusCode, 403);
-  response.destroy();
+  // Bun 1.3's ws client does not expose the rejected upgrade response.
+  const response = await fetch(new URL("/live", url), {
+    headers: {
+      Origin: url.origin,
+      Connection: "Upgrade",
+      Upgrade: "websocket",
+      "Sec-WebSocket-Key": randomBytes(16).toString("base64"),
+      "Sec-WebSocket-Version": "13",
+    },
+  });
+  assert.equal(response.status, 403);
 } else {
   for (const sub of [
     { name, lease, token: "invalid" },
