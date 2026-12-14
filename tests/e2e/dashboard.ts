@@ -27,7 +27,10 @@ try {
   assert.equal(await mark.getAttribute("src"), "/favicon.svg");
   await mark.evaluate((image: HTMLImageElement) => image.decode());
   const selectedColors = () =>
-    page.locator("#grid").evaluate((button) => {
+    page.locator("#grid").evaluate(async (button) => {
+      await Promise.all(
+        button.getAnimations().map((animation) => animation.finished),
+      );
       const style = getComputedStyle(button);
       return [style.backgroundColor, style.color];
     });
