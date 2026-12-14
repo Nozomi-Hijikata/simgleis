@@ -28,10 +28,12 @@ pub(super) fn monitor(
         let mut ticker = interval(Duration::from_millis(250));
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         let mut ticks = 0;
+        let mut events = reg.events.subscribe();
         loop {
             tokio::select! {
                 _ = abort.changed() => break,
-                _ = ticker.tick() => {}
+                _ = ticker.tick() => {},
+                _ = events.changed() => ticks = 0,
             }
             // One read per tick for all active video feeds. An unavailable
             // registry invalidates every feed until the next subscription.

@@ -69,6 +69,7 @@ unit: web-test
 # Exercise CLI, SQLite, transport and developer tools without a browser.
 integration:
     cargo test --locked --test integration -- --test-threads=4
+    TEST_DAEMON=0 bash tests/integration/transport.sh "${CARGO_TARGET_DIR:-target}/debug/simgleis"
     bash tests/integration/transport.sh "${CARGO_TARGET_DIR:-target}/debug/simgleis"
     bash tests/integration/benchmark.sh "${CARGO_TARGET_DIR:-target}/debug/simgleis"
     bash tests/integration/commit_msg.sh
@@ -194,3 +195,16 @@ bench-decode:
 # Compare agent response sizes on a fixed accessibility list.
 bench-agent:
     bash scripts/bench-agent.sh
+
+# Measure one persistent MCP connection against isolated simulator doubles.
+bench-mcp:
+    bash scripts/bench-mcp.sh renew 1
+
+bench-mcp-parallel lanes="3":
+    bash scripts/bench-mcp.sh renew {{quote(lanes)}}
+
+bench-observe lanes="1":
+    bash scripts/bench-mcp.sh observe {{quote(lanes)}}
+
+bench-daemon lanes="3":
+    bash scripts/bench-mcp.sh daemon {{quote(lanes)}}

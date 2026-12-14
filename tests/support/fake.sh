@@ -3,6 +3,7 @@
 set -euo pipefail
 cd "${TEST_ROOT:?}"
 mode=${MODE:-}
+if [[ -n ${TEST_COUNT_TOOLS:-} ]]; then printf '%s %s\n' "${0##*/}" "${1:-}" >>tools.log; fi
 event() { printf '%s\n' "$*" >>events; }
 snapshot() {
     local path state

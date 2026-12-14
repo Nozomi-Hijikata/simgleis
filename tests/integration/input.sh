@@ -164,7 +164,7 @@ mcp_session() {
 {"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"tap_id","arguments":{"id":"buyer.open"}}}
 {"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"release"}}
 JSON
-    jq -se 'length==6 and .[0].result.protocolVersion=="2025-11-25" and (.[1].result.tools|length)==13 and
+    jq -se 'sort_by(.id) | length==6 and .[0].result.protocolVersion=="2025-11-25" and (.[1].result.tools|length)==13 and
        (.[2].result.structuredContent == (.[2].result.content[0].text|fromjson)) and
        .[2].result.structuredContent.elements[0].id=="buyer.open" and
        (.[3].result.content[0].text|fromjson|.elements[0].id)=="buyer.cart" and
@@ -225,7 +225,7 @@ mcp_app_lifecycle() {
 {"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"launch","arguments":{"bundle":"dev.example","args":["--scenario","buyer"]}}}
 {"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"observe"}}
 JSON
-    jq -se 'length==7 and .[1].error.code==-32602 and .[2].result.structuredContent.ok and
+    jq -se 'sort_by(.id) | length==7 and .[1].error.code==-32602 and .[2].result.structuredContent.ok and
         .[3].error.code==-32602 and .[4].error.code==-32602 and .[5].result.structuredContent.bundle=="dev.example" and
         .[6].result.structuredContent.elements[0].id=="buyer.open"' replies || { cat replies; fail_assertion; }
     [[ $(event_order '^(install|repair|launch)$') == 'install repair launch' ]] || fail_assertion
@@ -238,4 +238,84 @@ JSON
     sg launch dev.example -- --scenario buyer
     [[ $(event_order '^(repair|launch)$') == 'repair launch repair repair launch launch' ]] || fail_assertion
     sg release
+}
+
+daemon_session() {
+    export SIMGLEIS_DAEMON=1
+    [[ $(sg daemon status) == stopped ]] || fail_assertion
+    sg up
+    local pid
+    pid=$(sg daemon status)
+    [[ $pid == running* && $(sg daemon start) == "$pid" ]] || fail_assertion
+    launch_buyer
+    sg observe --compact | assert_json '.elements[0].id=="buyer.open"'
+    reject renew --agent stranger --lane "$(sg status | jq -r '.lanes[0].name')"
+    sg daemon restart
+    [[ $(sg daemon status) != "$pid" ]] || fail_assertion
+    sg tap-id buyer.open --observe --wait-for buyer.cart | assert_json '.elements[0].id=="buyer.cart"'
+    [[ $(grep -c '^tap ' events) == 1 ]] || fail_assertion
+    sg daemon stop
+    sg daemon logs
+    [[ $(sg daemon status) == stopped ]] || fail_assertion
+    SIMGLEIS_DAEMON=0 sg release
+    mcp_session
+    sg daemon stop
+}
+
+mcp_cancel() {
+    export SIMGLEIS_DAEMON=1
+    sg up; launch_buyer
+    sg up --lane other
+    mkfifo requests
+    "$binary" mcp <requests >replies &
+    child=$!
+    exec 3>requests
+    cat >&3 <<'JSON'
+{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"test","version":"1"}}}
+{"jsonrpc":"2.0","method":"notifications/initialized"}
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"wait","arguments":{"condition":"present","id":"missing"}}}
+JSON
+    local deadline=$((SECONDS+6))
+    until grep -q '^ax ' events; do ((SECONDS < deadline)) || fail_assertion; sleep 0.025; done
+    echo '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"renew","arguments":{"lane":"other"}}}' >&3
+    until grep -q '"id":3' replies; do ((SECONDS < deadline)) || fail_assertion; sleep 0.025; done
+    echo '{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":2}}' >&3
+    exec 3>&-
+    wait "$child"
+    child=''
+    jq -se 'length==2 and .[1].id==3 and .[1].result.isError==false' replies >/dev/null
+    sg release; sg release --lane other
+    sg daemon stop
+}
+
+mcp_observe_barrier() {
+    export SIMGLEIS_DAEMON=1
+    sg up; launch_buyer
+    sg mcp >replies <<'JSON'
+{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"test","version":"1"}}}
+{"jsonrpc":"2.0","method":"notifications/initialized"}
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"observe"}}
+{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"observe"}}
+{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"tap_id","arguments":{"id":"buyer.open","waitFor":"buyer.cart"}}}
+{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"observe"}}
+JSON
+    jq -se 'sort_by(.id) | .[1].result==.[2].result and .[1].result.structuredContent.elements[0].id=="buyer.open" and .[4].result.structuredContent.elements[0].id=="buyer.cart"' replies >/dev/null
+    [[ $(event_order '^(ax|tap)$') == 'ax ax tap ax ax' ]] || fail_assertion
+    sg stats | assert_json 'any(.operations[]; .origin=="mcp" and .operation=="observe" and .count==2)'
+    sg release
+}
+
+daemon_start_race() {
+    export SIMGLEIS_DAEMON=1
+    local i
+    local -a jobs
+    for i in 1 2 3 4; do
+        sg daemon start >"runtime-$i" &
+        jobs[$i]=$!
+    done
+    for i in 1 2 3 4; do wait "${jobs[$i]}"; done
+    [[ $(sort -u runtime-* | wc -l) -eq 1 ]] || fail_assertion
+    SIMGLEIS_MAX_LANES=7 sg status | assert_json '.capacity.maximum==7'
+    sg status | assert_json '.capacity.maximum==4'
+    sg daemon stop
 }

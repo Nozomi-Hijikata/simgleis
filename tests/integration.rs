@@ -52,6 +52,10 @@ suite!(
     agent_session,
     semantic_session,
     mcp_session,
+    daemon_session,
+    daemon_start_race,
+    mcp_cancel,
+    mcp_observe_barrier,
     mcp_app_lifecycle,
     mcp_discovery,
     recording_safety,
@@ -63,7 +67,7 @@ suite!(
 suite!(registry, migrate_registry, telemetry);
 
 #[cfg(feature = "dashboard")]
-suite!(dashboard, view_only_dashboard, dashboard);
+suite!(dashboard, view_only_dashboard, dashboard, daemon_dashboard);
 
 suite!(
     batch,

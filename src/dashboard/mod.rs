@@ -74,6 +74,7 @@ pub async fn serve(
     port: u16,
     view_only: bool,
     mut abort: watch::Receiver<bool>,
+    ready: Option<tokio::sync::oneshot::Sender<String>>,
 ) -> Result<()> {
     let listener = TcpListener::bind(("127.0.0.1", port)).await?;
     let port = listener.local_addr()?.port();
@@ -123,7 +124,11 @@ pub async fn serve(
             hosts,
             view_only,
         });
-    println!("{url}");
+    if let Some(tx) = ready {
+        let _ = tx.send(url.to_string());
+    } else {
+        println!("{url}");
+    }
     axum::serve(listener, router)
         .with_graceful_shutdown(async move {
             let _ = abort.wait_for(|v| *v).await;

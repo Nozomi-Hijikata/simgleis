@@ -2,6 +2,7 @@
 # shellcheck source=tests/support/sandbox.sh
 source "$(dirname "$0")/../support/sandbox.sh"
 start_case
+export SIMGLEIS_DAEMON=${TEST_DAEMON:-1}
 export TEST_LIVE="$repo/tests/support/transport.ts" TEST_JPEG="$TEST_ROOT/fixture.jpg"
 export TEST_SCREEN="$TEST_ROOT/fixture.png" SIMGLEIS_MAX_LANES=8
 for i in {0..7}; do

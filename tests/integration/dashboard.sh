@@ -67,3 +67,16 @@ dashboard() {
     api screen 409 stale "$lane"
     stop_child 130
 }
+
+daemon_dashboard() {
+    export SIMGLEIS_DAEMON=1
+    sg up
+    "$binary" dashboard >server.log &
+    child=$!
+    read_url
+    api list 200 listing
+    stop_child 130
+    sg renew
+    sg release
+    sg daemon stop
+}

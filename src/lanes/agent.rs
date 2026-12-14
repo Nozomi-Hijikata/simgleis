@@ -121,6 +121,7 @@ pub(super) async fn wait_tree(
     owner: &Owner,
     name: &str,
     stable: bool,
+    target: Option<(&str, bool, bool)>,
     on_error: Option<&Path>,
 ) -> Result<()> {
     let lease = reg.named(name).await?.lease;
@@ -133,7 +134,16 @@ pub(super) async fn wait_tree(
                 let (mut e, _lock) = owned(reg, owner, name, &lease).await?;
                 let id = e.ready_id().await?;
                 let current = tree(&mut warm::connect(reg, &e, id).await?).await?;
-                if previous.as_ref() != Some(&current) {
+                if let Some((id, gone, enabled)) = target {
+                    let found = current["elements"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .any(|el| el["id"] == id && (!enabled || el["enabled"] == true));
+                    if found != gone {
+                        return e.renew(reg).await;
+                    }
+                } else if previous.as_ref() != Some(&current) {
                     if previous.is_some() && !stable {
                         return e.renew(reg).await;
                     }
@@ -312,29 +322,6 @@ pub(super) async fn diagnostics(
     fs::write(path.join("screen.png"), screens::capture(reg, id).await?)?;
     Ok(())
 }
-pub(super) async fn wait_id(h: &mut Helper, id: &str, gone: bool) -> Result<()> {
-    timeout(LIMIT, async {
-        loop {
-            let snap = tree(h).await?;
-            let matches = || {
-                snap["elements"]
-                    .as_array()
-                    .unwrap()
-                    .iter()
-                    .filter(|e| e["id"] == id)
-            };
-            if (gone && matches().next().is_none())
-                || (!gone && matches().any(|e| e["enabled"] == true))
-            {
-                return Ok(());
-            }
-            sleep(POLL).await;
-        }
-    })
-    .await
-    .context("wait_timeout")?
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

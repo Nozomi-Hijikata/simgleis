@@ -140,7 +140,7 @@ async fn execute(
                     .as_mut()
                     .context("missing helper")?
                     .wait_for(s)
-                    .await?
+                    .await?;
             }
             Step::Tap(xy) => helper.as_mut().context("missing helper")?.tap(*xy).await?,
             Step::Screenshot(name) => {

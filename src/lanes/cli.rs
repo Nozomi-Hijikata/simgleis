@@ -12,14 +12,14 @@ pub struct Selector {
     #[arg(long, global = true)]
     pub on_error: Option<PathBuf>,
 }
-#[derive(Args, Default)]
+#[derive(Args, Default, serde::Serialize, serde::Deserialize)]
 pub struct Spec {
     #[arg(long)]
     pub(super) device: Option<String>,
     #[arg(long)]
     pub(super) runtime: Option<String>,
 }
-#[derive(Clone)]
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub enum TapTarget {
     Coordinate(f64),
     Reference(String),
@@ -53,7 +53,7 @@ impl TapTarget {
         }
     }
 }
-#[derive(Subcommand)]
+#[derive(Subcommand, serde::Serialize, serde::Deserialize)]
 pub enum Action {
     /// Acquire or resume a background simulator.
     #[command(alias = "acquire")]
@@ -234,7 +234,7 @@ pub enum Action {
         port: u16,
     },
 }
-#[derive(Subcommand)]
+#[derive(Subcommand, serde::Serialize, serde::Deserialize)]
 pub enum Pool {
     /// Ensure at least COUNT clean matching simulators are ready.
     Warm {

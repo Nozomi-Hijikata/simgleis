@@ -4,6 +4,22 @@
 
 A persistent lane keeps a Simulator and its app state available between commands. Use the batch runner for disposable workflows. Both modes share admission limits.
 
+## Local runtime
+
+Run an ordinary command such as `simgleis up`. The first interactive request starts a background process from the installed executable. Other worktrees and agents with the same registry share that process. The caller resolves the worktree, lane, agent and app path. Use absolute PATH entries. The caller supplies the current resource limits. The runtime inherits its toolchain and Xcode selection at startup. Restart it after changing those settings or updating the executable.
+
+```sh
+simgleis daemon status
+simgleis daemon start
+simgleis daemon logs
+simgleis daemon restart
+simgleis daemon stop
+```
+
+Status and logs work without starting the runtime. The runtime exits after five minutes without clients or requests. Closing the dashboard CLI closes its web server. Stopping the runtime disconnects all its dashboards and stops its helpers. SQLite retains leases and Simulator state remains on the host. Use `release` to remove a device. After a disconnect, inspect state with `resume` before repeating an input.
+
+The macOS socket lives inside the private `registry-v1` directory under `SIMGLEIS_HOME` (default `~/.simgleis`). Use a short absolute path. Keep this directory owner-only. For troubleshooting, set `SIMGLEIS_DAEMON=0` in the CLI or MCP client environment. This runs the same operations directly with the same registry and file locks. Batch commands, file-based recordings and diagnostics, explicit trace files, pool management and lease watches also run directly.
+
 ## Install once, use from any worktree
 
 From the simgleis checkout, run these commands in the shell that will launch your agent. Keep the absolute PATH entries when switching projects.

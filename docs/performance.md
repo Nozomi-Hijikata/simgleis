@@ -4,6 +4,20 @@
 
 Use the built-in statistics to locate a slow operation, reproduce it with a fixture and compare timings on the same machine. Record the runtime, device type, OS, tool versions, concurrent load and whether a dashboard was streaming.
 
+## MCP round trips
+
+```sh
+just bench-mcp
+just bench-mcp-parallel 3
+just bench-observe 3
+just bench-daemon 3
+BENCH_DAEMON=1 BENCH_SAMPLES=100 just bench-observe 3
+```
+
+These commands use isolated simulator doubles on every platform. They time a persistent stdio connection after three warm-up rounds. The parallel cases send one request per lane and wait for all replies. The default is 30 measured rounds. The MCP and observe recipes run directly by default. The daemon recipe measures renewals through the local runtime. Set `BENCH_BINARY` to compare an existing release executable.
+
+Each run writes raw round times, p50/p95/p99 in milliseconds, mean response bytes and the number of external tool double invocations during measured rounds to `build/mcp.*/report.json`. Bun reports CPU microseconds and peak RSS for the MCP child over its lifetime, including warm-up. A separately started daemon is outside those resource counters. Compare wall times on the same host. Use native input benchmarks to assess Simulator latency.
+
 ## Operation history
 
 ```sh

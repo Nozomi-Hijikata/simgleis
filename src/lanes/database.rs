@@ -29,6 +29,9 @@ impl Registry {
         let reg = Self {
             root,
             db,
+            limits: None,
+            shutdown: None,
+            events: tokio::sync::watch::channel(()).0,
             recording: env::var_os("SIMGLEIS_STATS").is_none_or(|v| v != "0"),
         };
         // The normal path needs no exclusive migration lock. Recheck under
@@ -117,6 +120,7 @@ impl Entry {
     pub(super) async fn save(&self, reg: &Registry) -> Result<()> {
         sqlx::query("INSERT INTO lanes(key,record) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET record=excluded.record")
             .bind(&self.key).bind(serde_json::to_string(self)?).execute(&reg.db).await?;
+        reg.events.send_replace(());
         Ok(())
     }
     pub(super) async fn reload(&self, reg: &Registry) -> Result<Self> {
@@ -129,6 +133,7 @@ impl Entry {
             .execute(&reg.db)
             .await?;
         ensure!(deleted.rows_affected() == 1, "lane changed during removal");
+        reg.events.send_replace(());
         Ok(())
     }
 }
