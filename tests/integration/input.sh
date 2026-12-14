@@ -127,3 +127,47 @@ recording_safety() {
     [[ $(grep -c '^tap ' events) == 1 ]] || fail_assertion
     sg release
 }
+
+semantic_session() {
+    sg up; launch_buyer
+    sg wait buyer.open --enabled
+    compact=$(sg observe --compact)
+    ref=$(field '.elements[0].ref' "$compact")
+    state=$(field .state "$compact")
+    MODE=disabled sg observe --compact | assert_json '.elements==[]'
+    result=$(sg tap "$ref" --wait-for buyer.cart --observe)
+    assert_json '.changed and .graphSaved and .elements[0].id=="buyer.cart"' <<< "$result"
+    sg wait buyer.open --gone
+    reject --json-errors tap "$ref"
+    assert_json '.code=="stale_reference" and (.mayHaveApplied|not)' <error.log
+    [[ $(grep -c '^tap ' events) == 1 ]] || fail_assertion
+    sg graph | assert_json ".edges[0].from==\"$state\" and .edges[0].action==\"tap\""
+    sg swipe .5 .8 .5 .2 --observe | assert_json '.graphSaved'
+    printf 'hello test\n' | sg type --stdin --observe | assert_json '.graphSaved'
+    sg resume | assert_json '.observation.elements[0].id=="buyer.cart" and (.graph.edges|length)==3'
+    sg release
+    sg up; launch_buyer
+    reject --json-errors tap "$ref"
+    assert_json '.code=="stale_reference"' <error.log
+    sg graph | assert_json '.edges==[]'
+    sg release
+}
+
+mcp_session() {
+    sg up; launch_buyer
+    sg mcp > replies <<'JSON'
+{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"test","version":"1"}}}
+{"jsonrpc":"2.0","method":"notifications/initialized"}
+{"jsonrpc":"2.0","id":2,"method":"tools/list"}
+{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"observe"}}
+{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"tap_id","arguments":{"id":"buyer.open","waitFor":"buyer.cart"}}}
+{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"tap_id","arguments":{"id":"buyer.open"}}}
+{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"release"}}
+JSON
+    jq -se 'length==6 and .[0].result.protocolVersion=="2025-11-25" and (.[1].result.tools|length)==11 and
+       (.[2].result.content[0].text|fromjson|.elements[0].id)=="buyer.open" and
+       (.[3].result.content[0].text|fromjson|.elements[0].id)=="buyer.cart" and
+       .[4].result.isError and (.[4].result.content[0].text|fromjson|.code)=="target_unavailable" and
+       .[5].error.code==-32602' replies || { cat replies >&2; fail_assertion; }
+    sg release
+}
