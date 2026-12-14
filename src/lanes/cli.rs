@@ -202,6 +202,10 @@ pub enum Action {
         /// Wait for a different accessibility tree.
         #[arg(long)]
         changed: bool,
+        /// Return the matching sample as a compact observation.
+        #[arg(long)]
+        #[serde(default)]
+        observe: bool,
     },
     /// Save a PNG without overwriting existing files.
     Screenshot {

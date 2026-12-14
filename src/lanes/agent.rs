@@ -124,7 +124,7 @@ pub(super) async fn wait_tree(
     stable: bool,
     target: Option<(&str, bool, bool)>,
     on_error: Option<&Path>,
-) -> Result<()> {
+) -> Result<(String, Value)> {
     let lease = reg.named(name).await?.lease;
     let result = timeout(LIMIT, async {
         let mut previous = None;
@@ -145,16 +145,19 @@ pub(super) async fn wait_tree(
                         .iter()
                         .any(|el| el["id"] == id && (!enabled || el["enabled"] == true));
                     if found != gone {
-                        return e.renew(reg).await;
+                        e.renew(reg).await?;
+                        return Ok((lease.clone(), current));
                     }
                 } else if previous.as_ref() != Some(&current) {
                     if previous.is_some() && !stable {
-                        return e.renew(reg).await;
+                        e.renew(reg).await?;
+                        return Ok((lease.clone(), current));
                     }
                     previous = Some(current);
                     since = Instant::now();
                 } else if stable && since.elapsed() >= Duration::from_millis(400) {
-                    return e.renew(reg).await;
+                    e.renew(reg).await?;
+                    return Ok((lease.clone(), current));
                 }
                 changes.get_or_insert_with(|| h.changes())
             };

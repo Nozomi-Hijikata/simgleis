@@ -29,6 +29,7 @@ The final call verifies the target and returns a new compact observation while h
 | `wait ID` | Wait for the identifier to appear. |
 | `wait ID --gone` | Wait until no matching element is present. |
 | `wait ID --enabled` | Wait for at least one enabled match. |
+| `wait buyer.cart --observe` | Return the matching compact snapshot without a second AX read. |
 | `wait --changed` | Wait for the next accessibility change. |
 | `wait --stable` | Wait for matching samples over 400 ms. |
 | `diff before.png` | Compare a saved PNG with the current simulator screen. |
