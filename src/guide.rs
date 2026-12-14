@@ -3,6 +3,7 @@ use clap::ValueEnum;
 #[derive(Clone, Copy, ValueEnum)]
 pub enum Guide {
     Start,
+    Observe,
     Verify,
     Recover,
 }
@@ -15,6 +16,7 @@ impl Guide {
     pub fn name(self) -> &'static str {
         match self {
             Self::Start => "start",
+            Self::Observe => "observe",
             Self::Verify => "verify",
             Self::Recover => "recover",
         }
@@ -23,6 +25,7 @@ impl Guide {
     pub fn text(self) -> &'static str {
         match self {
             Self::Start => include_str!("../docs/guides/start.md"),
+            Self::Observe => include_str!("../docs/guides/observe.md"),
             Self::Verify => include_str!("../docs/guides/verify.md"),
             Self::Recover => include_str!("../docs/guides/recover.md"),
         }

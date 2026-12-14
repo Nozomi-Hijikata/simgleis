@@ -101,7 +101,7 @@ bun run demo
 | `simgleis tap-id ID --wait-for RESULT` | Tap once and verify a visible identifier |
 | `simgleis observe --compact` | Get enabled elements and fresh tap references |
 | `simgleis resume` | Return the current lane, observation and transition graph |
-| `simgleis guide` | List offline guides for setup, verification and recovery |
+| `simgleis guide` | List offline guides for setup, observation, verification and recovery |
 | `simgleis mcp` | Serve [tools, guides and prompts](docs/mcp.md) over stdio |
 | `simgleis wait --stable` | Wait for the accessibility tree to settle |
 | `simgleis observe --since before.json` | List added and removed elements |
@@ -173,6 +173,7 @@ The installed binary includes MCP even with `--no-default-features`. Start with 
 
 ```sh
 simgleis guide start
+simgleis guide observe
 simgleis guide verify
 simgleis guide recover
 ```
