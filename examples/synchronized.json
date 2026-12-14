@@ -1,0 +1,76 @@
+{
+  "version": 1,
+  "deviceType": "com.apple.CoreSimulator.SimDeviceType.iPhone-16",
+  "runtime": "com.apple.CoreSimulator.SimRuntime.iOS-18-5",
+  "app": "../build/LaneFixture.app",
+  "bundleId": "dev.simgleis.LaneFixture",
+  "lanes": [
+    {
+      "name": "buyer",
+      "launchArgs": [
+        "--scenario",
+        "buyer"
+      ],
+      "steps": [
+        {
+          "waitFor": "buyer.open"
+        },
+        {
+          "barrier": "ready"
+        },
+        {
+          "tap": [
+            0.5,
+            0.5
+          ]
+        },
+        {
+          "waitFor": "buyer.cart"
+        },
+        {
+          "signal": "cart-open"
+        },
+        {
+          "await": "inventory-open"
+        },
+        {
+          "screenshot": "cart"
+        }
+      ]
+    },
+    {
+      "name": "seller",
+      "launchArgs": [
+        "--scenario",
+        "seller"
+      ],
+      "steps": [
+        {
+          "waitFor": "seller.open"
+        },
+        {
+          "barrier": "ready"
+        },
+        {
+          "await": "cart-open"
+        },
+        {
+          "tap": [
+            0.5,
+            0.5
+          ]
+        },
+        {
+          "waitFor": "seller.inventory"
+        },
+        {
+          "signal": "inventory-open"
+        },
+        {
+          "screenshot": "inventory"
+        }
+      ]
+    }
+  ],
+  "syncTimeoutMs": 30000
+}

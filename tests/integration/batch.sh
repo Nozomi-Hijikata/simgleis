@@ -84,3 +84,27 @@ cancel() {
     stop_child 130
     report 'map(.status)==["cancelled","cancelled"] and .[0].cleanup=="passed" and .[1].udid==null'
 }
+
+synchronized() {
+    rm serve-sim
+    save_plan '.lanes[0].steps=[{"await":"ready"},{"screenshot":"buyer"},{"signal":"done"},{"barrier":"end"}]
+        | .lanes[1].steps=[{"screenshot":"seller"},{"signal":"ready"},{"await":"done"},{"barrier":"end"}]
+        | .lanes=[{"name":"extra","steps":[{"screenshot":"later"}]}]+.lanes'
+    sg check plan.json
+    reject run plan.json -j 1
+    SIMGLEIS_MAX_LANES=1 reject run plan.json -j 2
+    [[ ! -e events ]] || fail_assertion
+    sg run plan.json -j 2
+    report 'map(.name)==["extra","buyer","seller"] and all(.[];.status=="passed" and .cleanup=="passed")'
+    local seller
+    seller=$(jq -r '.lanes[2].udid' runs/*/report.json)
+    [[ $(awk '$1=="io"{print $2;exit}' events) == "$seller" ]] || fail_assertion
+}
+
+peer_failure() {
+    save_plan '.lanes[0].steps=[{"barrier":"start"},{"tap":[0.5,0.5]},{"signal":"never"}]
+       | .lanes[1].steps=[{"barrier":"start"},{"await":"never"},{"screenshot":"forbidden"}]'
+    MODE=uncertain expect_exit 1 sg run plan.json
+    report '.[0].status=="failed" and .[1].status=="cancelled" and .[1].error.code=="peer_failed" and all(.[];.cleanup=="passed")'
+    [[ -z $(event_order '^io$') ]] || fail_assertion
+}

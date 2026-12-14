@@ -135,6 +135,9 @@ async fn execute(
         out.step = Some(i + 1);
         eprintln!("[{}] step {}/{}", l.name, i + 1, l.steps.len());
         match step {
+            Step::Signal(name) => p.sync.signal(name),
+            Step::Await(name) => p.sync.wait(name).await?,
+            Step::Barrier(name) => p.sync.arrive(name).await?,
             Step::WaitFor(s) => {
                 helper
                     .as_mut()
@@ -172,7 +175,9 @@ async fn worker(
     mut abort: watch::Receiver<bool>,
 ) -> Outcome {
     let mut out = Outcome::queued(l);
-    if *abort.borrow() {
+    let synchronized = l.synchronized();
+    let mut failed = p.sync.failed.subscribe();
+    if *abort.borrow() || (synchronized && *failed.borrow()) {
         return out;
     }
     let start = Instant::now();
@@ -182,6 +187,7 @@ async fn worker(
     let mut record = Record::new(&r.id, &l.name);
     let mut helper = None;
     let mut attempted = false;
+    let mut peer_failed = false;
     let work: Result<()> = async {
         fs::create_dir(&dir)?;
         atomic::write(&path, &record)?;
@@ -196,6 +202,7 @@ async fn worker(
         tokio::select! {
             biased;
             _=abort.wait_for(|v|*v)=>bail!("interrupted"),
+            _=failed.wait_for(|v|*v), if synchronized=>{peer_failed=true; bail!("synchronized peer failed")},
             result=execute(p,l,&dir,&mut out,&mut helper)=>result,
         }
     }
@@ -205,7 +212,12 @@ async fn worker(
         Err(err) => {
             let message = format!("{err:#}");
             eprintln!("[{}] {message}", l.name);
-            if !*abort.borrow() {
+            if peer_failed {
+                out.error = Some(json!({"code":"peer_failed","step":out.step}));
+            } else if !*abort.borrow() {
+                if synchronized {
+                    p.sync.failed.send_replace(true);
+                }
                 out.status = "failed";
                 out.error = Some(if let Some(id) = message.strip_prefix("wait_timeout: ") {
                     json!({"code":"wait_timeout","step":out.step,"identifier":id})
@@ -240,6 +252,14 @@ pub async fn schedule(
 ) -> Result<bool> {
     let reservation = crate::capacity::Batch::reserve(jobs.min(p.lanes.len())).await?;
     let jobs = reservation.len();
+    let participants = p.lanes.iter().filter(|l| l.synchronized()).count();
+    ensure!(
+        participants <= jobs,
+        "synchronized lanes need {participants} concurrent jobs, admitted {jobs}"
+    );
+    // Start communicating lanes together. Reports retain declaration order.
+    let mut order: Vec<_> = (0..p.lanes.len()).collect();
+    order.sort_by_key(|&i| !p.lanes[i].synchronized());
     eprintln!("Admitted {jobs} worker(s)");
     let p = Arc::new(p);
     let r = Arc::new(Run::create(output)?);
@@ -251,7 +271,7 @@ pub async fn schedule(
     let mut crashed = false;
     loop {
         while next < results.len() && pending.len() < jobs && !*abort.borrow() && !crashed {
-            let (p, r, signal, i) = (p.clone(), r.clone(), abort.clone(), next);
+            let (p, r, signal, i) = (p.clone(), r.clone(), abort.clone(), order[next]);
             pending.spawn(async move { (i, worker(&p, &p.lanes[i], &r, epoch, signal).await) });
             next += 1;
         }
@@ -259,6 +279,7 @@ pub async fn schedule(
             Some(Ok((i, out))) => results[i] = out,
             Some(Err(e)) => {
                 eprintln!("worker failed: {e}");
+                p.sync.failed.send_replace(true);
                 crashed = true;
             }
             None => break,

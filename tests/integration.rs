@@ -74,6 +74,8 @@ suite!(dashboard, view_only_dashboard, dashboard, daemon_dashboard);
 suite!(
     batch,
     parallel,
+    synchronized,
+    peer_failure,
     bounded_screenshot_only,
     preflight,
     slim_profile,

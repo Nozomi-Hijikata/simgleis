@@ -164,3 +164,58 @@ fn validate_service_names() {
     p["requires"] = json!(["--help"]);
     rejects(p, "invalid service name");
 }
+
+#[test]
+fn validate_dependencies_before_admission() {
+    let pair = |a: Value, b: Value| {
+        let mut p = fixture();
+        p["lanes"] = json!([{"name":"a","steps":a},{"name":"b","steps":b}]);
+        p
+    };
+    rejects(
+        pair(json!([{"await":"missing"}]), json!([{"screenshot":"b"}])),
+        "unknown signal",
+    );
+    rejects(
+        pair(json!([{"signal":"x"}]), json!([{"signal":"x"}])),
+        "duplicate signal",
+    );
+    rejects(
+        pair(
+            json!([{"await":"b"},{"signal":"a"}]),
+            json!([{"await":"a"},{"signal":"b"}]),
+        ),
+        "cyclic",
+    );
+    rejects(
+        pair(
+            json!([{"barrier":"x"},{"barrier":"y"}]),
+            json!([{"barrier":"y"},{"barrier":"x"}]),
+        ),
+        "cyclic",
+    );
+    rejects(
+        pair(json!([{"barrier":"x"}]), json!([{"signal":"a"}])),
+        "at least two",
+    );
+    rejects(
+        pair(
+            json!([{"barrier":"x"},{"barrier":"x"}]),
+            json!([{"barrier":"x"}]),
+        ),
+        "repeated barrier",
+    );
+    let mut p = pair(
+        json!([{"signal":"go"},{"barrier":"end"}]),
+        json!([{"await":"go"},{"barrier":"end"}]),
+    );
+    assert!(
+        validate(p.clone())
+            .unwrap()
+            .lanes
+            .iter()
+            .all(|l| l.synchronized() && !l.input())
+    );
+    p["syncTimeoutMs"] = json!(0);
+    rejects(p, "syncTimeoutMs");
+}
