@@ -59,7 +59,7 @@ fn build_tools() -> Vec<Value> {
         (
             "observe",
             "Return a compact list of enabled, on-screen elements.",
-            json!({"ifState":{"type":"string","pattern":"^[0-9a-f]{16}$","description":"Pass a previous state to receive only state and unchanged=true on a match."}}),
+            json!({"query":{"type":"string","minLength":1,"maxLength":4096,"description":"Case-insensitive substring of compact ID, label, role or type. Omit ifState when searching."},"ifState":{"type":"string","pattern":"^[0-9a-f]{16}$","description":"Pass a previous state to receive only state and unchanged=true on a match."}}),
             vec![],
         ),
         (
@@ -223,6 +223,12 @@ fn parse(params: &Value) -> Result<Action> {
         },
         "resume" => Action::Resume,
         "observe" => {
+            if let Some(q) = args["query"].as_str() {
+                ensure!(
+                    !q.trim().is_empty() && !fields.contains_key("ifState"),
+                    "use a nonblank query without ifState"
+                );
+            }
             if let Some(state) = args["ifState"].as_str() {
                 ensure!(
                     state.len() == 16
@@ -407,12 +413,13 @@ fn tool_reply(
     input: bool,
     out: Result<String>,
     if_state: Option<&str>,
+    query: Option<&str>,
 ) -> Value {
     let failed = out.is_err();
     let mut text = out.unwrap_or_else(|e| crate::failure(&e, input).to_string());
     let structured = matches!(version, "2025-06-18" | VERSION);
     let mut object = None;
-    if (structured || if_state.is_some())
+    if (structured || if_state.is_some() || query.is_some())
         && let Ok(mut value @ Value::Object(_)) = serde_json::from_str(&text)
     {
         // Shape each reply after coalescing. Other callers may need the full list.
@@ -421,6 +428,22 @@ fn tool_reply(
             && value["state"] == state
         {
             value = json!({"state":state,"unchanged":true});
+            text = value.to_string();
+        }
+        if !failed
+            && let Some(query) = query
+            && let Some(items) = value["elements"].as_array_mut()
+        {
+            let total = items.len();
+            let needle = query.trim().to_lowercase();
+            items.retain(|item| {
+                ["id", "label", "role", "type"].iter().any(|key| {
+                    item[*key]
+                        .as_str()
+                        .is_some_and(|s| s.to_lowercase().contains(&needle))
+                })
+            });
+            value["totalElements"] = json!(total);
             text = value.to_string();
         }
         object = Some(value);
@@ -555,6 +578,7 @@ pub async fn serve(sel: Selector, mut abort: watch::Receiver<bool>) -> Result<()
                 None => call.await,
             }
         });
+        let query = p["arguments"]["query"].as_str().map(str::to_owned);
         let if_state = p["arguments"]["ifState"].as_str().map(str::to_owned);
         let protocol = version.unwrap();
         pending.insert(id.clone(), tx);
@@ -563,7 +587,14 @@ pub async fn serve(sel: Selector, mut abort: watch::Receiver<bool>) -> Result<()
                 Ok(response) => response.await,
                 Err(e) => Err(e),
             };
-            let body = tool_reply(id.clone(), protocol, input, out, if_state.as_deref());
+            let body = tool_reply(
+                id.clone(),
+                protocol,
+                input,
+                out,
+                if_state.as_deref(),
+                query.as_deref(),
+            );
             (id, body)
         });
     }
