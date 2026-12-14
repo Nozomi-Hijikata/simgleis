@@ -1,3 +1,5 @@
+mod device;
+pub(crate) use device::DeviceDriver;
 mod ax;
 pub(crate) mod video;
 pub(crate) use ax::Ax;
