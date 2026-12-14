@@ -17,6 +17,7 @@ persistent() {
     sg screenshot --lane one -o proof.png
     [[ $(tail -c 36 proof.png) == "$id" ]] || fail_assertion
     reject screenshot --lane one -o proof.png
+    TEST_SCREEN="$repo/docs/dashboard.png" sg diff --lane one "$repo/docs/dashboard.png" --region 0,0,10,10 --max-pixels 0 | assert_json '.passed and .comparedPixels==100 and .changedPixels==0'
     sg terminate --lane one dev.simgleis.LaneFixture
     sg release --lane one
     sg status | assert_json '.lanes==[]'

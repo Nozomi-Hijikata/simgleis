@@ -117,9 +117,8 @@ pub enum Action {
     Diff {
         before: PathBuf,
         after: Option<PathBuf>,
-        /// Ignore per-channel differences up to this value.
-        #[arg(long, default_value_t = 0)]
-        tolerance: u8,
+        #[command(flatten)]
+        options: super::visual::Options,
     },
     /// Replay a trusted JSONL tap recording against this lane.
     Replay { file: PathBuf },

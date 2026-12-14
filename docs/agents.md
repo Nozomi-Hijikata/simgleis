@@ -40,6 +40,16 @@ The final call verifies the target and returns a new compact observation while h
 
 Waits have a ten-second deadline. A visual diff compares decoded 8-bit RGBA channels, returns `changedPixels`, a fraction `ratio` and a pixel bounding box or null. Both images must have the same dimensions, up to 24 megapixels. Metadata differences do not count.
 
+For example, compare a panel while excluding a changing badge and fail CI if more than 1% of the remaining pixels change.
+
+```sh
+simgleis diff before.png after.png --region 0,100,600,400 --ignore 20,120,50,30 --max-ratio 0.01
+```
+
+The same options work with a live lane when you omit the second file. Rectangles use original image pixels in `x,y,width,height` order from the top left. They must fit inside the image. Repeat `--ignore` up to 32 times. Overlaps count once. An empty selection is an error. Bounds stay in original coordinates and `ratio` uses `comparedPixels` as its denominator.
+
+Use `--ignore-alpha` to compare RGB only. Each pixel's delta is the largest absolute channel difference (0–255). `maxDelta` and `meanDelta` summarize those deltas before tolerance. A pixel counts as changed only above tolerance. If either `--max-pixels` or `--max-ratio` is exceeded, the command prints the report with `passed: false` and exits 1. Equality passes. Without limits a valid comparison exits 0. Invalid inputs exit 2.
+
 ## Recovery
 
 Add `--json-errors` for a single error object on stderr on command failure. Read `code`, `message`, `next` and `mayHaveApplied`. Never automatically repeat an uncertain input. Check the visible state first. Use `--on-error NEW_DIR` to request failure diagnostics.
