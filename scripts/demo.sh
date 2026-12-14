@@ -72,7 +72,7 @@ stage_lane() {
         "${cmd[@]}" launch "$bundle" -- --scenario "$role"
     fi
     if [[ $view_only == false ]]; then
-        "${cmd[@]}" wait "$role.open"
+        "${cmd[@]}" wait "$role.open" --actionable --timeout-ms 60000
     fi
 }
 

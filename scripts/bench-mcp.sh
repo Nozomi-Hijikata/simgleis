@@ -5,7 +5,7 @@ lanes=${2:-1}
 samples=${BENCH_SAMPLES:-30}
 [[ $mode =~ ^(renew|observe|daemon|loop)$ && $lanes =~ ^([1-9]|1[0-6])$ && $samples =~ ^[1-9][0-9]{0,3}$ ]] || exit 2
 if [[ $mode == loop && $(uname -s) == Darwin ]]; then
-    exec bash scripts/demo.sh --bench-loop "$samples" --devices "$lanes"
+    exec bash scripts/demo.sh --bench-loop "$samples" --devices "$lanes" --jobs "${BENCH_SETUP_JOBS:-1}"
 fi
 if [[ -z ${BENCH_BINARY:-} ]]; then
     cargo build --release --locked
