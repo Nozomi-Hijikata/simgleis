@@ -138,6 +138,7 @@ async fn run(cli: Cli) -> ExitCode {
                 | lanes::Action::TapId { .. }
                 | lanes::Action::Swipe { .. }
                 | lanes::Action::Type { .. }
+                | lanes::Action::Sequence { .. }
                 | lanes::Action::Replay { .. }
         )
     );

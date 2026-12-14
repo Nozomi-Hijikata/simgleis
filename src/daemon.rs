@@ -63,6 +63,7 @@ fn supported(op: &Action) -> bool {
         | Action::Renew { watch: false }
         | Action::Observe { since: None, .. }
         | Action::Resume
+        | Action::Sequence { .. }
         | Action::Graph
         | Action::Install { .. }
         | Action::Launch { .. }

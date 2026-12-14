@@ -20,6 +20,7 @@ impl Action {
             Self::Graph => Some("graph"),
             Self::Diff { .. } => Some("diff"),
             Self::Observe { .. } => Some("observe"),
+            Self::Sequence { .. } => Some("sequence"),
             Self::Replay { .. } => Some("replay"),
             Self::Renew { watch: false } => Some("renew"),
             Self::Install { .. } => Some("install"),

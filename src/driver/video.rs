@@ -66,6 +66,7 @@ async fn pump(tx: &watch::Sender<Frame>, port: u16, id: &str) -> Result<()> {
     Ok(())
 }
 
+#[derive(Clone)]
 pub(crate) struct Changes {
     frames: Option<watch::Receiver<Frame>>,
     seen: u64,

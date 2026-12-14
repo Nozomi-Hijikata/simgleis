@@ -69,3 +69,13 @@ Use `resume` after an agent restart. It verifies the current active lease and bo
 ## MCP over stdio
 
 Follow [client setup](mcp.md) to connect to the same lane. See [tool arguments](mcp.md#tools) and [response handling](mcp.md#handle-responses). The [buyer walkthrough](walkthrough.md) shows how to confirm a single tap from either interface.
+
+## Run a sequence
+
+Save this JSON array in `steps.json` and run `simgleis sequence steps.json`. In MCP, pass the same array as `steps` to `sequence`.
+
+```json
+[{"tapId":"buyer.open"},{"waitFor":"buyer.cart"},{"observe":true}]
+```
+
+One lane lock covers 1–64 steps. The CLI reads up to 512 KiB. Each step has one key. Supported inputs are `tapId`, `tap` with two normalized coordinates, `swipe` with four, and `type` with 1–1024 printable ASCII bytes. Avoid secrets. A `waitFor` checks presence for up to ten seconds. Optional final `observe:true` returns the compact observation, reusing an immediately preceding wait. Structural validation precedes dispatch. A runtime failure reports the one-based step and completed count. Earlier inputs remain applied. Inspect before retrying. Use standalone waits when another client must act on the same lane.

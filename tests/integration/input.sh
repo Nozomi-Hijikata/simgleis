@@ -185,7 +185,7 @@ JSON
 {"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"tap_id","arguments":{"id":"buyer.open"}}}
 {"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"release"}}
 JSON
-    jq -se 'sort_by(.id) | length==6 and .[0].result.protocolVersion=="2025-11-25" and (.[1].result.tools|length)==13 and
+    jq -se 'sort_by(.id) | length==6 and .[0].result.protocolVersion=="2025-11-25" and (.[1].result.tools|length)==14 and
        (.[2].result.structuredContent == (.[2].result.content[0].text|fromjson)) and
        .[2].result.structuredContent.elements[0].id=="buyer.open" and
        (.[3].result.content[0].text|fromjson|.elements[0].id)=="buyer.cart" and
@@ -366,4 +366,26 @@ daemon_start_race() {
     SIMGLEIS_MAX_LANES=7 sg status | assert_json '.capacity.maximum==7'
     sg status | assert_json '.capacity.maximum==4'
     sg daemon stop
+}
+
+sequence() {
+    sg up
+    launch_buyer
+    echo '[{"tapId":"buyer.open"},{"tap":[2,0]}]' > steps.json
+    reject sequence steps.json
+    ! grep -q '^tap ' events || fail_assertion
+    echo '[{"type":"hello test"},{"swipe":[0,0,1,1]},{"tapId":"buyer.open"},{"waitFor":"buyer.cart"},{"observe":true}]' >steps.json
+    sg sequence steps.json | assert_json '.completed==5 and .observation.elements[0].id=="buyer.cart"'
+    [[ $(grep -c '^ax ' events) == 2 ]] || fail_assertion
+    echo '[{"tapId":"missing"},{"tap":[0.5,0.5]}]' >steps.json
+    reject sequence steps.json
+    grep -q 'step 1 after 0 completed' error.log
+    [[ $(grep -c '^tap ' events) == 1 ]] || fail_assertion
+    sg mcp > replies <<'JSON'
+{"jsonrpc":"2.0","id":1,"method":"initialize"}
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"sequence","arguments":{"steps":[{"waitFor":"buyer.cart"},{"observe":true}]}}}
+{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"sequence","arguments":{"steps":[{"observe":true},{"tapId":"bad"}]}}}
+JSON
+    jq -se 'sort_by(.id) | .[1].result.structuredContent.completed==2 and .[2].error.code==-32602' replies || fail_assertion
+    sg release
 }

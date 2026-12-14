@@ -18,7 +18,7 @@ simgleis mcp <<'JSON'
 JSON
 ```
 
-Expect four JSON lines in order. The first includes instructions and capabilities. The remaining replies list 13 tools, four guides and two prompts. Notifications have no reply. Running `simgleis mcp` alone waits silently for a client. EOF ends the server.
+Expect four JSON lines in order. The first includes instructions and capabilities. The remaining replies list 14 tools, four guides and two prompts. Notifications have no reply. Running `simgleis mcp` alone waits silently for a client. EOF ends the server.
 
 ## Configure one client
 
@@ -69,6 +69,7 @@ All tools except `status` accept an optional `lane` override. Leaving it out use
 
 | Tool | Example arguments | When to use it |
 | --- | --- | --- |
+| `sequence` | `{"steps":[{"tapId":"buyer.open"},{"waitFor":"buyer.cart"},{"observe":true}]}` | Execute up to 64 validated steps under one lane lock. |
 | `status` | `{}` | Check existing lanes and available capacity before allocating. |
 | `up` | `{"ttlSeconds":7200}` | Acquire or resume a device when allocation is intended. Optional `device` and `runtime` take exact identifiers from `xcrun simctl list --json`. A conflicting existing lane is preserved and the call fails. The app must still be installed and launched. |
 | `install` | `{"app":"build/LaneFixture.app"}` | Install a trusted prebuilt Simulator app on the active lane. |
