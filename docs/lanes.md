@@ -67,6 +67,25 @@ simgleis release --lane login-flow --pool
 
 `simgleis tap 0.5 0.5 --wait-for buyer.cart` and `simgleis tap-id buyer.open --wait-for buyer.cart` hold one lane lock from dispatch through verification. The wait polls for an exact accessibility identifier for up to ten seconds. Pick an identifier that only appears after the transition. If the result is already present, an immediate match cannot prove the tap caused it. After any failure, inspect the current state before deciding whether to retry. The CLI never repeats a tap automatically.
 
+### Observe and replay an agent session
+
+Run these commands on a lane with the buyer fixture open.
+
+```sh
+simgleis wait --stable
+simgleis observe > before.json
+simgleis tap-id buyer.open --wait-for buyer.cart --record buyer.jsonl --on-error failure-1
+simgleis observe --since before.json
+```
+
+- `wait --stable` requires 400 ms of matching accessibility snapshots. `wait --changed` compares subsequent snapshots with the first sample. Both time out after ten seconds, release the lane lock between probes and stop if the lease changes. Changes confined to pixels are invisible to these checks.
+- With `tap` or `tap-id`, `--wait` captures a baseline before dispatch and waits up to ten seconds for an AX change while holding the lock. Prefer `--wait-for ID` when the expected result has a unique identifier. A clock or unrelated update could satisfy `--wait`.
+- Save a complete `observe` response as the baseline. The delta lists added and removed elements, including duplicates. Edits appear as a removal and an addition. The screen field appears only when screen metadata changes.
+- Run `simgleis renew --watch` in a separate process for long idle periods. It needs a TTL of at least two seconds and renews the original lease at one quarter of its TTL, capped at 30 seconds between renewals. Stop it with Ctrl-C. A replacement lease requires a new watcher.
+- `--record FILE` appends successful CLI taps, their verification conditions and the identifiers added or removed between AX samples. Anonymous elements appear as null. Without a wait, the second sample may precede a transition. Each new file starts with mode 0600. Use a fresh file per session.
+- Reset the target app to its starting state, then run `simgleis replay buyer.jsonl --lane test-copy`. Replay accepts 1–1000 trusted JSONL steps, validates the entire file before sending input and stops at the first error. The recorded changes are informational. Replay enforces each recorded wait. Inspect the target before retrying a failed or interrupted session.
+- `--on-error NEW_DIR` requests a failure log and best-effort PNG for an owned device operation. The parent must exist. Existing directories are never reused. A busy, expired or inaccessible lane can prevent capture. Keep snapshots, recordings and failure directories private. These artifacts stay outside SQLite.
+
 ## Dashboard and background behavior
 
 Run `simgleis dashboard` and open the printed loopback URL including its fragment. Use `--port 8484` for a fixed port. Keep this URL private. Each server generates a new random access token. Ctrl-C stops the server and leaves persistent devices in place. The interactive demo additionally releases its own temporary lanes on exit.
@@ -87,7 +106,7 @@ The [control channel](dashboard.md) notifies the browser when the device list ch
 | Repeat taps / `Shift+T` | Keep input armed in Live Detail. Each click sends one tap. Clicks during dispatch are ignored. |
 | `Esc` | Cancel an armed tap first, then return to Grid or exit Focus. |
 
-Live uses serve-sim 0.1.50. Opening a live tile carries video into Detail. Tap **Live** again to return to snapshots. Offscreen tiles briefly retain their last frame and connection for fast navigation. Unused feeds close after 1.5 seconds. Hiding the tab closes subscriptions immediately. Refresh keeps healthy streams connected. Watching a stream does not renew the lease. Helpers stay warm until lease retirement, so use snapshots if you want to minimize resource use. Grid requests at most about 12 frames per second per tile. Detail requests a new frame after each decode and displays the measured decode rate. Losing focus, switching devices or losing video disarms taps. Video retries up to three times with increasing delays. Input is never automatically replayed. If video stays offline, press **Refresh** in Grid or retry **Live** in Detail. After upgrading, a lane with an old helper may need a new lease. Save any app state before releasing a device.
+Live uses serve-sim 0.1.50. Opening a live tile carries video into Detail. Tap **Live** again to return to snapshots. Offscreen tiles briefly retain their last frame and connection for fast navigation. Unused feeds close after 1.5 seconds. Hiding the tab closes subscriptions immediately. Refresh keeps healthy streams connected. Watching a stream does not renew the lease. Helpers stay warm until lease retirement, so use snapshots if you want to minimize resource use. Grid normally requests up to 12 frames per second per tile. A tap immediately requests the next available frame and raises the target to 30 fps for half a second. Live input requires a frame decoded within the last two seconds. Detail requests a new frame after each decode and displays the measured decode rate. Losing focus, switching devices or losing video disarms taps. Video retries three times with increasing delays, then keeps retrying about every 15 seconds with jitter. Input is never automatically replayed. If video stays offline, press **Refresh** in Grid or retry **Live** in Detail. After upgrading, a lane with an old helper may need a new lease. Save any app state before releasing a device.
 
 In snapshot mode, Grid loads a tile when it becomes visible. Filtered and offscreen tiles skip periodic work. Each visible refresh still captures a new PNG. When its bytes are identical, the browser keeps the decoded image and updates the capture time.
 

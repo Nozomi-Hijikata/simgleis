@@ -87,6 +87,10 @@ bun run demo
 | `simgleis dashboard` | Print a private dashboard URL |
 | `simgleis inspect [--id ID]` | Read the accessibility tree or return exact matches |
 | `simgleis tap-id ID --wait-for RESULT` | Tap once and verify a visible identifier |
+| `simgleis wait --stable` | Wait for the accessibility tree to settle |
+| `simgleis observe --since before.json` | List added and removed elements |
+| `simgleis renew --watch` | Keep the current lease alive until stopped |
+| `simgleis replay steps.jsonl` | [Replay recorded taps](docs/lanes.md#observe-and-replay-an-agent-session) |
 | `simgleis screenshot -o proof.png` | Save a PNG without overwriting a file |
 | `simgleis release --pool` | Erase the device and keep it warm |
 | `simgleis release` | Delete the current device |
