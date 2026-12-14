@@ -314,6 +314,7 @@ pub(super) fn steps(path: &Path) -> Result<Vec<Action>> {
                         wait,
                         wait_for,
                         record: None,
+                        changes: false,
                         observe: false,
                     }
                 }
@@ -324,6 +325,7 @@ pub(super) fn steps(path: &Path) -> Result<Vec<Action>> {
                         wait,
                         wait_for,
                         record: None,
+                        changes: false,
                         observe: false,
                     }
                 }

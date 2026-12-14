@@ -147,7 +147,8 @@ semantic_session() {
     state=$(field .state "$compact")
     MODE=ambiguous sg observe --compact | assert_json '(.elements|length)==2 and all(.elements[]; .idMatches==2) and .elements[0].ref!=.elements[1].ref'
     MODE=disabled sg observe --compact | assert_json '.elements==[]'
-    result=$(sg tap "$ref" --wait-for buyer.cart --observe)
+    result=$(sg tap "$ref" --wait-for buyer.cart --observe --changes)
+    assert_json '.changes.added==[{"id":"buyer.cart","count":1}] and .changes.removed==[{"id":"buyer.open","count":1}]' <<< "$result"
     assert_json '.changed and .graphSaved and .elements[0].id=="buyer.cart"' <<< "$result"
     destination=$(field .state "$result")
     sg wait buyer.open --gone
@@ -195,9 +196,9 @@ JSON
     sg mcp > replies <<'JSON'
 {"jsonrpc":"2.0","id":1,"method":"initialize"}
 {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"tap_id","arguments":{"id":"buyer.open","waitChanged":true,"waitFor":"buyer.cart"}}}
-{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"tap_id","arguments":{"id":"buyer.open","waitChanged":true}}}
+{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"tap_id","arguments":{"id":"buyer.open","waitChanged":true,"changes":true}}}
 JSON
-    jq -se 'sort_by(.id) | .[1].error.code==-32602 and .[2].result.structuredContent.changed and .[2].result.structuredContent.elements[0].id=="buyer.cart"' replies >/dev/null
+    jq -se 'sort_by(.id) | .[1].error.code==-32602 and .[2].result.structuredContent.changes.removed[0].id=="buyer.open" and .[2].result.structuredContent.changed and .[2].result.structuredContent.elements[0].id=="buyer.cart"' replies >/dev/null
     sg release
 }
 

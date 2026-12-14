@@ -160,6 +160,10 @@ pub enum Action {
         /// Append confirmed taps to this private JSONL file.
         #[arg(long)]
         record: Option<PathBuf>,
+        /// Include changes in actionable identifier counts with the observation.
+        #[arg(long, requires = "observe")]
+        #[serde(default)]
+        changes: bool,
         /// Return a fresh compact observation after input.
         #[arg(long)]
         observe: bool,
@@ -194,6 +198,10 @@ pub enum Action {
         /// Append confirmed taps to this private JSONL file.
         #[arg(long)]
         record: Option<PathBuf>,
+        /// Include changes in actionable identifier counts with the observation.
+        #[arg(long, requires = "observe")]
+        #[serde(default)]
+        changes: bool,
         /// Return a fresh compact observation after input.
         #[arg(long)]
         observe: bool,
