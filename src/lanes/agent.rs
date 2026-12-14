@@ -16,6 +16,10 @@ use tokio::time::{Instant, sleep, timeout};
 
 pub(super) async fn tree(h: &mut Helper) -> Result<Value> {
     let v: Value = serde_json::from_str(&h.request(&["ax"], NORMAL).await?)?;
+    ensure!(
+        v["errors"].as_array().is_none_or(Vec::is_empty),
+        "incomplete AX observation"
+    );
     ensure!(v["elements"].is_array(), "missing AX elements");
     Ok(v)
 }
@@ -187,7 +191,12 @@ impl Recording {
             } => (
                 path,
                 Step {
-                    target: Target::Tap { x: *x, y: *y },
+                    target: {
+                        let [x, y] = x.point(*y)?.context(
+                            "record coordinates or tap-id instead of a temporary reference",
+                        )?;
+                        Target::Tap { x, y }
+                    },
                     wait: *wait,
                     wait_for: wait_for.clone(),
                     changes: None,
@@ -198,6 +207,7 @@ impl Recording {
                 wait,
                 wait_for,
                 record: Some(path),
+                ..
             } => (
                 path,
                 Step {
@@ -264,12 +274,13 @@ pub(super) fn steps(path: &Path) -> Result<Vec<Action>> {
                         "invalid tap"
                     );
                     Action::Tap {
-                        x,
-                        y,
+                        x: x.into(),
+                        y: Some(y),
                         raw: false,
                         wait,
                         wait_for,
                         record: None,
+                        observe: false,
                     }
                 }
                 Target::TapId { identifier } => {
@@ -279,6 +290,7 @@ pub(super) fn steps(path: &Path) -> Result<Vec<Action>> {
                         wait,
                         wait_for,
                         record: None,
+                        observe: false,
                     }
                 }
             })
@@ -300,6 +312,29 @@ pub(super) async fn diagnostics(
     fs::write(path.join("screen.png"), screens::capture(reg, id).await?)?;
     Ok(())
 }
+pub(super) async fn wait_id(h: &mut Helper, id: &str, gone: bool) -> Result<()> {
+    timeout(LIMIT, async {
+        loop {
+            let snap = tree(h).await?;
+            let matches = || {
+                snap["elements"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .filter(|e| e["id"] == id)
+            };
+            if (gone && matches().next().is_none())
+                || (!gone && matches().any(|e| e["enabled"] == true))
+            {
+                return Ok(());
+            }
+            sleep(POLL).await;
+        }
+    })
+    .await
+    .context("wait_timeout")?
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -28,6 +28,8 @@ hyper = { optional = true, version = "1", features = ["client", "http1"] }
 hyper-util = { optional = true, version = "0.1", features = ["tokio"] }
 http-body-util = { version = "0.1", optional = true }
 sqlx = { version = "0.8.6", default-features = false, features = ["sqlite", "runtime-tokio"] }
+png = "0.18.0"
+sha2 = "0.10.9"
 
 [profile.release]
 strip = "symbols"

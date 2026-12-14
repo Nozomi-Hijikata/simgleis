@@ -101,8 +101,9 @@ pub(super) async fn handle(
                 name,
                 lease,
                 Action::Tap {
-                    x,
-                    y,
+                    x: x.into(),
+                    y: Some(y),
+                    observe: false,
                     raw,
                     wait_for: None,
                     wait: false,

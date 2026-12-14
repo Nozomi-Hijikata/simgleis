@@ -1,7 +1,7 @@
 mod helper;
 mod input;
 use anyhow::{Context, Result, ensure};
-pub use helper::Helper;
+pub(crate) use helper::{Helper, center, element_center};
 pub use input::Input;
 use std::{process::Stdio, time::Duration};
 use tokio::{

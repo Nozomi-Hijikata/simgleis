@@ -9,6 +9,34 @@ use uuid::Uuid;
 use lifecycle::{Request, acquire, prune};
 use operations::operate;
 pub async fn dispatch(op: Action, sel: Selector, abort: watch::Receiver<bool>) -> Result<bool> {
+    if let Action::Diff {
+        before,
+        after: Some(after),
+        tolerance,
+    } = &op
+    {
+        println!(
+            "{}",
+            super::visual::compare(before, &std::fs::read(after)?, *tolerance)?
+        );
+        return Ok(true);
+    }
+    let mut op = op;
+    if let Action::Type {
+        text, stdin: true, ..
+    } = &mut op
+    {
+        use std::io::Read;
+        let mut s = String::new();
+        std::io::stdin().take(1027).read_to_string(&mut s)?;
+        if s.ends_with('\n') {
+            s.pop();
+            if s.ends_with('\r') {
+                s.pop();
+            }
+        }
+        *text = Some(s);
+    }
     let reg = Registry::open().await?;
     if let Action::Stats { limit } | Action::Trace { limit } = op {
         let history = reg

@@ -19,6 +19,40 @@ pub struct Spec {
     #[arg(long)]
     pub(super) runtime: Option<String>,
 }
+#[derive(Clone)]
+pub enum TapTarget {
+    Coordinate(f64),
+    Reference(String),
+}
+impl From<f64> for TapTarget {
+    fn from(x: f64) -> Self {
+        Self::Coordinate(x)
+    }
+}
+impl std::str::FromStr for TapTarget {
+    type Err = String;
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        if s.starts_with("@e") {
+            return Ok(Self::Reference(s.to_owned()));
+        }
+        s.parse()
+            .map(Self::Coordinate)
+            .map_err(|_| "expected normalized X or an element reference".to_owned())
+    }
+}
+impl TapTarget {
+    pub(super) fn point(&self, y: Option<f64>) -> anyhow::Result<Option<[f64; 2]>> {
+        match (self, y) {
+            (Self::Reference(_), None) => Ok(None),
+            (Self::Coordinate(x), Some(y))
+                if (0.0..=1.0).contains(x) && (0.0..=1.0).contains(&y) =>
+            {
+                Ok(Some([*x, y]))
+            }
+            _ => anyhow::bail!("expected normalized X Y or a single element reference"),
+        }
+    }
+}
 #[derive(Subcommand)]
 pub enum Action {
     /// Acquire or resume a background simulator.
@@ -57,8 +91,23 @@ pub enum Action {
     },
     /// Read the accessibility tree or return a delta against a saved tree.
     Observe {
-        #[arg(long)]
+        #[arg(long, conflicts_with = "compact")]
         since: Option<PathBuf>,
+        /// Return actionable elements and short-lived references.
+        #[arg(long)]
+        compact: bool,
+    },
+    /// Reattach to this active lease and return a fresh compact observation.
+    Resume,
+    /// Read the observed transitions of the current lease.
+    Graph,
+    /// Compare a PNG to the current simulator or a second PNG.
+    Diff {
+        before: PathBuf,
+        after: Option<PathBuf>,
+        /// Ignore per-channel differences up to this value.
+        #[arg(long, default_value_t = 0)]
+        tolerance: u8,
     },
     /// Replay a trusted JSONL tap recording against this lane.
     Replay { file: PathBuf },
@@ -78,10 +127,10 @@ pub enum Action {
         #[arg(long, value_parser=clap::builder::NonEmptyStringValueParser::new())]
         id: Option<String>,
     },
-    /// Tap normalized coordinates on the current device.
+    /// Tap normalized X Y or a reference from observe --compact.
     Tap {
-        x: f64,
-        y: f64,
+        x: TapTarget,
+        y: Option<f64>,
         #[arg(skip)]
         raw: bool,
         /// Verify this identifier within ten seconds while holding the lane lock.
@@ -93,17 +142,28 @@ pub enum Action {
         /// Append confirmed taps to this private JSONL file.
         #[arg(long)]
         record: Option<PathBuf>,
+        /// Return a fresh compact observation after input.
+        #[arg(long)]
+        observe: bool,
     },
-    #[cfg(feature = "dashboard")]
-    #[command(skip)]
+    /// Swipe using normalized X1 Y1 X2 Y2.
     Swipe {
-        from: [f64; 2],
-        to: [f64; 2],
+        #[arg(num_args = 4, required = true)]
+        points: Vec<f64>,
+        #[arg(long)]
         raw: bool,
+        #[arg(long)]
+        observe: bool,
     },
-    #[cfg(feature = "dashboard")]
-    #[command(skip)]
-    Type { text: String },
+    /// Type printable ASCII text into the focused field.
+    Type {
+        #[arg(required_unless_present = "stdin", conflicts_with = "stdin")]
+        text: Option<String>,
+        #[arg(long)]
+        stdin: bool,
+        #[arg(long)]
+        observe: bool,
+    },
     /// Tap the center of one enabled, on-screen accessibility element.
     TapId {
         identifier: String,
@@ -116,11 +176,20 @@ pub enum Action {
         /// Append confirmed taps to this private JSONL file.
         #[arg(long)]
         record: Option<PathBuf>,
+        /// Return a fresh compact observation after input.
+        #[arg(long)]
+        observe: bool,
     },
     /// Wait for an accessibility identifier.
     #[command(group(clap::ArgGroup::new("condition").required(true).args(["identifier","stable","changed"])))]
     Wait {
         identifier: Option<String>,
+        /// Wait for the identifier to disappear.
+        #[arg(long, requires = "identifier", conflicts_with = "enabled")]
+        gone: bool,
+        /// Wait for a matching enabled element.
+        #[arg(long, requires = "identifier")]
+        enabled: bool,
         /// Wait for an unchanged accessibility tree for 400 ms.
         #[arg(long)]
         stable: bool,
