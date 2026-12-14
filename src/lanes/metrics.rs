@@ -124,7 +124,7 @@ impl Registry {
         .bind(operation)
         .bind(result.is_ok())
         .bind(std::process::id())
-        .execute(&self.db);
+        .execute(self.store.pool());
         if !matches!(
             tokio::time::timeout(std::time::Duration::from_millis(100), log).await,
             Ok(Ok(_))

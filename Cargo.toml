@@ -10,6 +10,7 @@ license = "MIT"
 repository = "https://github.com/Nozomi-Hijikata/simgleis"
 
 [workspace.dependencies]
+store = { path = "crates/store" }
 driver = { path = "crates/driver", default-features = false }
 protocol = { path = "crates/protocol", default-features = false }
 serve-sim = { path = "crates/serve-sim", default-features = false }
@@ -49,6 +50,7 @@ default = ["dashboard"]
 dashboard = ["dep:axum", "dep:flate2", "protocol/dashboard"]
 
 [dependencies]
+store.workspace = true
 futures-util.workspace = true
 anyhow.workspace = true
 axum = { workspace = true, optional = true }

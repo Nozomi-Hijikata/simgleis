@@ -1,5 +1,5 @@
 mod actors;
-mod atomic;
+
 mod batch;
 mod capacity;
 mod daemon;

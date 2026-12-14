@@ -66,7 +66,7 @@ impl Registry {
         let Some(Summary { sort, .. }) = report else {
             let mut rows = query
                 .build_query_as::<(String, String, String, i64, i64, bool, i64)>()
-                .fetch(&self.db);
+                .fetch(self.store.pool());
             let mut events = Vec::new();
             while let Some((lane, origin, op, ts, dur, ok, pid)) = rows.try_next().await? {
                 events.push(event(&lane, &origin, &op, ts, dur, ok, pid));
@@ -80,7 +80,7 @@ impl Registry {
         let mut count = 0;
         let mut rows = query
             .build_query_as::<(Option<String>, String, String, i64, bool)>()
-            .fetch(&self.db);
+            .fetch(self.store.pool());
         while let Some((lane, origin, op, duration, ok)) = rows.try_next().await? {
             count += 1;
             let (times, failures) = groups

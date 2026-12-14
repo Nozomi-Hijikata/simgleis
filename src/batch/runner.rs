@@ -2,13 +2,13 @@ use super::{
     journal::{Record, Run},
     plan::{Lane, Plan, Step},
 };
-use crate::atomic;
 use anyhow::{Context, Result, bail, ensure};
 use driver::{DeviceDriver, NORMAL};
 use serde::Serialize;
 use serde_json::{Value, json};
 use serve_sim::{Helper, run, sim};
 use std::{fs, path::Path, sync::Arc, time::Instant};
+use store::atomic;
 use tokio::{sync::watch, task::JoinSet};
 use uuid::Uuid;
 
