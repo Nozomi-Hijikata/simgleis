@@ -56,7 +56,12 @@ pub(super) async fn handle(
                 app.reg.check_lane(&app.owner, &name, &lease).await?;
                 return Ok(Json(
                     app.reg
-                        .history(Some(&name), 100, trace, None, false)
+                        .history(
+                            Some(&name),
+                            100,
+                            &Default::default(),
+                            (!trace).then(Default::default),
+                        )
                         .await?,
                 )
                 .into_response());
