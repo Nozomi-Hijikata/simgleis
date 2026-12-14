@@ -191,6 +191,14 @@ JSON
        .[4].result.isError and .[4].result.structuredContent.mayHaveApplied==false and (.[4].result.content[0].text|fromjson|.code)=="target_unavailable" and
        .[5].error.code==-32602' replies || { cat replies >&2; fail_assertion; }
     sg release
+    sg up; launch_buyer
+    sg mcp > replies <<'JSON'
+{"jsonrpc":"2.0","id":1,"method":"initialize"}
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"tap_id","arguments":{"id":"buyer.open","waitChanged":true,"waitFor":"buyer.cart"}}}
+{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"tap_id","arguments":{"id":"buyer.open","waitChanged":true}}}
+JSON
+    jq -se 'sort_by(.id) | .[1].error.code==-32602 and .[2].result.structuredContent.changed and .[2].result.structuredContent.elements[0].id=="buyer.cart"' replies >/dev/null
+    sg release
 }
 
 mcp_discovery() {

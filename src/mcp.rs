@@ -22,6 +22,7 @@ fn tools() -> &'static [Value] {
 fn build_tools() -> Vec<Value> {
     let text = json!({"type":"string","minLength":1,"maxLength":4096,"description":"Accessibility identifier, up to 4096 UTF-8 bytes"});
     let wait_for = json!({"type":"string","minLength":1,"maxLength":4096,"description":"Identifier to wait for after the tap, before observing"});
+    let wait_changed = json!({"type":"boolean","description":"Wait for any AX change after one tap. Mutually exclusive with waitFor."});
     let point = json!({"type":"number","minimum":0,"maximum":1});
     let definitions = [
         (
@@ -70,13 +71,13 @@ fn build_tools() -> Vec<Value> {
         (
             "tap",
             "Tap a fresh element reference and observe. Prefer waitFor for a known result.",
-            json!({"ref":{"type":"string","pattern":"^@e","maxLength":4096,"description":"Copy the exact ref from a fresh observation"},"waitFor":wait_for}),
+            json!({"ref":{"type":"string","pattern":"^@e","maxLength":4096,"description":"Copy the exact ref from a fresh observation"},"waitFor":wait_for,"waitChanged":wait_changed}),
             vec!["ref"],
         ),
         (
             "tap_id",
             "Tap one unique accessibility identifier and observe.",
-            json!({"id":text,"waitFor":wait_for}),
+            json!({"id":text,"waitFor":wait_for,"waitChanged":wait_changed}),
             vec!["id"],
         ),
         (
@@ -152,6 +153,11 @@ fn parse(params: &Value) -> Result<Action> {
         ensure!(crate::names::valid_name(lane), "invalid lane");
     }
     let expected = || args["waitFor"].as_str().map(str::to_owned);
+    let wait_changed = args["waitChanged"].as_bool().unwrap_or(false);
+    ensure!(
+        !wait_changed || !fields.contains_key("waitFor"),
+        "choose waitChanged or waitFor"
+    );
     Ok(match name {
         "install" => {
             let app = std::path::Path::new(value("app")?)
@@ -229,7 +235,7 @@ fn parse(params: &Value) -> Result<Action> {
         "tap_id" => Action::TapId {
             identifier: value("id")?.into(),
             wait_for: expected(),
-            wait: false,
+            wait: wait_changed,
             record: None,
             observe: true,
         },
@@ -241,7 +247,7 @@ fn parse(params: &Value) -> Result<Action> {
                 y: None,
                 raw: false,
                 wait_for: expected(),
-                wait: false,
+                wait: wait_changed,
                 record: None,
                 observe: true,
             }
