@@ -66,12 +66,13 @@ const LIMIT: Duration = Duration::from_secs(10);
 
 pub(super) async fn verify(h: &mut Helper, before: &Value) -> Result<Value> {
     timeout(LIMIT, async {
+        let mut changes = None;
         loop {
             let current = tree(h).await?;
             if &current != before {
                 return Ok(current);
             }
-            sleep(POLL).await;
+            changes.get_or_insert_with(|| h.changes()).pause(POLL).await;
         }
     })
     .await
@@ -127,14 +128,16 @@ pub(super) async fn wait_tree(
     let lease = reg.named(name).await?.lease;
     let result = timeout(LIMIT, async {
         let mut previous = None;
+        let mut changes = None;
         let mut since = Instant::now();
         loop {
             // Let another process supply the change between observations.
-            {
+            let signal = {
                 let _turn = reg.actors.enter(name).await?;
                 let (mut e, _lock) = owned(reg, owner, name, &lease).await?;
                 let id = e.ready_id().await?;
-                let current = tree(&mut warm::connect(reg, &e, id).await?).await?;
+                let mut h = warm::connect(reg, &e, id).await?;
+                let current = tree(&mut h).await?;
                 if let Some((id, gone, enabled)) = target {
                     let found = current["elements"]
                         .as_array()
@@ -153,8 +156,9 @@ pub(super) async fn wait_tree(
                 } else if stable && since.elapsed() >= Duration::from_millis(400) {
                     return e.renew(reg).await;
                 }
-            }
-            sleep(POLL).await;
+                changes.get_or_insert_with(|| h.changes())
+            };
+            signal.pause(POLL).await;
         }
     })
     .await

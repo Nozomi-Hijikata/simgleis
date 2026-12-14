@@ -83,6 +83,8 @@ All tools except `status` accept an optional `lane` override. Leaving it out use
 | `wait` | `{"condition":"enabled","id":"buyer.open"}` | Use an ID for `present`, `enabled` or `gone`. Omit it for `stable` or `changed`. |
 | `graph` | `{}` | Inspect grouped transitions for this lease. An edge records an observation, not proof of task completion. |
 
+Both `waitFor` and `wait` check accessibility immediately. If the condition is still pending, a new video frame can trigger an earlier check, even without a dashboard. Only a fresh accessibility result can satisfy the condition. Periodic checks continue when the screen stays still or video disconnects.
+
 A single stdio connection accepts up to 64 pending calls. Give each request a unique ID and match responses by ID. Different lanes run concurrently. Commands for the same lane queue in order with a limit of 32 waiting jobs per mailbox. Status and standalone waits run independently. A wait checks the same lease on each poll and releases its lock between observations. Await the result of `up` or `launch` before waiting on that device.
 
 Send `notifications/cancelled` with `params.requestId` to cancel a pending call. A dispatched input may already have taken effect. Inspect before retrying. A wait can take ten seconds plus startup. Allow additional time for device boot. Use the CLI for raw inspection, screenshots and release. Disconnecting leaves the device in place. See [local runtime](lanes.md#local-runtime) for lifecycle commands and the direct execution option.

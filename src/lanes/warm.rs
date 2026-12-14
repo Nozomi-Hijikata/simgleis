@@ -30,6 +30,7 @@ struct Local {
     lease: String,
     port: u16,
     video: bool,
+    frames: crate::driver::video::Video,
     ax: Ax,
     taps: mpsc::Sender<Tap>,
 }
@@ -44,6 +45,7 @@ impl Sessions {
         helper.ax = Some(local.ax.clone());
         helper.input = Input::Local(local.taps.clone());
         helper.video = local.video;
+        helper.frames = local.frames.clone();
         Some(helper)
     }
 }
@@ -212,6 +214,7 @@ async fn run(
         let (taps, mut incoming) = mpsc::channel::<Tap>(1);
         if ready.is_some() && let Some(ax) = helper.ax.clone() {
             let session = Local {
+frames:helper.frames.clone(),
                 lease: lease.clone(),
                 port: helper.port,
                 video: helper.video,

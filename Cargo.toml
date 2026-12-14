@@ -9,10 +9,10 @@ repository = "https://github.com/Nozomi-Hijikata/simgleis"
 
 [features]
 default = ["dashboard"]
-dashboard = ["dep:axum", "dep:flate2", "dep:bytes"]
+dashboard = ["dep:axum", "dep:flate2"]
 
 [dependencies]
-bytes = { version = "1", optional = true }
+bytes = "1"
 flate2 = { version = "1", optional = true }
 anyhow = "1"
 axum = { optional = true, version = "0.8", default-features = false, features = ["json","http1","tokio","ws"] }
@@ -45,4 +45,5 @@ strip = false
 flate2 = { version = "1", optional = true }
 
 [dev-dependencies]
+tokio = { version = "1", features = ["test-util"] }
 ts-rs = { version="11", features=["no-serde-warnings"] }

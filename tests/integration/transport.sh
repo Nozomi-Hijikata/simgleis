@@ -41,7 +41,7 @@ for marker in ax-fail ax-invalid; do
     rm "$marker"
 done
 "$binary" tap-id --lane "$lane" buyer.open --observe --wait-for buyer.cart | jq -e '.elements[0].id=="buyer.cart"' >/dev/null
-if grep -q '^ax ' events; then fail_assertion; fi
+if grep -qE '^(ax|stream) ' events; then fail_assertion; fi
 tap
 [[ $(grep -c '^tap ' events) == 2 && $(grep -c '^socket ' events) == 1 ]] || fail_assertion
 touch drop
@@ -55,6 +55,11 @@ touch reject
 if tap 2>error; then exit 1; fi
 grep -q 'rejected touch' error
 rm reject
+# A dead video channel must leave AX polling active without a reconnect loop.
+touch disconnect
+"$binary" wait --stable --lane "$lane"
+rm disconnect
+[[ $(grep -c '^stream ' events) == 1 ]] || fail_assertion
 bun "$repo/tests/integration/control.ts"
 bun "$repo/tests/integration/live.ts" "$binary" "$lane"
 kill -TERM "$child"

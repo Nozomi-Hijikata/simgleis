@@ -48,6 +48,10 @@ if (mode === "view-only") {
       .split("\n")
       .filter((line) => line.startsWith("stream ")).length;
   const before = streams();
+  if (process.env.SIMGLEIS_DAEMON === "1") {
+    execFileSync(binary, ["wait", "--stable", "--lane", name]);
+    assert.equal(streams(), before, "AX wait opened a second upstream stream");
+  }
   const other = connect();
   await once(other, "open");
   other.send(JSON.stringify({ name, token, lease }));

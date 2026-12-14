@@ -51,7 +51,7 @@ The runner applies the profile to each freshly booted simulator with `simslim on
 
 | Example | Success condition |
 | --- | --- |
-| `{"waitFor":"buyer.open"}` | A fresh accessibility snapshot contains the exact, nonempty identifier. Poll every 250 ms for up to 10 seconds. |
+| `{"waitFor":"buyer.open"}` | A fresh accessibility snapshot contains the exact, nonempty identifier. Retry on new frames or after 250 ms, for up to 10 seconds. |
 | `{"tap":[0.5,0.5]}` | Dispatch one tap at normalized coordinates in the current screen orientation. The origin is top left. Both values must be in [0, 1]. |
 | `{"screenshot":"cart"}` | Write a nonempty PNG to `<run>/buyer/cart.png` for the buyer lane. Use the lane naming rules and require unique screenshot names within a lane. |
 

@@ -110,6 +110,12 @@ Use `license = "MIT"` in the Cargo manifest. Resolve external tools at runtime a
 
 Before distributing a release, review the locked Rust dependency graph and applicable Apple terms. If distribution expands to include third-party code or binaries, review the exact versions and ship the required license texts, attribution and applicable NOTICE material. Identify modifications to Apache-licensed files. See the [Apache redistribution terms](https://www.apache.org/licenses/LICENSE-2.0#redistribution) and the [MIT license](https://opensource.org/license/mit).
 
+## Accessibility waits
+
+After a missed AX check, [the video driver](../src/driver/video.rs) subscribes to the helper's local MJPEG stream when available. Within one daemon, waits and dashboard viewers for the same helper and lease share the upstream connection. Separate processes may open separate connections. The last reader leaving cancels the stream. No frames are written to disk.
+
+The initial frame and subsequent byte changes advance a sequence number. Identical heartbeats keep the dashboard alive without triggering extra AX reads. A wait coalesces frame bursts for a minimum interval of 50 ms after a miss. Standalone waits and change verification retry after 120 ms at most, identifier waits after 250 ms, plus the time needed for each probe. A stream failure leaves the timer active for the rest of that wait. Only AX samples count toward the 400 ms stability window.
+
 ## Dashboard capture path
 
 The [React console](../web/src/) uses a [catalog hook](../web/src/features/useCatalog.ts) to coalesce updates and Zustand for layout preferences. Vite builds the [embedded files](../src/dashboard/dist/). Axum serves the UI and [versioned protocol](dashboard.md) on the same loopback origin. The server permits four concurrent captures across tabs. Each tab queues visible snapshots with four client slots and aborts obsolete work.

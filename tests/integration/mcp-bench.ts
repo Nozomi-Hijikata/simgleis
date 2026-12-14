@@ -107,6 +107,9 @@ const report = {
   samples,
   execution: process.env.SIMGLEIS_DAEMON === "1" ? "daemon" : "direct",
   backend: native ? "simulator" : "mock",
+  mockAxDelayMs: process.env.TEST_AX_DELAY_MS
+    ? Number(process.env.TEST_AX_DELAY_MS)
+    : undefined,
   verifiedTaps: mode === "loop" ? lanes * (samples + 3) : undefined,
   toolProcesses: native
     ? undefined

@@ -199,6 +199,7 @@ async fn input(reg: &Registry, entry: &Entry, id: &str, op: &Action) -> Result<O
 
 #[cfg(feature = "dashboard")]
 pub struct LiveSource {
+    pub frames: crate::driver::video::Video,
     pub port: u16,
     pub id: String,
     entry: Entry,
@@ -249,6 +250,7 @@ pub async fn live_source(
     let helper = warm::connect(reg, &entry, &id).await?;
     ensure!(helper.video, "no stream advertised");
     Ok(LiveSource {
+        frames: helper.frames,
         port: helper.port,
         id,
         entry,

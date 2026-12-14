@@ -26,6 +26,8 @@ BENCH_SAMPLES=40 just bench-agent-loop 3
 
 On Apple Silicon with Xcode, run this from a checkout after `just setup`. The command builds the UIKit fixture and stages temporary buyer and seller lanes. It uses the current registry and capacity limits, then releases only the staged lanes. Stop an older daemon before switching builds. Stopping it disconnects its dashboards. Linux runs the same MCP workload against isolated test doubles.
 
+On Linux, use `BENCH_AX_DELAY_MS=75 BENCH_SAMPLES=30 just bench-agent-loop 3` to delay the visible counter after each tap. The fixture emits frames every 60 ms. Compare with the default zero delay to separate waiting time from immediate checks. The report records `mockAxDelayMs`. This setting does not affect native Simulator runs.
+
 One client sends concurrent `observe` requests and checks the expected button on each lane. It sends concurrent `tap_id` calls with `waitFor` set to the next counter value. A round ends when all counters have advanced and all calls report a changed tree. Three warm-up rounds contribute to verified tap counts and are excluded from latency percentiles. Boot and installation are outside the timed region.
 
 The daemon is enabled by default for this workload. Set `BENCH_DAEMON=0` to measure direct execution. Reports use `build/loop-*/report.json` on macOS and `build/mcp.*/report.json` on Linux. Compare the same backend, lane count and tap duration. Tool counts only cover the Linux doubles.
