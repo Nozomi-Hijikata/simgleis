@@ -26,7 +26,7 @@ A **lane** keeps a simulator, its owner and its lease together. Run `simgleis up
 - Tap an accessibility identifier and wait for the result under one lane lock.
 - Reuse erased, prebooted simulators and limit new allocations based on available memory.
 - Run disposable test plans in parallel and keep screenshots, logs and a JSON report.
-- Monitor devices with Xcode alone using `--view-only`. The dashboard binds to loopback.
+- Monitor devices with Xcode alone using `--view-only`. The dashboard prints a private `http://localhost:PORT/#…` URL and binds only to loopback.
 
 ## Why?
 

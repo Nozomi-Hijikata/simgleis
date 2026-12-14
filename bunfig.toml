@@ -1,0 +1,3 @@
+[install]
+# Allow a week before resolving newly published direct or transitive versions.
+minimumReleaseAge = 604800

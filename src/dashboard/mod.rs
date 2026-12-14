@@ -25,36 +25,47 @@ struct App {
     reg: Registry,
     owner: Owner,
     token: String,
-    host: String,
+    hosts: [String; 2],
     view_only: bool,
     abort: watch::Receiver<bool>,
 }
 
 impl App {
+    fn authority(&self, headers: &HeaderMap) -> Option<&str> {
+        let host = headers.get(header::HOST)?;
+        self.hosts
+            .iter()
+            .map(String::as_str)
+            .find(|candidate| host == *candidate)
+    }
+
     fn local(&self, headers: &HeaderMap) -> bool {
-        headers
-            .get(header::HOST)
-            .is_some_and(|h| h == self.host.as_str())
-            && headers
+        self.authority(headers).is_some_and(|host| {
+            headers
                 .get(header::ORIGIN)
-                .is_some_and(|h| h == format!("http://{}", self.host).as_str())
+                .is_some_and(|origin| origin == format!("http://{host}").as_str())
+        })
     }
 }
-async fn index(State(app): State<App>) -> impl IntoResponse {
+async fn index(
+    State(app): State<App>,
+    headers: HeaderMap,
+) -> Result<impl IntoResponse, StatusCode> {
+    let host = app.authority(&headers).ok_or(StatusCode::FORBIDDEN)?;
     const POLICY: &str = concat!(
         "default-src 'none'; script-src 'self'; style-src 'self'; ",
         "img-src blob:; connect-src 'self' ws://HOST; frame-ancestors 'none'; base-uri 'none'"
     );
-    (
+    Ok((
         [
             (
                 header::CONTENT_SECURITY_POLICY,
-                POLICY.replace("HOST", &app.host),
+                POLICY.replace("HOST", host),
             ),
             (header::REFERRER_POLICY, "no-referrer".to_owned()),
         ],
         Html(include_str!("dist/index.html")),
-    )
+    ))
 }
 
 pub async fn serve(
@@ -65,9 +76,16 @@ pub async fn serve(
     mut abort: watch::Receiver<bool>,
 ) -> Result<()> {
     let listener = TcpListener::bind(("127.0.0.1", port)).await?;
-    let host = listener.local_addr()?.to_string();
+    let port = listener.local_addr()?.port();
+    let hosts = ["localhost", "127.0.0.1"].map(|name| {
+        if port == 80 {
+            name.to_owned()
+        } else {
+            format!("{name}:{port}")
+        }
+    });
     let token = Uuid::new_v4().to_string();
-    let url = format!("http://{host}/#{token}");
+    let url = format!("http://{}/#{token}", hosts[0]);
     let (leases, _) = watch::channel(Vec::new());
     let updates = control::monitor(reg.clone(), owner.clone(), abort.clone(), leases.clone());
     let router = Router::new()
@@ -98,7 +116,7 @@ pub async fn serve(
             reg,
             owner,
             token,
-            host,
+            hosts,
             view_only,
         });
     println!("{url}");

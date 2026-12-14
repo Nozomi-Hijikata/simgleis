@@ -8,7 +8,7 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
   server: {
-    host: "127.0.0.1",
+    host: "localhost",
     port: 5173,
     strictPort: true,
     proxy: {
@@ -19,7 +19,7 @@ export default defineConfig({
         ws: true,
         configure(proxy) {
           proxy.on("proxyReqWs", (request, req) => {
-            if (req.headers.origin === "http://127.0.0.1:5173")
+            if (req.headers.origin === "http://localhost:5173")
               request.setHeader("origin", backend);
           });
         },

@@ -50,11 +50,11 @@ wait_file() {
 
 read_url() {
     local deadline=$((SECONDS+15))
-    until grep -q '^http://127.0.0.1:' server.log; do
+    until grep -q '^http://localhost:' server.log; do
         if (( SECONDS >= deadline )) || ! kill -0 "$child" 2>/dev/null; then cat server.log >&2; return 1; fi
         sleep 0.04
     done
-    url=$(grep '^http://127.0.0.1:' server.log)
+    url=$(grep '^http://localhost:' server.log)
     token=${url##*#}
 }
 
