@@ -14,7 +14,7 @@ mod semantic;
 mod visual;
 pub(crate) mod warm;
 
-pub use cli::{Action, Selector};
+pub use cli::{Action, Selector, Spec};
 pub use dispatch::dispatch;
 #[cfg(feature = "dashboard")]
 pub use operations::{LiveSource, live_source, web_action};

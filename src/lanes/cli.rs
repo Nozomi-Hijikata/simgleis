@@ -15,9 +15,9 @@ pub struct Selector {
 #[derive(Args, Default, serde::Serialize, serde::Deserialize)]
 pub struct Spec {
     #[arg(long)]
-    pub(super) device: Option<String>,
+    pub(crate) device: Option<String>,
     #[arg(long)]
-    pub(super) runtime: Option<String>,
+    pub(crate) runtime: Option<String>,
 }
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub enum TapTarget {

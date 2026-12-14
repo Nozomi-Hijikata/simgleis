@@ -70,7 +70,7 @@ All tools except `status` accept an optional `lane` override. Leaving it out use
 | Tool | Example arguments | When to use it |
 | --- | --- | --- |
 | `status` | `{}` | Check existing lanes and available capacity before allocating. |
-| `up` | `{}` | Acquire or resume a device when allocation is intended. The app must still be installed and launched. |
+| `up` | `{"ttlSeconds":7200}` | Acquire or resume a device when allocation is intended. Optional `device` and `runtime` take exact identifiers from `xcrun simctl list --json`. A conflicting existing lane is preserved and the call fails. The app must still be installed and launched. |
 | `install` | `{"app":"build/LaneFixture.app"}` | Install a trusted prebuilt Simulator app on the active lane. |
 | `launch` | `{"bundle":"dev.simgleis.LaneFixture","args":["--scenario","buyer"]}` | Launch the installed app. Omit `args` for a normal launch. |
 | `resume` | `{}` | Renew an active lease and return `lane`, `observation` and `graph` after reconnecting. |
