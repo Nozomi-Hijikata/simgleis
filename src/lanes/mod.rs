@@ -93,6 +93,7 @@ pub struct Registry {
     pub(crate) recording: bool,
     pub(crate) shutdown: Option<tokio::sync::watch::Receiver<bool>>,
     events: tokio::sync::broadcast::Sender<Option<String>>,
+    graph_ready: std::sync::Arc<tokio::sync::OnceCell<()>>,
     monitoring: std::sync::Arc<std::sync::Once>,
     local: warm::Sessions,
     pub(crate) actors: crate::actors::Actors,

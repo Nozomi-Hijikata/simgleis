@@ -128,6 +128,38 @@ pub(super) fn capture(path: &Path, current: &[u8], options: &Options) -> Result<
     )
 }
 
+// Compare packed rows without expanding grayscale or synthesizing alpha.
+// Skip equal blocks on sparse changes, including partial final blocks.
+fn packed<const STRIDE: usize, const USED: usize>(
+    a: &[u8],
+    b: &[u8],
+    mut record: impl FnMut(usize, u8),
+) {
+    const BLOCK: usize = 64;
+    for (block, (p, q)) in a
+        .chunks(STRIDE * BLOCK)
+        .zip(b.chunks(STRIDE * BLOCK))
+        .enumerate()
+    {
+        if p == q {
+            continue;
+        }
+        for (i, (l, r)) in p
+            .as_chunks::<STRIDE>()
+            .0
+            .iter()
+            .zip(q.as_chunks::<STRIDE>().0)
+            .enumerate()
+        {
+            let mut delta = 0;
+            for c in 0..USED {
+                delta = delta.max(l[c].abs_diff(r[c]));
+            }
+            record(block * BLOCK + i, delta);
+        }
+    }
+}
+
 fn compare(a: Image, b: Image, options: &Options) -> Result<Value> {
     let (w, h) = (a.width, a.height);
     ensure!(
@@ -152,50 +184,73 @@ fn compare(a: Image, b: Image, options: &Options) -> Result<Value> {
     let mut peak = 0;
     let mut sum = 0u64;
     let channels = if options.ignore_alpha { 3 } else { 4 };
-    let mut masks = Vec::with_capacity(options.ignore.len());
+    let mut ignored = options.ignore.clone();
+    ignored.sort_unstable_by_key(|r| r.x);
     for y in area.y..area.y + area.height {
-        masks.clear();
-        masks.extend(
-            options
-                .ignore
-                .iter()
-                .filter(|r| y >= r.y && y < r.y + r.height)
-                .map(|r| r.x..r.x + r.width),
-        );
-        let start = (y * w + area.x) as usize;
-        let end = start + area.width as usize;
-        let row_a = a.row(start, end);
-        let row_b = b.row(start, end);
-        if masks.is_empty() && a.channels == b.channels && row_a == row_b {
-            compared += area.width;
-            continue;
-        }
-        for (i, (p, q)) in pixels(row_a, a.channels)
-            .zip(pixels(row_b, b.channels))
-            .enumerate()
-        {
-            let x = area.x + i as u32;
-            if masks.iter().any(|r| r.contains(&x)) {
-                continue;
+        let mut span = |from: u32, to: u32| {
+            if from >= to {
+                return;
             }
-            compared += 1;
-            let delta = p
-                .iter()
-                .zip(q)
-                .take(channels)
-                .map(|(a, b)| a.abs_diff(b))
-                .max()
-                .unwrap();
-            peak = peak.max(delta);
-            sum += u64::from(delta);
-            if delta > options.tolerance {
-                left = left.min(x);
-                top = top.min(y);
-                right = right.max(x);
-                bottom = bottom.max(y);
-                changed += 1;
+            compared += to - from;
+            let start = (y * w + from) as usize;
+            let end = (y * w + to) as usize;
+            let row_a = a.row(start, end);
+            let row_b = b.row(start, end);
+            let mut record = |i: usize, delta: u8| {
+                peak = peak.max(delta);
+                sum += u64::from(delta);
+                if delta > options.tolerance {
+                    let x = from + i as u32;
+                    left = left.min(x);
+                    top = top.min(y);
+                    right = right.max(x);
+                    bottom = bottom.max(y);
+                    changed += 1;
+                }
+            };
+            if a.channels == b.channels {
+                if row_a == row_b {
+                    return;
+                }
+                match (a.channels, options.ignore_alpha) {
+                    (1, _) => packed::<1, 1>(row_a, row_b, record),
+                    (2, true) => packed::<2, 1>(row_a, row_b, record),
+                    (2, false) => packed::<2, 2>(row_a, row_b, record),
+                    (3, _) => packed::<3, 3>(row_a, row_b, record),
+                    (4, true) => packed::<4, 3>(row_a, row_b, record),
+                    (4, false) => packed::<4, 4>(row_a, row_b, record),
+                    _ => unreachable!(),
+                }
+            } else {
+                for (i, (p, q)) in pixels(row_a, a.channels)
+                    .zip(pixels(row_b, b.channels))
+                    .enumerate()
+                {
+                    record(
+                        i,
+                        p.iter()
+                            .zip(q)
+                            .take(channels)
+                            .map(|(a, b)| a.abs_diff(b))
+                            .max()
+                            .unwrap(),
+                    );
+                }
+            }
+        };
+        // Walk the union of active masks in x order, comparing only visible spans.
+        let end = area.x + area.width;
+        let mut x = area.x;
+        for r in &ignored {
+            if r.x >= end || x >= end {
+                break;
+            }
+            if y >= r.y && y < r.y + r.height {
+                span(x, r.x);
+                x = x.max(r.x + r.width);
             }
         }
+        span(x, end);
     }
     ensure!(compared > 0, "no pixels left to compare");
     let bounds =
@@ -253,5 +308,79 @@ mod tests {
         assert!(compare(&path, &current, 2).unwrap()["bounds"].is_null());
         assert!(compare(&path, b"not a PNG", 0).is_err());
         fs::remove_file(path).unwrap();
+    }
+    #[test]
+    fn packed_spans_match_pixel_reference() {
+        let make = |channels: usize, edit: bool| {
+            let mut data: Vec<u8> = (0..207 * 3 * channels).map(|i| (i % 251) as u8).collect();
+            if edit {
+                for pixel in [0, 1, 4, 68, 69, 130, 195, 203, 207, 410, 612] {
+                    data[pixel * channels + channels - 1] ^= 127;
+                    if pixel % 2 == 0 {
+                        data[pixel * channels] ^= 65;
+                    }
+                }
+            }
+            Image {
+                width: 207,
+                height: 3,
+                channels,
+                data,
+            }
+        };
+        for channels in 1..=4 {
+            for ignore_alpha in [false, true] {
+                let a = make(channels, false);
+                let b = make(channels, true);
+                let options = Options {
+                    region: Some("1,0,203,3".parse().unwrap()),
+                    ignore: ["180,1,26,1", "0,0,4,2", "2,0,3,1", "55,1,10,1", "56,1,4,1"]
+                        .map(|s| s.parse().unwrap())
+                        .to_vec(),
+                    ignore_alpha,
+                    tolerance: 70,
+                    ..Default::default()
+                };
+                let mut deltas = Vec::new();
+                let mut changed = Vec::new();
+                for (i, (p, q)) in pixels(&a.data, channels)
+                    .zip(pixels(&b.data, channels))
+                    .enumerate()
+                {
+                    let (x, y) = ((i % 207) as u32, (i / 207) as u32);
+                    if !(1..204).contains(&x)
+                        || options.ignore.iter().any(|r| {
+                            (r.x..r.x + r.width).contains(&x) && (r.y..r.y + r.height).contains(&y)
+                        })
+                    {
+                        continue;
+                    }
+                    let d = (0..if ignore_alpha { 3 } else { 4 })
+                        .map(|j| p[j].abs_diff(q[j]))
+                        .max()
+                        .unwrap();
+                    deltas.push(d);
+                    if d > options.tolerance {
+                        changed.push((x, y));
+                    }
+                }
+                let result = super::compare(a, b, &options).unwrap();
+                assert_eq!(result["comparedPixels"], deltas.len());
+                assert_eq!(result["changedPixels"], changed.len());
+                assert_eq!(result["maxDelta"], *deltas.iter().max().unwrap());
+                assert_eq!(
+                    result["meanDelta"],
+                    deltas.iter().map(|v| f64::from(*v)).sum::<f64>() / deltas.len() as f64
+                );
+                if changed.is_empty() {
+                    assert!(result["bounds"].is_null());
+                } else {
+                    let left = changed.iter().map(|v| v.0).min().unwrap();
+                    let right = changed.iter().map(|v| v.0).max().unwrap();
+                    assert_eq!(result["bounds"]["x"], left);
+                    assert_eq!(result["bounds"]["width"], right - left + 1);
+                }
+            }
+        }
     }
 }

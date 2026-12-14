@@ -35,6 +35,7 @@ impl Registry {
             limits: None,
             shutdown: None,
             events: tokio::sync::broadcast::channel(128).0,
+            graph_ready: Default::default(),
             monitoring: Default::default(),
             local: Default::default(),
             actors: Default::default(),

@@ -438,11 +438,21 @@ fn tool_reply(
         {
             let total = items.len();
             let needle = query.trim().to_lowercase();
+            let mut scratch = String::new();
             items.retain(|item| {
                 ["id", "label", "role", "type"].iter().any(|key| {
-                    item[*key]
-                        .as_str()
-                        .is_some_and(|s| s.to_lowercase().contains(&needle))
+                    item[*key].as_str().is_some_and(|s| {
+                        if !s.is_ascii() {
+                            return s.to_lowercase().contains(&needle);
+                        }
+                        if s.len() < needle.len() {
+                            return false;
+                        }
+                        scratch.clear();
+                        scratch.push_str(s);
+                        scratch.make_ascii_lowercase();
+                        scratch.contains(&needle)
+                    })
                 })
             });
             value["totalElements"] = json!(total);
@@ -450,16 +460,20 @@ fn tool_reply(
         }
         object = Some(value);
     }
-    let mut result = json!({"isError":failed,"content":[{"type":"text","text":text}]});
+    let mut result = json!({"isError":failed,"content":[{"type":"text"}]});
+    result["content"][0]["text"] = Value::String(text);
     if structured && let Some(value) = object {
         result["structuredContent"] = value;
     }
-    json!({"jsonrpc":"2.0","id":id,"result":result})
+    let mut response = json!({"jsonrpc":"2.0","id":id});
+    response["result"] = result;
+    response
 }
 
 fn emit(msg: Value) -> Result<()> {
-    let mut stdout = io::stdout().lock();
-    writeln!(stdout, "{msg}")?;
+    let mut stdout = io::BufWriter::new(io::stdout().lock());
+    serde_json::to_writer(&mut stdout, &msg)?;
+    stdout.write_all(b"\n")?;
     stdout.flush()?;
     Ok(())
 }
@@ -576,7 +590,14 @@ pub async fn serve(sel: Selector, mut abort: watch::Receiver<bool>) -> Result<()
         let work = actors.enqueue(&route, async move {
             let call = state.call(&lane, action, rx);
             match observation {
-                Some(slot) => slot.get_or_try_init(|| call).await.cloned(),
+                Some(slot) => {
+                    slot.get_or_try_init(|| call).await?;
+                    // Only overlapping readers need a copy of the compact snapshot.
+                    Ok(match Rc::try_unwrap(slot) {
+                        Ok(cell) => cell.into_inner().expect("initialized observation"),
+                        Err(shared) => shared.get().expect("initialized observation").clone(),
+                    })
+                }
                 None => call.await,
             }
         });
@@ -601,4 +622,26 @@ pub async fn serve(sel: Selector, mut abort: watch::Receiver<bool>) -> Result<()
         });
     }
     Ok(())
+}
+
+#[cfg(test)]
+#[test]
+fn filtered_reply_preserves_unicode_matching_and_original_references() {
+    let response = tool_reply(
+        json!(1),
+        VERSION,
+        false,
+        Ok(
+            json!({"elements":[{"label":"One"},{"label":"ÉCOLE","ref":"@e2-x"},{"id":"ECOLE"}]})
+                .to_string(),
+        ),
+        None,
+        Some("école"),
+    );
+    let result = &response["result"];
+    let parsed: Value =
+        serde_json::from_str(result["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(parsed, result["structuredContent"]);
+    assert_eq!(parsed["totalElements"], 3);
+    assert_eq!(parsed["elements"], json!([{"label":"ÉCOLE","ref":"@e2-x"}]));
 }

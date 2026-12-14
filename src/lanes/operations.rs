@@ -45,6 +45,7 @@ async fn input(reg: &Registry, entry: &Entry, id: &str, op: &Action) -> Result<O
     } else {
         None
     };
+    let mut verified_source = None;
     let expected = match op {
         Action::Tap {
             x,
@@ -54,11 +55,15 @@ async fn input(reg: &Registry, entry: &Entry, id: &str, op: &Action) -> Result<O
             ..
         } => {
             let point = match x {
-                super::cli::TapTarget::Reference(r) => semantic::resolve(
-                    &entry.lease,
-                    before.as_ref().context("missing observation")?,
-                    r,
-                )?,
+                super::cli::TapTarget::Reference(r) => {
+                    let (point, state) = semantic::resolve(
+                        &entry.lease,
+                        before.as_ref().context("missing observation")?,
+                        r,
+                    )?;
+                    verified_source = Some(state);
+                    point
+                }
                 super::cli::TapTarget::Coordinate(_) => {
                     x.point(*y)?.context("expected coordinates")?
                 }
@@ -194,7 +199,9 @@ async fn input(reg: &Registry, entry: &Entry, id: &str, op: &Action) -> Result<O
                 output["changes"] = semantic::id_changes(&before, &output);
             }
             let destination = output["state"].as_str().context("missing compact state")?;
-            let source = changed.then(|| semantic::fingerprint(&entry.lease, &before));
+            let source = changed.then(|| {
+                verified_source.unwrap_or_else(|| semantic::fingerprint(&entry.lease, &before))
+            });
             output["graphSaved"] = json!(
                 semantic::record(
                     reg,

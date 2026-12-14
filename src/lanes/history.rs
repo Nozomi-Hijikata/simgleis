@@ -1,6 +1,7 @@
 use super::cli::{HistoryFilter, SortBy};
 use super::{Registry, metrics::event};
 use anyhow::Result;
+use futures_util::TryStreamExt;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 #[derive(Default)]
@@ -17,9 +18,16 @@ impl Registry {
         filter: &HistoryFilter,
         report: Option<Summary>,
     ) -> Result<Value> {
-        const COLUMNS: &str =
-            "SELECT lane,origin,operation,started_us,duration_us,success,pid FROM operations";
-        let mut query = sqlx::QueryBuilder::<sqlx::Sqlite>::new(COLUMNS);
+        let columns = match &report {
+            None => {
+                "SELECT lane,origin,operation,started_us,duration_us,success,pid FROM operations"
+            }
+            Some(Summary {
+                all_lanes: true, ..
+            }) => "SELECT NULL,origin,operation,duration_us,success FROM operations",
+            Some(_) => "SELECT lane,origin,operation,duration_us,success FROM operations",
+        };
+        let mut query = sqlx::QueryBuilder::<sqlx::Sqlite>::new(columns);
         query.push(" WHERE 1");
         if let Some(name) = lane {
             query.push(" AND lane=").push_bind(name);
@@ -55,25 +63,28 @@ impl Registry {
             query.push(" AND success=0");
         }
         query.push(" ORDER BY id DESC LIMIT ").push_bind(limit);
-        let rows = query
-            .build_query_as::<(String, String, String, i64, i64, bool, i64)>()
-            .fetch_all(&self.db)
-            .await?;
-        let Some(Summary { all_lanes, sort }) = report else {
-            let events = rows
-                .into_iter()
-                .rev()
-                .map(|(lane, origin, op, ts, dur, ok, pid)| {
-                    event(&lane, &origin, &op, ts, dur, ok, pid)
-                })
-                .collect::<Vec<_>>();
-            return Ok(json!({"traceEvents":events,"displayTimeUnit":"ms"}));
+        let Some(Summary { sort, .. }) = report else {
+            let mut rows = query
+                .build_query_as::<(String, String, String, i64, i64, bool, i64)>()
+                .fetch(&self.db);
+            let mut events = Vec::new();
+            while let Some((lane, origin, op, ts, dur, ok, pid)) = rows.try_next().await? {
+                events.push(event(&lane, &origin, &op, ts, dur, ok, pid));
+            }
+            events.reverse();
+            let mut result = json!({"displayTimeUnit":"ms"});
+            result["traceEvents"] = Value::Array(events);
+            return Ok(result);
         };
-        let count = rows.len();
         let mut groups = BTreeMap::new();
-        for (lane, origin, op, _, duration, ok, _) in rows {
+        let mut count = 0;
+        let mut rows = query
+            .build_query_as::<(Option<String>, String, String, i64, bool)>()
+            .fetch(&self.db);
+        while let Some((lane, origin, op, duration, ok)) = rows.try_next().await? {
+            count += 1;
             let (times, failures) = groups
-                .entry(((!all_lanes).then_some(lane), origin, op))
+                .entry((lane, origin, op))
                 .or_insert_with(|| (Vec::new(), Vec::new()));
             if ok {
                 times.push(duration);
@@ -85,7 +96,7 @@ impl Registry {
             .into_iter()
             .map(|((lane, origin, op), (mut times, mut failures))| {
                 times.sort_unstable();
-                failures.sort_unstable();
+
                 let n = times.len() + failures.len();
                 let total = times.iter().chain(&failures).sum::<i64>();
                 let p95 = percentile(&times, 95);
@@ -99,7 +110,7 @@ impl Registry {
                     key,
                     json!({"lane":lane,"origin":origin,"operation":op,"count":n,
                 "failures":failures.len(),"failureRate":failures.len() as f64/n as f64,
-                "failedP95Ms":percentile(&failures,95).map(ms),"totalMs":ms(total),
+                "failedP95Ms":failed_p95(&mut failures).map(ms),"totalMs":ms(total),
                 "p50Ms":percentile(&times,50).map(ms),"p95Ms":p95.map(ms),
                 "p99Ms":percentile(&times,99).map(ms),"maxMs":times.last().copied().map(ms)}),
                 )
@@ -109,7 +120,9 @@ impl Registry {
             stats.sort_by_key(|(key, _)| std::cmp::Reverse(*key));
         }
         let operations = stats.into_iter().map(|(_, row)| row).collect::<Vec<_>>();
-        Ok(json!({"samples":count,"operations":operations}))
+        let mut result = json!({"samples":count});
+        result["operations"] = Value::Array(operations);
+        Ok(result)
     }
 }
 
@@ -122,4 +135,21 @@ fn percentile(sorted: &[i64], pct: usize) -> Option<i64> {
         .div_ceil(100)
         .checked_sub(1)
         .map(|i| sorted[i])
+}
+
+// Failure latency has only one requested rank.
+fn failed_p95(samples: &mut [i64]) -> Option<i64> {
+    let rank = (samples.len() * 95).div_ceil(100).checked_sub(1)?;
+    Some(*samples.select_nth_unstable(rank).1)
+}
+
+#[cfg(test)]
+#[test]
+fn failure_selection_matches_sorted_nearest_rank() {
+    for n in 0..=125 {
+        let mut samples: Vec<i64> = (0..n).map(|i| (i * 7) % 23).collect();
+        let p = failed_p95(&mut samples);
+        samples.sort_unstable();
+        assert_eq!(p, percentile(&samples, 95));
+    }
 }
