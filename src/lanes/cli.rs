@@ -77,11 +77,23 @@ pub enum Action {
     Stats {
         #[arg(long, default_value_t=1000, value_parser=clap::value_parser!(u32).range(1..=10000))]
         limit: u32,
+        /// Only include this exact operation name.
+        #[arg(long)]
+        operation: Option<String>,
+        /// Only include failed operations.
+        #[arg(long)]
+        failed: bool,
     },
     /// Export recent operations as Chrome Trace Event JSON.
     Trace {
         #[arg(long, default_value_t=1000, value_parser=clap::value_parser!(u32).range(1..=10000))]
         limit: u32,
+        /// Only include this exact operation name.
+        #[arg(long)]
+        operation: Option<String>,
+        /// Only include failed operations.
+        #[arg(long)]
+        failed: bool,
     },
     /// Extend the current lease.
     Renew {

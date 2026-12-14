@@ -37,5 +37,8 @@ telemetry() {
     sg stats --lane different | assert_json '.samples==0'
     sg trace --limit 2 | assert_json '(.traceEvents|length)==2 and .traceEvents[0].args.success==false and .traceEvents[1].name=="release"'
     sg trace | assert_json '(tostring|contains("never-record-this")|not)'
+    sg trace --failed --limit 1 | assert_json '(.traceEvents|length)==1 and .traceEvents[0].name=="tap"'
+    sg stats --operation launch --lane probe --limit 1 | assert_json '.samples==1 and .operations[0].p99Ms==.operations[0].maxMs'
+    sg stats --operation launch --failed | assert_json '.samples==0'
     reject stats --limit 0
 }

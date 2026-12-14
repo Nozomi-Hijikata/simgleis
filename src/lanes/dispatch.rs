@@ -38,13 +38,25 @@ pub async fn dispatch(op: Action, sel: Selector, abort: watch::Receiver<bool>) -
         *text = Some(s);
     }
 
-    if let Action::Stats { limit } | Action::Trace { limit } = op {
+    if let Action::Stats {
+        limit,
+        operation,
+        failed,
+    }
+    | Action::Trace {
+        limit,
+        operation,
+        failed,
+    } = &op
+    {
         let history = Registry::open()
             .await?
             .history(
                 sel.lane.as_deref(),
-                limit,
+                *limit,
                 matches!(op, Action::Trace { .. }),
+                operation.as_deref(),
+                *failed,
             )
             .await?;
         println!("{}", serde_json::to_string_pretty(&history)?);
