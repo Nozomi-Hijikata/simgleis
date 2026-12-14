@@ -8,10 +8,14 @@
 
 Run several agents on the same Mac, give each Git worktree its own device, and watch them side by side in your browser.
 
+For Live, use [Apple Silicon with Xcode and Node.js 22 or 24](#install). For snapshots only, skip the Bun command and run `simgleis dashboard --view-only`.
+
 ```sh
 cargo install --locked --git https://github.com/Nozomi-Hijikata/simgleis.git --branch main simgleis
+bun add --global serve-sim@0.1.50
+export PATH="$HOME/.cargo/bin:$HOME/.bun/bin:$PATH"
 simgleis up
-simgleis dashboard --view-only
+simgleis dashboard
 ```
 
 <picture>
@@ -129,13 +133,13 @@ For multiple agents in the same worktree, set a different `SIMGLEIS_AGENT` in ea
 
 Press **⌘K** or **Ctrl+K** to find a device or switch themes. Drag a grip to reorder lanes. Check multiple tiles to install an app or release owned devices. Release deletes device data. Use the inspector for swipes, ASCII input, per-lane stats and trace downloads.
 
-Select **Live** in the Grid refresh menu to stream visible devices, or press **Live** in Detail to watch just one. Tap mode keeps the video running. The first tap opens an input connection that subsequent CLI and dashboard taps reuse for that lease.
+Live starts automatically in Grid and Detail. Use **Live** beside the view switcher or press **L** to toggle video. Your choice follows you between views. Tap mode keeps the video running. The first tap opens an input connection that subsequent CLI and dashboard taps reuse for that lease.
 
-Grid refreshes visible screens every three seconds by default. Press **/** to filter, **F** to focus or **R** to refresh. Pick a screen and use **←** and **→** to move through matching devices. Enable **Follow** for one-second snapshots while idle. See the [dashboard guide](docs/lanes.md#dashboard-and-background-behavior) for controls and sharing.
+With Live off, Grid shows the snapshot menu. Choose Manual or a 1, 3 or 5 second interval. Grid remembers your selection until reload. Press **/** to filter, **F** to focus or **R** to refresh. Pick a screen and use **←** and **→** to move through matching devices. Enable **Follow** for one-second snapshots while idle. See the [dashboard guide](docs/lanes.md#dashboard-and-background-behavior) for controls and sharing.
 
 In Live Grid, arm **Grid tap** to click one device. To send the same normalized tap to several devices, select their checkboxes, press **Sync tap**, then click a selected screen. Check each result before trying again. In Detail, drag while armed to swipe. The inspector can save or copy a PNG, record a short clip and display accessibility bounds.
 
-Press **L** to toggle Live. In Detail, use **T** for one click or **Shift+T** for repeated taps while streaming. Press **Esc** to disarm.
+In Detail, use **T** for one click or **Shift+T** for repeated taps while streaming. Press **Esc** to disarm.
 
 ### Performance
 

@@ -10,7 +10,8 @@ try {
   await page.goto(readFileSync("server.log", "utf8").trim());
   await page.getByText("View only", { exact: true }).waitFor();
   await page.keyboard.press("l");
-  assert.equal(await page.locator("#rate option[value='-1']").count(), 0);
+  assert.equal(await page.locator("#live").count(), 0);
+  assert.equal(await page.inputValue("#rate"), "3000");
   await page.locator(".tile input").first().check();
   assert.equal(
     await page

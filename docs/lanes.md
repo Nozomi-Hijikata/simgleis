@@ -92,7 +92,7 @@ simgleis observe --since before.json
 
 Run `simgleis dashboard` and open the printed loopback URL including its fragment. Use `--port 8484` for a fixed port. Keep this URL private. Each server generates a new random access token. Ctrl-C stops the server and leaves persistent devices in place. The interactive demo additionally releases its own temporary lanes on exit.
 
-The [control channel](dashboard.md) notifies the browser when the device list changes. Active tabs also reconcile every 15 seconds and fall back to five-second polling when disconnected. **Grid** opens by default when at least two ready lanes are accessible. Grid uses the full window width and chooses the column count from the available width and height. Screens keep their aspect ratio. Narrow tiles move the agent name to the hover tooltip and keep the device and capture time below the screen. On smaller displays, scroll vertically to see additional rows. Only your own and explicitly shared ready devices appear. The grid requests independent screenshots, so capture times can differ. It refreshes every three seconds by default. Choose an auto-refresh interval of 1, 3 or 5 seconds or select **Manual**. This setting applies only to Grid. **Refresh** requests another set of images even while paused. Hidden tabs suspend automatic captures.
+The [control channel](dashboard.md) notifies the browser when the device list changes. Active tabs also reconcile every 15 seconds and fall back to five-second polling when disconnected. **Grid** opens by default when at least two ready lanes are accessible. Grid uses the full window width and chooses the column count from the available width and height. Screens keep their aspect ratio. Narrow tiles move the agent name to the hover tooltip and keep the device and capture time below the screen. On smaller displays, scroll vertically to see additional rows. Only your own and explicitly shared ready devices appear. Interactive dashboards start in **Live**. Switch it off to show the snapshot menu. Grid then requests independent screenshots every three seconds initially. Choose an auto-refresh interval of 1, 3 or 5 seconds or select **Manual**. This setting applies only to Grid. **Refresh** requests another set of images even while paused. Hidden tabs suspend automatic captures.
 
 | Control | Effect |
 | --- | --- |
@@ -102,7 +102,7 @@ The [control channel](dashboard.md) notifies the browser when the device list ch
 | `F` | Hide the header and metrics to give the screens more room. |
 | `R` | Refresh visible devices or the selected Detail screen when input is disarmed. |
 | `←` and `→` | Switch between matching devices in Detail. |
-| Live / `L` | Stream visible devices from the Grid refresh menu or toggle video for a single device in Detail. In Grid, pressing **L** again restores the previous refresh setting. |
+| Live / `L` | Toggle streaming beside Grid and Detail. The setting follows you between views until reload. Turning Live off restores the previous Grid snapshot interval. |
 | Follow | Check Detail every second while idle. Pauses during input, while armed and in hidden tabs. Switching devices stops Follow. |
 | `T` | Arm or cancel a single tap in an interactive dashboard. |
 | Repeat taps / `Shift+T` | Keep input armed in Live Detail. Each click sends one tap. Clicks during dispatch are ignored. |

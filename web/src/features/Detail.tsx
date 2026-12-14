@@ -5,7 +5,6 @@ import {
   Fullscreen,
   Keyboard,
   MousePointerClick,
-  Radio,
   RefreshCw,
   Repeat,
 } from "lucide-react";
@@ -26,7 +25,7 @@ export function Detail({
   lanes,
   open,
   refresh,
-  initialLive,
+  live,
   viewOnly,
   online,
   setBusy,
@@ -37,15 +36,14 @@ export function Detail({
   lanes: Lane[];
   open: (l: Lane) => void;
   refresh: number;
-  initialLive: boolean;
+  live: boolean;
   viewOnly: boolean;
   online: boolean;
   setBusy: (value: boolean) => void;
   busy: boolean;
   back: () => void;
 }) {
-  const [live, setLive] = useState(initialLive),
-    [follow, setFollow] = useState(false),
+  const [follow, setFollow] = useState(false),
     [ready, setReady] = useState(false);
   const [mode, arm] = useState<"off" | "once" | "repeat">("off");
   const [message, note] = useState(""),
@@ -81,15 +79,22 @@ export function Detail({
       clearTimeout(later.current);
     };
   }, [disarm]);
+  const previousLive = useRef(live);
   const previousRefresh = useRef(refresh);
   useEffect(() => {
-    if (previousRefresh.current !== refresh) {
+    const switched = previousLive.current !== live;
+    if (switched) {
+      previousLive.current = live;
+      setReady(false);
+      setFollow(false);
+    }
+    if (switched || previousRefresh.current !== refresh) {
       previousRefresh.current = refresh;
       clearTimeout(later.current);
       disarm();
       setOutline("");
     }
-  }, [refresh, disarm]);
+  }, [refresh, live, disarm]);
   const move = (delta: number) => {
     if (!busy) open(lanes[(lanes.indexOf(lane) + lanes.length + delta) % lanes.length]);
   };
@@ -191,24 +196,6 @@ export function Detail({
           </Button>
         </nav>
         <div className="toolbar">
-          {!viewOnly && (
-            <Button
-              id="live"
-              aria-pressed={live}
-              disabled={busy}
-              onClick={() => {
-                disarm();
-                clearTimeout(later.current);
-                setReady(false);
-                setOutline("");
-                setLive(!live);
-                setFollow(false);
-              }}
-            >
-              <Radio />
-              Live
-            </Button>
-          )}
           {!live && (
             <>
               <Button

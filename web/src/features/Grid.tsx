@@ -12,6 +12,7 @@ export function Grid({
   move,
   open,
   refresh,
+  live,
   rate,
   focus,
   exit,
@@ -24,6 +25,7 @@ export function Grid({
   move: (from: string, index: number) => void;
   open: (lane: Lane) => void;
   refresh: number;
+  live: boolean;
   rate: number;
   focus: boolean;
   exit: () => void;
@@ -31,7 +33,7 @@ export function Grid({
   busy: boolean;
   mark: (lease: string) => void;
 }) {
-  const interactive = allowInput && rate === -1 && !busy && !focus;
+  const interactive = allowInput && live && !busy && !focus;
   const input = useGridInput(lanes, marked, interactive, refresh);
   const wall = useRef<HTMLDivElement>(null);
   const manual = useLayout((s) => s.columns);
@@ -154,7 +156,7 @@ export function Grid({
                 armed={input.armed && (!input.selected.length || marked.includes(lane.lease))}
                 onTap={(x, y) => input.tap(lane, x, y)}
                 lane={lane}
-                live={rate === -1}
+                live={live}
                 interval={rate}
                 refresh={refresh}
               />

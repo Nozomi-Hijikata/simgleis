@@ -222,6 +222,11 @@ button[aria-pressed="true"] {
   height: 30px;
   color: var(--muted);
 }
+#live[aria-pressed="true"] {
+  background: var(--tint);
+  border-color: var(--accent);
+  color: var(--accent);
+}
 .segment [aria-pressed="true"] {
   color: var(--on-accent);
   background: var(--accent);

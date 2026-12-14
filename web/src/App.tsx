@@ -9,6 +9,7 @@ import {
   PackagePlus,
   PanelRight,
   Plus,
+  Radio,
   RotateCw,
   Search,
   Sun,
@@ -28,6 +29,7 @@ export function App() {
   const [focus, setFocus] = useState(false),
     [busy, setBusy] = useState(false);
   const [selected, select] = useState<string | null>(),
+    [streaming, setStreaming] = useState(true),
     [rate, setRate] = useState(3000),
     [query, search] = useState(""),
     [revision, bump] = useState(0);
@@ -43,6 +45,7 @@ export function App() {
   const all = data?.lanes ?? [],
     lanes = visible(all, query, order);
   const viewOnly = data?.viewOnly ?? true;
+  const live = streaming && !viewOnly;
   const selectedLane = lanes.find((l) => l.lease === selected);
   const group = lanes.filter((l) => marked.includes(l.lease));
   const grid = !selectedLane;
@@ -82,12 +85,7 @@ export function App() {
     useLayout.setState({
       theme: theme === "system" ? "dark" : theme === "dark" ? "light" : "system",
     });
-  const previousRate = useRef(rate);
-  const changeRate = (next: number) => {
-    if (next === -1 && rate !== -1) previousRate.current = rate;
-    setRate(next);
-  };
-  const toggle = () => changeRate(rate === -1 ? previousRate.current : -1);
+  const toggle = () => setStreaming((value) => !value);
   useEffect(() => {
     const keys = (e: KeyboardEvent) => {
       if (dialog.current?.open || busy || e.isComposing || e.repeat) return;
@@ -102,10 +100,10 @@ export function App() {
         return;
       }
       if (e.key === "r") refresh();
+      if (e.key === "l" && !viewOnly) toggle();
       if (!grid) return;
       if (e.key === "Escape") setFocus(false);
       if (e.key === "f") setFocus(!focus);
-      if (e.key === "l" && !viewOnly) toggle();
       if (e.key === "/") {
         e.preventDefault();
         document.getElementById("search")?.focus();
@@ -202,14 +200,25 @@ export function App() {
                     Detail
                   </Button>
                 </div>
-                {grid && (
+                {!viewOnly && (
+                  <Button
+                    id="live"
+                    title={live ? "Switch to snapshots (L)" : "Stream live video (L)"}
+                    aria-pressed={live}
+                    disabled={busy}
+                    onClick={toggle}
+                  >
+                    <Radio />
+                    Live
+                  </Button>
+                )}
+                {grid && !live && (
                   <select
                     aria-label="Refresh rate"
                     id="rate"
                     value={rate}
-                    onChange={(e) => changeRate(+e.target.value)}
+                    onChange={(e) => setRate(+e.target.value)}
                   >
-                    {!viewOnly && <option value="-1">Live</option>}
                     <option value="0">Manual</option>
                     {[1, 3, 5].map((n) => (
                       <option key={n} value={n * 1000}>
@@ -311,7 +320,7 @@ export function App() {
             lanes={lanes}
             open={open}
             refresh={revision}
-            initialLive={rate === -1}
+            live={live}
             viewOnly={viewOnly}
             online={online && !isError}
             busy={busy}
@@ -328,6 +337,7 @@ export function App() {
             }}
             open={open}
             refresh={revision}
+            live={live}
             rate={rate}
             focus={focus}
             exit={back}
