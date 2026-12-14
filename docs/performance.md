@@ -45,7 +45,7 @@ For the complete agent path, also run [the MCP loop](#end-to-end-agent-loop). It
 BENCH_SAMPLES=40 just bench-agent-loop 3
 ```
 
-On Apple Silicon with Xcode, run this from a checkout after `just setup`. The command builds the UIKit fixture and stages temporary buyer and seller lanes. It uses the current registry and capacity limits, then releases only the staged lanes. Stop an older daemon before switching builds. Stopping it disconnects its dashboards. Linux runs the same MCP workload against isolated test doubles.
+On Apple Silicon with Xcode, run this from a checkout after `just setup`. The command builds the UIKit fixture and stages temporary buyer and seller lanes one at a time. Set `BENCH_SETUP_JOBS=2` to stress parallel cold starts. Each lane waits up to 60 seconds for an actionable button. Setup concurrency never changes the number of simultaneous requests in measured rounds. It uses the current registry and capacity limits, then releases only the staged lanes. Stop an older daemon before switching builds. Stopping it disconnects its dashboards. Linux runs the same MCP workload against isolated test doubles.
 
 On Linux, use `BENCH_AX_DELAY_MS=75 BENCH_SAMPLES=30 just bench-agent-loop 3` to delay the visible counter after each tap. The fixture emits frames every 60 ms. Compare with the default zero delay to separate waiting time from immediate checks. The report records `mockAxDelayMs`. This setting does not affect native Simulator runs.
 

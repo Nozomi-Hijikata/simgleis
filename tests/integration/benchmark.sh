@@ -25,6 +25,12 @@ if jq -L "$repo/scripts" -s -f "$repo/scripts/compare.jq" bench-fixture/report.j
 jq '.lanes[].name += "-other"' bench-fixture/report.json >other.json
 jq -L "$repo/scripts" -s -f "$repo/scripts/summary.jq" bench-fixture/report.json other.json | jq -e '.runCount==2 and .warmSamples==12' >/dev/null
 
+jq '.driver="native"' other.json >other-driver.json
+if jq -L "$repo/scripts" -s -f "$repo/scripts/summary.jq" bench-fixture/report.json other-driver.json 2>/dev/null; then
+    echo "Cannot pool timings from different drivers" >&2
+    exit 1
+fi
+
 # No Xcode required. Exercise the same comparison gate used on the Mac reports.
 native_check() { jq -s -f "$repo/scripts/native-check.jq" "$@"; }
 jq -n '
