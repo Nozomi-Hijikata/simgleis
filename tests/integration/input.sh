@@ -302,16 +302,19 @@ JSON
 mcp_observe_barrier() {
     export SIMGLEIS_DAEMON=1
     sg up; launch_buyer
-    sg mcp >replies <<'JSON'
+    state=$(sg observe --compact | jq -er .state)
+    sg mcp >replies <<JSON
 {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"test","version":"1"}}}
 {"jsonrpc":"2.0","method":"notifications/initialized"}
 {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"observe"}}
-{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"observe"}}
+{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"observe","arguments":{"ifState":"$state"}}}
 {"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"tap_id","arguments":{"id":"buyer.open","waitFor":"buyer.cart"}}}
-{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"observe"}}
+{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"observe","arguments":{"ifState":"$state"}}}
+{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"observe","arguments":{"ifState":"bad"}}}
 JSON
-    jq -se 'sort_by(.id) | .[1].result==.[2].result and .[1].result.structuredContent.elements[0].id=="buyer.open" and .[4].result.structuredContent.elements[0].id=="buyer.cart"' replies >/dev/null
-    [[ $(event_order '^(ax|tap)$') == 'ax ax tap ax ax' ]] || fail_assertion
+    jq -se --arg state "$state" 'sort_by(.id) | .[2].result.structuredContent=={"state":$state,"unchanged":true} and
+        (.[2].result.content[0].text|fromjson)==.[2].result.structuredContent and .[5].error.code==-32602 and .[1].result.structuredContent.elements[0].id=="buyer.open" and .[4].result.structuredContent.elements[0].id=="buyer.cart"' replies >/dev/null
+    [[ $(event_order '^(ax|tap)$') == 'ax ax ax tap ax ax' ]] || fail_assertion
     sg stats | assert_json 'any(.operations[]; .origin=="mcp" and .operation=="observe" and .count==2)'
     sg release
 }
