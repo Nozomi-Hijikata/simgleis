@@ -63,7 +63,7 @@ cargo install --locked --force --git https://github.com/Nozomi-Hijikata/simgleis
 simgleis --version
 ```
 
-Stop older dashboards and agents before upgrading. The first registry access migrates existing lane records to SQLite and archives their JSON files. Use the same version across clients. See [registry migration](docs/lanes.md#registry-migration). Check `which -a simgleis` if an older checkout takes precedence. To install a specific revision, replace `--branch main` with `--rev COMMIT_SHA`. From a checkout, use `just install` for local changes or `just update` for the latest main.
+Stop older dashboards and agents before upgrading. If your installed version supports it, run `simgleis daemon stop` before replacing the executable. The first registry access migrates existing lane records to SQLite and archives their JSON files. Use the same version across clients. See [registry migration](docs/lanes.md#registry-migration). Check `which -a simgleis` if an older checkout takes precedence. To install a specific revision, replace `--branch main` with `--rev COMMIT_SHA`. From a checkout, use `just install` for local changes or `just update` for the latest main.
 
 ## Try two simulators
 
@@ -95,6 +95,7 @@ bun run demo
 | --- | --- |
 | `simgleis up` | Acquire or resume the current lane |
 | `simgleis status` | Show all leases and capacity as JSON |
+| `simgleis daemon status` | Check the [shared local runtime](docs/lanes.md#local-runtime) without starting it |
 | `simgleis dashboard` | Print a private dashboard URL |
 | `simgleis inspect [--id ID]` | Read the accessibility tree or return exact matches |
 | `simgleis tap-id ID --wait-for RESULT` | Tap once and verify a visible identifier |
@@ -163,6 +164,8 @@ Check the printed run directory for `report.json`, `buyer/cart.png`, `seller/inv
 ### MCP server
 
 Use [install and launch](docs/mcp.md#launch-from-mcp) to start a prebuilt Simulator app directly from your agent. Check [input repair](docs/lanes.md#input-repair) before launching on a device with unsaved work.
+
+One MCP connection can drive several lanes concurrently. On macOS, interactive clients automatically share a local runtime over a private Unix socket. No service installation is needed.
 
 The installed binary includes MCP even with `--no-default-features`. Start with [offline discovery](docs/mcp.md#check-the-connection-offline) or configure [Codex](docs/mcp.md#codex), [Claude Code](docs/mcp.md#claude-code) or [Cursor](docs/mcp.md#cursor). Let the client launch `simgleis mcp --agent buyer` from the app worktree. Use the same agent name when preparing the lane.
 

@@ -20,6 +20,22 @@ pub struct Capacity {
     pub free: usize,
 }
 
+#[derive(Clone, Copy, Serialize, serde::Deserialize)]
+pub(crate) struct Limits {
+    maximum: usize,
+    per_lane_mb: usize,
+    reserve_mb: usize,
+}
+impl Limits {
+    pub(crate) fn current() -> Result<Self> {
+        Ok(Self {
+            maximum: setting("SIMGLEIS_MAX_LANES", 4)?,
+            per_lane_mb: setting("SIMGLEIS_LANE_MB", 1536)?,
+            reserve_mb: setting("SIMGLEIS_RESERVE_MB", 1024)?,
+        })
+    }
+}
+
 fn setting(key: &str, default: usize) -> Result<usize> {
     match env::var(key) {
         Ok(v) => v.parse().with_context(|| format!("invalid {key}")),
@@ -81,9 +97,14 @@ impl Capacity {
     }
 
     pub fn with_count(reg: &Registry, managed: usize) -> Result<Self> {
-        let maximum = setting("SIMGLEIS_MAX_LANES", 4)?;
-        let per_lane_mb = setting("SIMGLEIS_LANE_MB", 1536)?;
-        let reserve_mb = setting("SIMGLEIS_RESERVE_MB", 1024)?;
+        let Limits {
+            maximum,
+            per_lane_mb,
+            reserve_mb,
+        } = match reg.limits {
+            Some(limits) => limits,
+            None => Limits::current()?,
+        };
         ensure!(
             maximum > 0 && per_lane_mb > 0,
             "maximum and lane memory must be positive"

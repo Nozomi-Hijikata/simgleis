@@ -3,7 +3,7 @@
 mod agent;
 mod cli;
 mod database;
-mod dispatch;
+pub(crate) mod dispatch;
 mod history;
 mod lifecycle;
 mod metrics;
@@ -47,7 +47,7 @@ pub struct Owner {
     agent: String,
 }
 impl Owner {
-    fn current(sel: &Selector) -> Result<Self> {
+    pub(crate) fn current(sel: &Selector) -> Result<Self> {
         let agent = sel
             .agent
             .clone()
@@ -65,7 +65,7 @@ impl Owner {
         };
         Ok(Self { worktree, agent })
     }
-    fn name(&self, sel: &Selector) -> Result<String> {
+    pub(crate) fn name(&self, sel: &Selector) -> Result<String> {
         if let Some(s) = &sel.lane {
             ensure!(valid_name(s), "invalid lane name");
             return Ok(s.clone());
@@ -89,7 +89,10 @@ impl Owner {
 pub struct Registry {
     pub root: PathBuf,
     db: sqlx::SqlitePool,
-    recording: bool,
+    pub(crate) limits: Option<crate::capacity::Limits>,
+    pub(crate) recording: bool,
+    pub(crate) shutdown: Option<tokio::sync::watch::Receiver<bool>>,
+    pub(crate) events: tokio::sync::watch::Sender<()>,
 }
 fn lock(path: &Path) -> Result<File> {
     let file = File::options()
@@ -103,7 +106,7 @@ fn lock(path: &Path) -> Result<File> {
     Ok(file)
 }
 impl Registry {
-    pub async fn open() -> Result<Self> {
+    pub(crate) fn root() -> Result<PathBuf> {
         let root = match env::var_os("SIMGLEIS_HOME") {
             Some(path) => PathBuf::from(path),
             None => PathBuf::from(env::var_os("HOME").context("missing HOME")?).join(".simgleis"),
@@ -114,7 +117,10 @@ impl Registry {
             .recursive(true)
             .mode(0o700)
             .create(&root)?;
-        Self::connect(root).await
+        Ok(root)
+    }
+    pub async fn open() -> Result<Self> {
+        Self::connect(Self::root()?).await
     }
     // The monitor needs a single consistent SQLite read, without a capacity
     // scan or the system memory probe used by full status requests.
@@ -229,7 +235,7 @@ impl Entry {
     }
     // Only use the recorded identifier after confirming the exact generated name.
     async fn verify(&self) -> Result<Option<String>> {
-        self.verify_in(&screens::inventory().await?)
+        self.verify_in(screens::inventory().await?.as_ref())
     }
     fn verify_in(&self, all: &Value) -> Result<Option<String>> {
         let mut state = None;

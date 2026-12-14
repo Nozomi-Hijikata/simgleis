@@ -37,9 +37,10 @@ pub async fn dispatch(op: Action, sel: Selector, abort: watch::Receiver<bool>) -
         }
         *text = Some(s);
     }
-    let reg = Registry::open().await?;
+
     if let Action::Stats { limit } | Action::Trace { limit } = op {
-        let history = reg
+        let history = Registry::open()
+            .await?
             .history(
                 sel.lane.as_deref(),
                 limit,
@@ -51,15 +52,43 @@ pub async fn dispatch(op: Action, sel: Selector, abort: watch::Receiver<bool>) -
     }
     let owner = Owner::current(&sel)?;
     let name = owner.name(&sel)?;
+    let output = if sel.on_error.is_none() && crate::daemon::enabled(&op) {
+        crate::daemon::call(owner, &name, op, abort, false).await?
+    } else {
+        run(
+            &Registry::open().await?,
+            owner,
+            &name,
+            op,
+            abort,
+            sel.on_error,
+            "cli",
+        )
+        .await?
+    };
+    if !output.is_empty() {
+        println!("{output}");
+    }
+    Ok(true)
+}
+
+pub(crate) async fn run(
+    reg: &Registry,
+    owner: Owner,
+    name: &str,
+    op: Action,
+    abort: watch::Receiver<bool>,
+    on_error: Option<std::path::PathBuf>,
+    origin: &str,
+) -> Result<String> {
     reg.measure(
-        &name,
-        "cli",
+        name,
+        origin,
         op.label(),
-        execute(reg.clone(), owner, &name, op, abort, sel.on_error),
+        execute(reg.clone(), owner, name, op, abort, on_error),
     )
     .await
 }
-
 async fn execute(
     reg: Registry,
     owner: Owner,
@@ -67,16 +96,13 @@ async fn execute(
     op: Action,
     mut abort: watch::Receiver<bool>,
     on_error: Option<std::path::PathBuf>,
-) -> Result<bool> {
+) -> Result<String> {
     match op {
         #[cfg(feature = "dashboard")]
         Action::Dashboard { port, view_only } => {
-            dashboard::serve(reg, owner, port, view_only, abort).await?
+            dashboard::serve(reg, owner, port, view_only, abort, None).await?
         }
-        Action::Status => println!(
-            "{}",
-            serde_json::to_string_pretty(&reg.status(&owner).await?)?
-        ),
+        Action::Status => return Ok(serde_json::to_string_pretty(&reg.status(&owner).await?)?),
         Action::Pool {
             action: Pool::Drain,
         } => prune(&reg, true, false).await?,
@@ -88,7 +114,7 @@ async fn execute(
                 if *abort.borrow() {
                     break;
                 }
-                if !acquire(
+                if acquire(
                     &reg,
                     Request {
                         create_only: false,
@@ -101,6 +127,7 @@ async fn execute(
                     },
                 )
                 .await?
+                .is_none()
                 {
                     break;
                 }
@@ -113,7 +140,7 @@ async fn execute(
             share,
             private,
         } => {
-            acquire(
+            return Ok(acquire(
                 &reg,
                 Request {
                     create_only: false,
@@ -125,7 +152,8 @@ async fn execute(
                     warm: None,
                 },
             )
-            .await?;
+            .await?
+            .unwrap_or_default());
         }
         Action::Renew { watch: true } => {
             tokio::select! {
@@ -134,16 +162,18 @@ async fn execute(
             }
         }
         Action::Wait {
-            identifier: None,
+            identifier,
+            gone,
+            enabled,
             stable,
             ..
         } => {
             tokio::select! {
-              r=super::agent::wait_tree(&reg,&owner,name,stable,on_error.as_deref())=>r?,
+              r=super::agent::wait_tree(&reg,&owner,name,stable,identifier.as_deref().map(|id|(id,gone,enabled)),on_error.as_deref())=>r?,
               _=abort.changed()=>{}
             }
         }
-        _ => operate(&reg, &owner, name, op, on_error.as_deref(), abort).await?,
+        _ => return operate(&reg, &owner, name, op, on_error.as_deref(), abort).await,
     }
-    Ok(true)
+    Ok(String::new())
 }

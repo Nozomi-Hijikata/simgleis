@@ -1,5 +1,4 @@
-//! Concurrent dashboard reads share only in-flight inventory lookups.
-//! Dashboard input may join a running lookup. No completed list is cached.
+//! Share only in-flight inventory reads across CLI, MCP and dashboard.
 #[cfg(feature = "dashboard")]
 use super::Owner;
 use super::Registry;
@@ -10,12 +9,28 @@ use std::fs;
 use std::path::PathBuf;
 use uuid::Uuid;
 
-#[cfg(feature = "dashboard")]
 use std::sync::{Arc, Weak};
 #[cfg(feature = "dashboard")]
-use tokio::sync::{Mutex, OnceCell, Semaphore};
+use tokio::sync::Semaphore;
+use tokio::sync::{Mutex, OnceCell};
+pub(super) async fn inventory() -> Result<Arc<Value>> {
+    static PENDING: Mutex<Weak<OnceCell<Arc<Value>>>> = Mutex::const_new(Weak::new());
+    let cell = {
+        let mut pending = PENDING.lock().await;
+        if let Some(active) = pending.upgrade().filter(|cell| cell.get().is_none()) {
+            active
+        } else {
+            let next = Arc::new(OnceCell::new());
+            *pending = Arc::downgrade(&next);
+            next
+        }
+    };
+    cell.get_or_try_init(|| async { fetch().await.map(Arc::new) })
+        .await
+        .cloned()
+}
 
-pub(super) async fn inventory() -> Result<Value> {
+async fn fetch() -> Result<Value> {
     Ok(serde_json::from_str(
         &sim(&["list", "devices", "--json"]).await?,
     )?)
@@ -25,7 +40,6 @@ pub(super) async fn inventory() -> Result<Value> {
 pub struct Screens {
     slots: Semaphore,
     pub(super) startup: Semaphore,
-    pending: Mutex<Weak<OnceCell<Arc<Value>>>>,
 }
 
 #[cfg(feature = "dashboard")]
@@ -34,24 +48,11 @@ impl Screens {
         Self {
             slots: Semaphore::new(4),
             startup: Semaphore::new(4),
-            pending: Mutex::default(),
         }
     }
 
     pub(super) async fn devices(&self) -> Result<Arc<Value>> {
-        let cell = {
-            let mut pending = self.pending.lock().await;
-            if let Some(active) = pending.upgrade() {
-                active
-            } else {
-                let next = Arc::new(OnceCell::new());
-                *pending = Arc::downgrade(&next);
-                next
-            }
-        };
-        cell.get_or_try_init(|| async { inventory().await.map(Arc::new) })
-            .await
-            .cloned()
+        inventory().await
     }
 
     pub async fn read(

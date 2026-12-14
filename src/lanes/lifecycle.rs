@@ -123,7 +123,7 @@ pub(super) struct Request<'a> {
     pub(super) warm: Option<usize>,
     pub(super) create_only: bool,
 }
-pub(super) async fn acquire(reg: &Registry, q: Request<'_>) -> Result<bool> {
+pub(super) async fn acquire(reg: &Registry, q: Request<'_>) -> Result<Option<String>> {
     let choice = resolve(q.spec).await;
     let (mut e, _lock) = {
         let _guard = reg.guard().await?;
@@ -159,7 +159,7 @@ pub(super) async fn acquire(reg: &Registry, q: Request<'_>) -> Result<bool> {
             if let Some(n) = q.warm
                 && idle.len() >= n
             {
-                return Ok(false);
+                return Ok(None);
             }
             let mut e = if q.warm.is_none() && !idle.is_empty() {
                 idle.pop().unwrap()
@@ -217,10 +217,10 @@ pub(super) async fn acquire(reg: &Registry, q: Request<'_>) -> Result<bool> {
         e.phase = Phase::Ready;
         e.touch(reg).await?;
         if !q.create_only {
-            println!("{}", e.view(q.owner));
+            return Ok(Some(e.view(q.owner).to_string()));
         }
     }
-    Ok(true)
+    Ok(Some(String::new()))
 }
 
 pub(super) async fn prune(reg: &Registry, idle: bool, expired: bool) -> Result<()> {

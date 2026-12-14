@@ -1,17 +1,25 @@
-//! Stdio tool server. Each bounded tool invokes the same lane-locked CLI path.
+//! Stdio tool server. Typed tools share the lane dispatcher with the CLI.
 //! Installation accepts Simulator apps under the working directory or Xcode DerivedData.
 mod guidance;
 
-use crate::lanes::Selector;
+use crate::{
+    actors::Actors,
+    lanes::{Action, Owner, Registry, Selector, dispatch},
+};
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Value, json};
 use std::{
+    collections::HashMap,
     io::{self, BufRead, Write},
-    process::{Command, Stdio},
+    rc::{Rc, Weak},
 };
-
+use tokio::sync::{OnceCell, mpsc, watch};
 const VERSION: &str = "2025-11-25";
-fn tools() -> Vec<Value> {
+fn tools() -> &'static [Value] {
+    static TOOLS: std::sync::OnceLock<Vec<Value>> = std::sync::OnceLock::new();
+    TOOLS.get_or_init(build_tools)
+}
+fn build_tools() -> Vec<Value> {
     let text = json!({"type":"string","minLength":1,"maxLength":4096,"description":"Accessibility identifier, up to 4096 UTF-8 bytes"});
     let wait_for = json!({"type":"string","minLength":1,"maxLength":4096,"description":"Identifier to wait for after the tap, before observing"});
     let point = json!({"type":"number","minimum":0,"maximum":1});
@@ -107,10 +115,10 @@ fn tools() -> Vec<Value> {
     }).collect()
 }
 
-fn call(sel: &Selector, params: &Value) -> Result<(bool, String)> {
+fn parse(params: &Value) -> Result<Action> {
     let name = params["name"].as_str().context("missing tool")?;
     let spec = tools()
-        .into_iter()
+        .iter()
         .find(|t| t["name"] == name)
         .context("unknown tool")?;
     let empty = json!({});
@@ -132,17 +140,11 @@ fn call(sel: &Selector, params: &Value) -> Result<(bool, String)> {
         ensure!(valid, "invalid argument {k}");
     }
     let value = |key: &str| args[key].as_str().with_context(|| format!("missing {key}"));
-    let mut cmd = Command::new(std::env::current_exe()?);
-    cmd.arg("--json-errors").stdin(Stdio::null());
-    if let Some(lane) = args["lane"].as_str().or(sel.lane.as_deref()) {
+    if let Some(lane) = args["lane"].as_str() {
         ensure!(crate::names::valid_name(lane), "invalid lane");
-        cmd.arg(format!("--lane={lane}"));
     }
-    if let Some(agent) = &sel.agent {
-        cmd.arg(format!("--agent={agent}"));
-    }
-    let mut stdin = None;
-    match name {
+    let expected = || args["waitFor"].as_str().map(str::to_owned);
+    Ok(match name {
         "install" => {
             let app = std::path::Path::new(value("app")?)
                 .canonicalize()
@@ -161,7 +163,7 @@ fn call(sel: &Selector, params: &Value) -> Result<(bool, String)> {
                         || derived.is_some_and(|dir| app.starts_with(dir))),
                 "expected a .app under the server directory or Xcode DerivedData"
             );
-            cmd.arg("install").arg(app);
+            Action::Install { app }
         }
         "launch" => {
             let bundle = value("bundle")?;
@@ -173,36 +175,57 @@ fn call(sel: &Selector, params: &Value) -> Result<(bool, String)> {
                         .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-')),
                 "invalid bundle identifier"
             );
-            cmd.arg("launch");
-            match args["inputRepair"].as_str().unwrap_or("auto") {
-                "auto" => {}
-                "skip" => {
-                    cmd.arg("--no-repair-input");
-                }
-                "allowRestart" => {
-                    cmd.arg("--repair-input");
-                }
-                _ => bail!("invalid inputRepair"),
-            }
-            cmd.arg(bundle);
-            if let Some(values) = args["args"].as_array() {
-                cmd.arg("--").args(values.iter().filter_map(Value::as_str));
+            let repair = args["inputRepair"].as_str().unwrap_or("auto");
+            ensure!(
+                matches!(repair, "auto" | "skip" | "allowRestart"),
+                "invalid inputRepair"
+            );
+            Action::Launch {
+                bundle: bundle.to_string(),
+                args: args["args"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str)
+                    .map(str::to_owned)
+                    .collect(),
+                repair_input: repair == "allowRestart",
+                no_repair_input: repair == "skip",
             }
         }
-        "observe" => {
-            cmd.args(["observe", "--compact"]);
-        }
-        "tap" | "tap_id" => {
-            let reference = name == "tap";
-            let target = value(if reference { "ref" } else { "id" })?;
-            if reference {
-                ensure!(target.starts_with("@e"), "expected a reference");
+        "status" => Action::Status,
+        "graph" => Action::Graph,
+        "renew" => Action::Renew { watch: false },
+        "up" => Action::Up {
+            spec: Default::default(),
+            ttl: None,
+            share: false,
+            private: false,
+        },
+        "resume" => Action::Resume,
+        "observe" => Action::Observe {
+            since: None,
+            compact: true,
+        },
+        "tap_id" => Action::TapId {
+            identifier: value("id")?.into(),
+            wait_for: expected(),
+            wait: false,
+            record: None,
+            observe: true,
+        },
+        "tap" => {
+            let target = value("ref")?;
+            ensure!(target.starts_with("@e"), "expected a reference");
+            Action::Tap {
+                x: target.parse().map_err(anyhow::Error::msg)?,
+                y: None,
+                raw: false,
+                wait_for: expected(),
+                wait: false,
+                record: None,
+                observe: true,
             }
-            cmd.args([if reference { "tap" } else { "tap-id" }, "--observe"]);
-            if let Some(id) = args["waitFor"].as_str() {
-                cmd.arg(format!("--wait-for={id}"));
-            }
-            cmd.args(["--", target]);
         }
         "type" => {
             let s = value("text")?;
@@ -210,71 +233,43 @@ fn call(sel: &Selector, params: &Value) -> Result<(bool, String)> {
                 s.len() <= 1024 && s.bytes().all(|c| (32..=126).contains(&c)),
                 "expected printable ASCII"
             );
-            stdin = Some(s);
-            cmd.args(["type", "--stdin", "--observe"])
-                .stdin(Stdio::piped());
-        }
-        "swipe" => {
-            cmd.args(["swipe", "--observe"]);
-            for k in ["x", "y", "toX", "toY"] {
-                cmd.arg(args[k].as_f64().context("missing coordinate")?.to_string());
+            Action::Type {
+                text: Some(s.into()),
+                stdin: false,
+                observe: true,
             }
         }
+        "swipe" => Action::Swipe {
+            points: ["x", "y", "toX", "toY"]
+                .iter()
+                .map(|k| args[k].as_f64().context("missing coordinate"))
+                .collect::<Result<_>>()?,
+            raw: false,
+            observe: true,
+        },
         "wait" => {
-            cmd.arg("wait");
-            match value("condition")? {
-                mode @ ("stable" | "changed") => {
+            let mode = value("condition")?;
+            let identifier = match mode {
+                "present" | "enabled" | "gone" => Some(value("id")?.into()),
+                "stable" | "changed" => {
                     ensure!(!fields.contains_key("id"), "unexpected id");
-                    cmd.arg(format!("--{mode}"));
-                }
-                mode @ ("present" | "enabled" | "gone") => {
-                    if mode != "present" {
-                        cmd.arg(format!("--{mode}"));
-                    }
-                    cmd.args(["--", value("id")?]);
+                    None
                 }
                 _ => bail!("invalid condition"),
+            };
+            Action::Wait {
+                identifier,
+                gone: mode == "gone",
+                enabled: mode == "enabled",
+                stable: mode == "stable",
+                changed: mode == "changed",
             }
         }
-        "resume" | "graph" | "up" | "status" | "renew" => {
-            cmd.arg(name);
-        }
         _ => bail!("unknown tool"),
-    }
-    let mut child = cmd.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
-    if let Some(s) = stdin {
-        let written = child
-            .stdin
-            .take()
-            .context("missing input pipe")?
-            .write_all(s.as_bytes());
-        if let Err(err) = written {
-            let _ = child.wait();
-            return Err(err.into());
-        }
-    }
-    let out = child.wait_with_output()?;
-    let failed = !out.status.success();
-    let data = if failed { out.stderr } else { out.stdout };
-    let text = String::from_utf8_lossy(&data).trim().to_owned();
-    if !failed && matches!(name, "install" | "launch") {
-        let mut result = json!({"ok":true});
-        if name == "launch" {
-            result["bundle"] = args["bundle"].clone();
-        }
-        return Ok((false, result.to_string()));
-    }
-    Ok((
-        failed,
-        if text.is_empty() {
-            json!({"ok":!failed}).to_string()
-        } else {
-            text
-        },
-    ))
+    })
 }
 
-fn request(sel: &Selector, msg: Value, version: &mut Option<&'static str>) -> Option<Value> {
+fn request(msg: Value, version: &mut Option<&'static str>) -> Option<Value> {
     let id = msg["id"].clone();
     let error = |code: i64, message: &str| json!({"jsonrpc":"2.0","id":id,"error":{"code":code,"message":message}});
     if msg["jsonrpc"] != "2.0" || !msg["method"].is_string() {
@@ -314,36 +309,210 @@ fn request(sel: &Selector, msg: Value, version: &mut Option<&'static str>) -> Op
             prompt
         }
         "tools/list" => json!({"tools":tools()}),
-        "tools/call" => {
-            let (failed, text) = match call(sel, p) {
-                Ok(v) => v,
-                Err(e) => return Some(error(-32602, &e.to_string())),
-            };
-            let mut result = json!({"isError":failed,"content":[{"type":"text","text":text}]});
-            if matches!(*version, Some("2025-06-18" | VERSION))
-                && let Ok(object @ Value::Object(_)) = serde_json::from_str(&text)
-            {
-                result["structuredContent"] = object;
-            }
-            result
-        }
         _ => return Some(error(-32601, "Method not found")),
     };
     Some(json!({"jsonrpc":"2.0","id":id,"result":result}))
 }
 
-pub fn serve(sel: Selector) -> Result<()> {
-    let mut version = None;
-    for line in io::stdin().lock().lines() {
-        let response = match serde_json::from_str(&line?) {
-            Ok(msg) => request(&sel, msg, &mut version),
-            Err(_) => Some(
-                json!({"jsonrpc":"2.0","id":null,"error":{"code":-32700,"message":"Parse error"}}),
-            ),
+struct Session {
+    owner: Owner,
+    registry: OnceCell<Registry>,
+}
+impl Session {
+    async fn call(
+        &self,
+        lane: &str,
+        action: Action,
+        cancel: watch::Receiver<bool>,
+    ) -> Result<String> {
+        ensure!(!*cancel.borrow(), "request cancelled");
+        let bundle = if let Action::Launch { bundle, .. } = &action {
+            Some(bundle.clone())
+        } else {
+            None
         };
-        if let Some(body) = response {
-            writeln!(io::stdout().lock(), "{body}")?;
+        let can_cancel = matches!(
+            action,
+            Action::Wait { .. } | Action::Observe { .. } | Action::Status | Action::Graph
+        );
+        let run = async {
+            if crate::daemon::enabled(&action) {
+                return crate::daemon::call(self.owner.clone(), lane, action, cancel.clone(), true)
+                    .await;
+            }
+            let reg = self.registry.get_or_try_init(Registry::open).await?;
+            dispatch::run(
+                reg,
+                self.owner.clone(),
+                lane,
+                action,
+                cancel.clone(),
+                None,
+                "mcp",
+            )
+            .await
+        };
+        let mut stop = cancel.clone();
+        let text = tokio::select! {
+            value=run=>value?,
+            _=stop.changed(),if can_cancel=>bail!("request cancelled"),
+        };
+        if let Some(bundle) = bundle {
+            return Ok(json!({"ok":true,"bundle":bundle}).to_string());
         }
+        Ok(if text.is_empty() {
+            json!({"ok":true}).to_string()
+        } else {
+            text
+        })
+    }
+}
+
+fn tool_reply(id: Value, version: &str, input: bool, out: Result<String>) -> Value {
+    let failed = out.is_err();
+    let text = out.unwrap_or_else(|e| crate::failure(&e, input).to_string());
+    let mut result = json!({"isError":failed,"content":[{"type":"text","text":text}]});
+    if matches!(version, "2025-06-18" | VERSION)
+        && let Ok(object @ Value::Object(_)) = serde_json::from_str(&text)
+    {
+        result["structuredContent"] = object;
+    }
+    json!({"jsonrpc":"2.0","id":id,"result":result})
+}
+
+fn emit(msg: Value) -> Result<()> {
+    let mut stdout = io::stdout().lock();
+    writeln!(stdout, "{msg}")?;
+    stdout.flush()?;
+    Ok(())
+}
+
+pub async fn serve(sel: Selector, mut abort: watch::Receiver<bool>) -> Result<()> {
+    // Never block the executor on an idle client's stdin.
+    let (tx, mut lines) = mpsc::channel(32);
+    std::thread::spawn(move || {
+        for line in io::stdin().lock().lines() {
+            if tx.blocking_send(line).is_err() {
+                break;
+            }
+        }
+    });
+    let mut version = None;
+    let mut session = None;
+    // Share only overlapping compact reads in one session. Any other command is a barrier.
+    let mut observations: HashMap<String, Weak<OnceCell<String>>> = HashMap::new();
+    let actors = Actors::default();
+    let mut pending = HashMap::<Value, watch::Sender<bool>>::new();
+    let mut tasks = tokio::task::JoinSet::<(Value, Value)>::new();
+    let mut eof = false;
+    while !eof || !tasks.is_empty() {
+        let line = tokio::select! {
+            _ = abort.changed() => break,
+            Some(out) = tasks.join_next(), if !tasks.is_empty() => {
+                let (id, body) = out?;
+                if let Some(cancel) = pending.remove(&id) && !*cancel.borrow() {
+                    emit(body)?;
+                }
+                continue;
+            }
+            line = lines.recv(), if !eof => line,
+        };
+        let Some(line) = line else {
+            eof = true;
+            continue;
+        };
+        let Ok(msg) = serde_json::from_str::<Value>(&line?) else {
+            emit(
+                json!({"jsonrpc":"2.0","id":null,"error":{"code":-32700,"message":"Parse error"}}),
+            )?;
+            continue;
+        };
+        if msg["jsonrpc"] == "2.0"
+            && msg["method"] == "notifications/cancelled"
+            && msg.get("id").is_none()
+        {
+            if let Some(cancel) = pending.get(&msg["params"]["requestId"]) {
+                cancel.send_replace(true);
+            }
+            continue;
+        }
+        if version.is_none()
+            || msg["jsonrpc"] != "2.0"
+            || msg["method"] != "tools/call"
+            || msg.get("id").is_none()
+        {
+            if let Some(reply) = request(msg, &mut version) {
+                emit(reply)?;
+            }
+            continue;
+        }
+        let id = msg["id"].clone();
+        let error = |code: i64, message: String| {
+            emit(json!({"jsonrpc":"2.0","id":id,"error":{"code":code,"message":message}}))
+        };
+        if pending.contains_key(&id) || pending.len() >= 64 {
+            error(
+                -32000,
+                "duplicate ID or too many outstanding requests".into(),
+            )?;
+            continue;
+        }
+        let p = &msg["params"];
+        let action = match parse(p) {
+            Ok(a) => a,
+            Err(e) => {
+                error(-32602, e.to_string())?;
+                continue;
+            }
+        };
+        if session.is_none() {
+            session = Some(Rc::new(Session {
+                owner: Owner::current(&sel)?,
+                registry: OnceCell::new(),
+            }));
+        }
+        let state = session.as_ref().unwrap().clone();
+        let lane = match p["arguments"]["lane"].as_str() {
+            Some(name) => name.to_owned(),
+            None => state.owner.name(&sel)?,
+        };
+        let input = matches!(
+            action,
+            Action::Tap { .. } | Action::TapId { .. } | Action::Swipe { .. } | Action::Type { .. }
+        );
+        let (tx, rx) = watch::channel(false);
+        let route = if matches!(action, Action::Status | Action::Wait { .. }) {
+            format!("#{id}")
+        } else {
+            lane.clone()
+        };
+        observations.retain(|_, slot| slot.strong_count() > 0);
+        let previous = observations.remove(&lane);
+        let observation = matches!(action, Action::Observe { .. }).then(|| {
+            let slot = previous
+                .and_then(|v| v.upgrade())
+                .filter(|v| v.get().is_none())
+                .unwrap_or_default();
+            observations.insert(lane.clone(), Rc::downgrade(&slot));
+            slot
+        });
+        let work = actors.enqueue(&route, async move {
+            let call = state.call(&lane, action, rx);
+            match observation {
+                Some(slot) => slot.get_or_try_init(|| call).await.cloned(),
+                None => call.await,
+            }
+        });
+        let protocol = version.unwrap();
+        pending.insert(id.clone(), tx);
+        tasks.spawn_local(async move {
+            let out = match work {
+                Ok(response) => response.await,
+                Err(e) => Err(e),
+            };
+            let body = tool_reply(id.clone(), protocol, input, out);
+            (id, body)
+        });
     }
     Ok(())
 }

@@ -102,19 +102,6 @@ async fn input(reg: &Registry, entry: &Entry, id: &str, op: &Action) -> Result<O
         Action::Observe { since, .. } => {
             return agent::observe(&mut h, since.as_deref()).await.map(Some);
         }
-        Action::Wait {
-            identifier: Some(identifier),
-            gone,
-            enabled,
-            ..
-        } => {
-            if !gone && !enabled {
-                return h.wait_for(identifier).await.map(|_| None);
-            }
-            return agent::wait_id(&mut h, identifier, *gone)
-                .await
-                .map(|_| None);
-        }
         Action::Swipe { points, raw, .. } => {
             let [x1, y1, x2, y2] = points.as_slice() else {
                 bail!("expected four coordinates")
@@ -166,7 +153,7 @@ async fn input(reg: &Registry, entry: &Entry, id: &str, op: &Action) -> Result<O
         }
         _ => bail!("invalid input operation"),
     };
-    let changed = if let Some(before) = before.as_ref().filter(|_| verify_change) {
+    let mut changed = if let Some(before) = before.as_ref().filter(|_| verify_change) {
         Some(
             agent::verify(&mut h, before)
                 .await
@@ -176,9 +163,11 @@ async fn input(reg: &Registry, entry: &Entry, id: &str, op: &Action) -> Result<O
         None
     };
     if let Some(identifier) = expected {
-        h.wait_for(identifier)
-            .await
-            .context("tap sent, verification failed. Inspect before retrying")?;
+        changed = Some(
+            h.wait_for(identifier)
+                .await
+                .context("tap sent, verification failed. Inspect before retrying")?,
+        );
     }
     if (recording.is_some() || observe)
         && let Some(before) = before
@@ -316,7 +305,7 @@ pub(super) async fn operate(
     op: Action,
     on_error: Option<&std::path::Path>,
     abort: tokio::sync::watch::Receiver<bool>,
-) -> Result<()> {
+) -> Result<String> {
     let (mut e, _lock) = reg.find(name).await?;
     ensure!(
         e.name == name && e.owner == *owner,
@@ -328,7 +317,7 @@ pub(super) async fn operate(
         } else {
             e.delete(reg).await?;
         }
-        return Ok(());
+        return Ok(String::new());
     }
     ensure!(
         e.phase == Phase::Ready && !e.expired(),
@@ -350,10 +339,10 @@ async fn device(
     owner: &Owner,
     op: Action,
     abort: tokio::sync::watch::Receiver<bool>,
-) -> Result<()> {
+) -> Result<String> {
+    let mut output = String::new();
     if matches!(op, Action::Graph) {
-        println!("{}", semantic::graph(reg, e).await?);
-        return Ok(());
+        return Ok(semantic::graph(reg, e).await?.to_string());
     }
     let name = e.name.as_str();
     let id = reg.stage(name, "verify-device", e.ready_id()).await?;
@@ -363,19 +352,15 @@ async fn device(
             let mut helper = warm::connect(reg, e, id).await?;
             let current = semantic::compact(&e.lease, &agent::tree(&mut helper).await?);
             e.renew(reg).await?;
-            println!(
-                "{}",
-                json!({"lane":e.view(owner),"observation":current,"graph":semantic::graph(reg,e).await?})
-            );
-            return Ok(());
+            return Ok(json!({"lane":e.view(owner),"observation":current,"graph":semantic::graph(reg,e).await?}).to_string());
         }
 
         Action::Diff {
             before, tolerance, ..
-        } => println!(
-            "{}",
-            super::visual::compare(before, &screens::capture(reg, id).await?, *tolerance)?
-        ),
+        } => {
+            output = super::visual::compare(before, &screens::capture(reg, id).await?, *tolerance)?
+                .to_string()
+        }
         Action::Replay { file } => {
             let steps = agent::steps(file)?;
             for (i, step) in steps.iter().enumerate() {
@@ -388,7 +373,7 @@ async fn device(
                     })?;
                 e.renew(reg).await?;
             }
-            println!("{}", json!({"completed":steps.len()}));
+            output = json!({"completed":steps.len()}).to_string();
         }
         Action::Install { app } => {
             install(id, app).await?;
@@ -404,45 +389,44 @@ async fn device(
             }
             let mut command = vec!["launch", id, bundle];
             command.extend(args.iter().map(String::as_str));
-            println!("{}", sim(&command).await?);
+            output = sim(&command).await?;
             e.app = Some(bundle.clone());
             e.touch(reg).await?;
-            return Ok(());
+            return Ok(output);
         }
         Action::Terminate { bundle } => {
             sim(&["terminate", id, bundle]).await?;
             if e.app.as_ref() == Some(bundle) {
                 e.app = None;
                 e.touch(reg).await?;
-                return Ok(());
+                return Ok(String::new());
             }
         }
-        Action::Screenshot { output } => {
-            let path = output
+        Action::Screenshot { output: target } => {
+            let path = target
                 .clone()
                 .unwrap_or_else(|| PathBuf::from(format!("{name}-{}.png", Uuid::new_v4())));
             let data = screens::capture(reg, id).await?;
             File::create_new(&path)?.write_all(&data)?;
-            println!("{}", path.display());
+            output = path.display().to_string();
         }
         Action::Tap { .. }
         | Action::TapId { .. }
         | Action::Type { .. }
         | Action::Swipe { .. }
         | Action::Observe { .. }
-        | Action::Inspect { .. }
-        | Action::Wait { .. } => {
+        | Action::Inspect { .. } => {
             if let Some(raw) = input(reg, e, id, &op).await? {
-                println!("{raw}");
+                output = raw;
             }
         }
         _ => bail!("invalid lane command"),
     }
     e.renew(reg).await?;
     if matches!(op, Action::Renew { .. }) {
-        println!("{}", e.view(owner));
+        output = e.view(owner).to_string();
     }
-    Ok(())
+    Ok(output)
 }
 
 #[cfg(feature = "dashboard")]

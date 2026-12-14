@@ -139,13 +139,13 @@ impl Channel {
         }
     }
 
-    pub async fn serve(
+    pub async fn serve<F: Future<Output = bool>>(
         &mut self,
         mut client: TcpStream,
         port: u16,
         device: &str,
         token: [u8; 16],
-        active: impl AsyncFn() -> bool,
+        active: impl FnOnce() -> F,
     ) -> Result<()> {
         let mut packet = [0u8; 33];
         timeout(Duration::from_secs(1), client.read_exact(&mut packet)).await??;

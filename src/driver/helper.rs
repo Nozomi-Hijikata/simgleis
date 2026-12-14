@@ -146,7 +146,7 @@ impl Helper {
         self.tap(element_center(&snap, identifier)?).await
     }
 
-    pub async fn wait_for(&mut self, id: &str) -> Result<()> {
+    pub async fn wait_for(&mut self, id: &str) -> Result<Value> {
         let deadline = Instant::now() + Duration::from_secs(10);
         loop {
             let remaining = deadline.saturating_duration_since(Instant::now());
@@ -162,7 +162,11 @@ impl Helper {
                 .as_array()
                 .context("expected serve-sim AX elements")?;
             if elements.iter().any(|v| v["id"] == id) {
-                return Ok(());
+                anyhow::ensure!(
+                    snap["errors"].as_array().is_none_or(Vec::is_empty),
+                    "incomplete AX observation"
+                );
+                return Ok(snap);
             }
             sleep(
                 Duration::from_millis(250).min(deadline.saturating_duration_since(Instant::now())),

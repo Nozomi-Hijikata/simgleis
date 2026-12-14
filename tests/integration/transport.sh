@@ -2,6 +2,7 @@
 # shellcheck source=tests/support/sandbox.sh
 source "$(dirname "$0")/../support/sandbox.sh"
 start_case
+export SIMGLEIS_DAEMON=${TEST_DAEMON:-1}
 export TEST_LIVE="$repo/tests/support/transport.ts" TEST_JPEG="$TEST_ROOT/fixture.jpg"
 printf '\377\330\377\331' >"$TEST_JPEG"
 lane=primary

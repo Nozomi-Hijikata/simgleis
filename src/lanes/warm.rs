@@ -88,22 +88,36 @@ pub(super) async fn connect(reg: &Registry, entry: &Entry, id: &str) -> Result<H
     if path.try_exists()? {
         fs::remove_file(&path)?;
     }
-    let mut supervisor = Command::new(env::current_exe()?)
-        .args(["__helper", &entry.key, &entry.lease])
-        .process_group(0)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(File::create(dir.join("supervisor.log"))?)
-        .spawn()?;
-    let mut lines = BufReader::new(supervisor.stdout.take().unwrap()).lines();
-    let line = timeout(NORMAL + Duration::from_secs(3), lines.next_line())
-        .await??
-        .with_context(|| format!("input helper failed, see {}", dir.display()))?;
-    let port = line.parse::<u16>()?;
-    ensure!(port != 0 && running(&dir)?, "input helper unavailable");
-    tokio::spawn(async move {
-        let _ = supervisor.wait().await;
-    });
+    let port = if let Some(abort) = reg.shutdown.clone() {
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        let (reg, key, lease) = (reg.clone(), entry.key.clone(), entry.lease.clone());
+        tokio::spawn(async move {
+            if let Err(e) = run(reg, key, lease, abort, Some(tx)).await {
+                eprintln!("helper: {e:#}");
+            }
+        });
+        timeout(NORMAL + Duration::from_secs(3), rx)
+            .await?
+            .context("helper startup failed, see simgleis daemon logs")?
+    } else {
+        let mut supervisor = Command::new(env::current_exe()?)
+            .args(["__helper", &entry.key, &entry.lease])
+            .process_group(0)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(File::create(dir.join("supervisor.log"))?)
+            .spawn()?;
+        let mut lines = BufReader::new(supervisor.stdout.take().unwrap()).lines();
+        let line = timeout(NORMAL + Duration::from_secs(3), lines.next_line())
+            .await??
+            .with_context(|| format!("input helper failed, see {}", dir.display()))?;
+        let port = line.parse::<u16>()?;
+        ensure!(port != 0 && running(&dir)?, "input helper unavailable");
+        tokio::spawn(async move {
+            let _ = supervisor.wait().await;
+        });
+        port
+    };
     let ep: Endpoint = serde_json::from_slice(&fs::read(path)?)?;
     ensure!(
         ep.port == port && ep.device == id && ep.lease == entry.lease,
@@ -115,9 +129,17 @@ pub(super) async fn connect(reg: &Registry, entry: &Entry, id: &str) -> Result<H
 pub(crate) async fn supervise(
     key: String,
     lease: String,
-    mut abort: watch::Receiver<bool>,
+    abort: watch::Receiver<bool>,
 ) -> Result<bool> {
-    let reg = Registry::open().await?;
+    run(Registry::open().await?, key, lease, abort, None).await
+}
+async fn run(
+    reg: Registry,
+    key: String,
+    lease: String,
+    mut abort: watch::Receiver<bool>,
+    ready: Option<tokio::sync::oneshot::Sender<u16>>,
+) -> Result<bool> {
     let entry = reg.get(&key).await?.context("missing lane")?;
     let id = entry.udid.as_deref().context("missing device")?;
     let dir = reg.root.join(format!("logs-{id}"));
@@ -153,7 +175,11 @@ pub(crate) async fn supervise(
                 video: helper.video,
             },
         )?;
-        writeln!(std::io::stdout(), "{}", helper.port)?;
+        if let Some(tx) = ready {
+            let _ = tx.send(helper.port);
+        } else {
+            writeln!(std::io::stdout(), "{}", helper.port)?;
+        }
 
         loop {
             tokio::select! {

@@ -1,6 +1,8 @@
+mod actors;
 mod atomic;
 mod batch;
 mod capacity;
+mod daemon;
 #[cfg(feature = "dashboard")]
 mod dashboard;
 mod driver;
@@ -34,6 +36,11 @@ struct Cli {
 enum Action {
     /// Serve agent tools over newline-delimited JSON-RPC on stdin/stdout.
     Mcp,
+    /// Manage the shared local lane runtime.
+    Daemon {
+        #[command(subcommand)]
+        command: daemon::Command,
+    },
     /// Read embedded setup, verification and recovery guides offline.
     Guide { topic: Option<guide::Guide> },
     #[command(hide = true, name = "__helper")]
@@ -60,11 +67,15 @@ async fn dispatch(
     abort: watch::Receiver<bool>,
 ) -> Result<bool> {
     match action {
+        Action::Daemon { command } => daemon::manage(command, abort).await,
         Action::Guide { topic } => {
             guide::show(topic);
             Ok(true)
         }
-        Action::Mcp => unreachable!("stdio runs outside the async runtime"),
+        Action::Mcp => {
+            mcp::serve(selector, abort).await?;
+            Ok(true)
+        }
         Action::Supervisor { key, lease } => lanes::warm::supervise(key, lease, abort).await,
         Action::Interactive(action) => lanes::dispatch(action, selector, abort).await,
         Action::Check { plan } => {
@@ -89,19 +100,13 @@ fn main() -> ExitCode {
         }
         error.exit()
     });
-    if matches!(cli.command, Action::Mcp) {
-        return match mcp::serve(cli.selector) {
-            Ok(()) => ExitCode::SUCCESS,
-            Err(err) => {
-                eprintln!("MCP transport: {err:#}");
-                ExitCode::FAILURE
-            }
-        };
-    }
-    // Only parallel batches and HTTP servers need a worker pool. Single
+    // Parallel batches, the daemon and HTTP servers use a worker pool. Single
     // commands and per-device supervisors drive one lane at a time.
     let mut builder = match cli.command {
-        Action::Run { .. } => tokio::runtime::Builder::new_multi_thread(),
+        Action::Run { .. }
+        | Action::Daemon {
+            command: daemon::Command::Serve,
+        } => tokio::runtime::Builder::new_multi_thread(),
         #[cfg(feature = "dashboard")]
         Action::Interactive(lanes::Action::Dashboard { .. }) => {
             tokio::runtime::Builder::new_multi_thread()
@@ -109,7 +114,7 @@ fn main() -> ExitCode {
         _ => tokio::runtime::Builder::new_current_thread(),
     };
     match builder.enable_all().build() {
-        Ok(runtime) => runtime.block_on(run(cli)),
+        Ok(runtime) => tokio::task::LocalSet::new().block_on(&runtime, run(cli)),
         Err(error) => {
             eprintln!("error: could not start runtime: {error}");
             ExitCode::FAILURE

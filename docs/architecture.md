@@ -9,6 +9,8 @@ Build a single Rust CLI with Cargo. Use Tokio for asynchronous child processes, 
 | Location | Responsibility |
 | --- | --- |
 | [main.rs](../src/main.rs) | Parse the command, choose a runtime and handle shutdown. |
+| [daemon.rs](../src/daemon.rs) and [actors.rs](../src/actors.rs) | Start a registry-scoped runtime, handle local connections and schedule bounded per-lane work. |
+| [mcp.rs](../src/mcp.rs) | Validate JSON-RPC tools, correlate concurrent requests and map typed actions to results. |
 | [batch](../src/batch/) | Validate plans, schedule disposable workers and recover interrupted runs from journals. |
 | [lanes](../src/lanes/) | Own persistent devices and leases. The CLI schema and dispatch, lifecycle transitions, device operations, SQLx storage, metrics, snapshots and helper supervision each have their own module. |
 | [driver](../src/driver/) | Manage external processes, serve-sim helpers, accessibility targeting and input transport. |
@@ -16,6 +18,14 @@ Build a single Rust CLI with Cargo. Use Tokio for asynchronous child processes, 
 | [dashboard](../src/dashboard/) | Serve the console, route API calls and relay video. |
 | [capacity.rs](../src/capacity.rs) | Share admission and memory limits across batch and persistent devices. |
 | [atomic.rs](../src/atomic.rs) and [names.rs](../src/names.rs) | Write JSON atomically and validate names shared by both execution modes. |
+
+## Interactive execution
+
+CLI and MCP share typed Rust actions. MCP caches its worktree identity and schemas per process. Discovery works offline. On macOS the runtime checks the Unix peer UID and accepts one versioned, length-prefixed JSON request per connection (8 MiB limit). A startup lock coordinates clients and a lifetime lock protects socket replacement. Only connection setup retries. Linux simulator doubles use a loopback listener with two random proofs in the private registry.
+
+One runtime owns a SQLx pool and per-lane FIFO workers. Workers retire when their callers finish. The dashboard runs inside the runtime and uses the same registry, lease checks and device locks. Registry writes wake the dashboard monitor. Polling also catches direct clients and expiry. Each active helper keeps its input channel in a supervisor task. Direct clients can attach to the same endpoint or start a separate supervisor when needed.
+
+Overlapping device inventories share one lookup. Adjacent overlapping MCP observations of the same lane can share one response. Any intervening command on that lane breaks sharing. Completed reads expire immediately. A verified tap uses the matching accessibility tree for its response and graph. A later input always resolves its target against a fresh observation.
 
 ## Persistent ownership
 

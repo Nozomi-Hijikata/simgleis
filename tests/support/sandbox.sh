@@ -20,6 +20,7 @@ finish_case() {
         kill -TERM "$child" 2>/dev/null || :
         wait "$child" 2>/dev/null || :
     fi
+    if [[ -e $TEST_ROOT/state/registry-v1/runtime.sock ]]; then "$binary" daemon stop >/dev/null || :; fi
     rm -rf "${TEST_ROOT:?}"
 }
 
@@ -29,6 +30,7 @@ start_case() {
     child=''
     trap finish_case EXIT
     cd "$TEST_ROOT"
+    export SIMGLEIS_DAEMON=0
     export TEST_ROOT SIMGLEIS_HOME="$TEST_ROOT/state" SIMGLEIS_AGENT=default
     export SIMGLEIS_LANE_MB=1 SIMGLEIS_MAX_LANES=4 SIMGLEIS_RESERVE_MB=0
     export SERVE_SIM_URL=https://invalid.example PATH="$TEST_ROOT:$base_path"
