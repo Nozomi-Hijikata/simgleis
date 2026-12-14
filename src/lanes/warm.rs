@@ -202,7 +202,7 @@ async fn run(
             .map(TcpListener::local_addr)
             .transpose()?
             .map(|addr| (addr.port(), token));
-        crate::atomic::write(
+        store::atomic::write(
             &path,
             &Endpoint {
                 lease: lease.clone(),

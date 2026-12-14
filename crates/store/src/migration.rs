@@ -1,8 +1,8 @@
-use super::{Registry, database::decode};
+use super::{Database, Record, decode};
 use anyhow::{Context, Result, ensure};
 use std::fs;
 
-impl Registry {
+impl<T: Record> Database<T> {
     pub(super) async fn migrate(&self) -> Result<()> {
         let version: i64 = sqlx::query_scalar("PRAGMA user_version")
             .fetch_one(&self.db)
@@ -16,13 +16,13 @@ impl Registry {
                 continue;
             }
             let data = fs::read_to_string(&path)?;
-            let e =
+            let e: T =
                 decode(&data).with_context(|| format!("invalid registry {}", path.display()))?;
             ensure!(
-                path == self.root.join(format!("{}.json", e.key)),
+                path == self.root.join(format!("{}.json", e.key())),
                 "invalid registry key"
             );
-            locks.push(e.lock(self)?);
+            locks.push(e.lock_file(&self.root)?);
             legacy.push((path, e));
         }
         if version == 0 {
@@ -32,7 +32,7 @@ impl Registry {
                 .await?;
             for (_, entry) in &legacy {
                 sqlx::query("INSERT INTO lanes(key,record) VALUES (?,?)")
-                    .bind(&entry.key)
+                    .bind(entry.key())
                     .bind(serde_json::to_string(entry)?)
                     .execute(&mut *tx)
                     .await?;
@@ -43,7 +43,7 @@ impl Registry {
         // Only archive exact matches. Never import stale state over a newer row.
         for (path, e) in legacy {
             let current = self
-                .get(&e.key)
+                .get(e.key())
                 .await?
                 .context("unexpected legacy record, stop older simgleis versions")?;
             ensure!(
@@ -53,7 +53,7 @@ impl Registry {
             );
             let archive = self.root.join("legacy");
             fs::create_dir_all(&archive)?;
-            let backup = archive.join(format!("{}.json", e.key));
+            let backup = archive.join(format!("{}.json", e.key()));
             ensure!(!backup.try_exists()?, "legacy backup already exists");
             fs::rename(path, backup)?;
         }

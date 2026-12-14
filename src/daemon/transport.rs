@@ -41,7 +41,7 @@ mod doubles {
             let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await?;
             let client = *uuid::Uuid::new_v4().as_bytes();
             let server = *uuid::Uuid::new_v4().as_bytes();
-            crate::atomic::write(path, &(listener.local_addr()?.port(), client, server))?;
+            store::atomic::write(path, &(listener.local_addr()?.port(), client, server))?;
             Ok(Self(listener, client, server))
         }
         pub async fn accept(&self) -> io::Result<(Stream, (Key, Key))> {

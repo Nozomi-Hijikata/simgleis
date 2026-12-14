@@ -1,4 +1,3 @@
-use crate::atomic::write;
 use anyhow::{Context, Result, bail, ensure};
 use protocol::valid_name;
 use serde::{Deserialize, Serialize};
@@ -8,6 +7,7 @@ use std::{
     fs::{self, File},
     path::{Path, PathBuf},
 };
+use store::atomic::write;
 use uuid::Uuid;
 
 #[derive(Serialize, Deserialize)]

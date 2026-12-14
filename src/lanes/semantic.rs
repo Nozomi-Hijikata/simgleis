@@ -140,12 +140,12 @@ async fn prepare(reg: &Registry) -> Result<()> {
             action TEXT NOT NULL, destination TEXT NOT NULL
          )",
             )
-            .execute(&reg.db)
+            .execute(reg.store.pool())
             .await?;
             sqlx::query(
                 "CREATE INDEX IF NOT EXISTS transitions_lane ON transitions(device_key,generation)",
             )
-            .execute(&reg.db)
+            .execute(reg.store.pool())
             .await?;
             Ok::<_, sqlx::Error>(())
         })
@@ -160,7 +160,7 @@ pub(super) async fn record(
     destination: &str,
 ) -> Result<()> {
     prepare(reg).await?;
-    let mut tx = reg.db.begin().await?;
+    let mut tx = reg.store.pool().begin().await?;
     let id = sqlx::query(
         "INSERT INTO transitions(device_key,generation,source,action,destination)
          VALUES (?,?,?,?,?)",
@@ -191,7 +191,7 @@ pub(super) async fn graph(reg: &Registry, e: &Entry) -> Result<Value> {
     )
     .bind(&e.key)
     .bind(&e.lease)
-    .fetch_all(&reg.db)
+    .fetch_all(reg.store.pool())
     .await?;
     let edges = rows
         .into_iter()

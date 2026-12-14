@@ -17,7 +17,7 @@ Build a single Rust CLI with Cargo. Use Tokio for asynchronous child processes, 
 | [protocol.rs](../crates/protocol/src/lib.rs) | Define dashboard requests, input commands and catalog types shared with TypeScript. |
 | [dashboard](../src/dashboard/) | Serve the console, route API calls and relay video. |
 | [capacity.rs](../src/capacity.rs) | Share admission and memory limits across batch and persistent devices. |
-| [atomic.rs](../src/atomic.rs) and [names.rs](../crates/protocol/src/lib.rs) | Write JSON atomically and validate names shared by both execution modes. |
+| [atomic.rs](../crates/store/src/atomic.rs) and [protocol](../crates/protocol/src/lib.rs) | Write JSON atomically and validate names shared by both execution modes. |
 
 ## Interactive execution
 

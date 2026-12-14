@@ -9,7 +9,7 @@ mod feed;
 mod history;
 mod lifecycle;
 mod metrics;
-mod migration;
+
 mod operations;
 mod screens;
 mod semantic;
@@ -91,14 +91,14 @@ impl OwnerExt for Owner {
 #[derive(Clone)]
 pub struct Registry {
     pub root: PathBuf,
-    db: sqlx::SqlitePool,
+    store: store::Database<Entry>,
     pub(crate) limits: Option<crate::capacity::Limits>,
     pub(crate) recording: bool,
     pub(crate) shutdown: Option<tokio::sync::watch::Receiver<bool>>,
-    events: tokio::sync::broadcast::Sender<Option<String>>,
+
     feeds: feed::Feeds,
     graph_ready: std::sync::Arc<tokio::sync::OnceCell<()>>,
-    monitoring: std::sync::Arc<std::sync::Once>,
+
     local: warm::Sessions,
     pub(crate) actors: crate::actors::Actors,
 }
@@ -189,7 +189,7 @@ pub struct Entry {
 }
 impl Entry {
     fn lock(&self, reg: &Registry) -> Result<File> {
-        lock(&reg.root.join(format!("{}.lock", self.key)))
+        store::Record::lock_file(self, &reg.root)
     }
     fn sim_name(&self) -> String {
         format!("simgleis-live-{}", self.key)
