@@ -27,7 +27,7 @@ export default defineConfig({
     },
   },
   build: {
-    outDir: "../src/dashboard/dist",
+    outDir: "../crates/dashboard/src/dist",
     emptyOutDir: true,
     license: { fileName: "licenses.md" },
     rollupOptions: {

@@ -11,7 +11,10 @@ repository = "https://github.com/Nozomi-Hijikata/simgleis"
 
 [workspace.dependencies]
 batch = { path = "crates/batch", default-features = false }
+daemon = { path = "crates/daemon", default-features = false }
+dashboard = { path = "crates/dashboard", default-features = false }
 driver = { path = "crates/driver", default-features = false }
+mcp = { path = "crates/mcp", default-features = false }
 protocol = { path = "crates/protocol", default-features = false }
 runtime = { path = "crates/runtime", default-features = false }
 serve-sim = { path = "crates/serve-sim", default-features = false }
@@ -37,42 +40,6 @@ sqlx = { version = "0.8.6", default-features = false, features = ["sqlite", "run
 png = "0.18.0"
 sha2 = "0.10.9"
 ts-rs = { version="11", features=["no-serde-warnings"] }
-
-[package]
-name = "simgleis"
-version.workspace = true
-edition.workspace = true
-rust-version.workspace = true
-license.workspace = true
-repository.workspace = true
-description = "Run independent iOS Simulator workflows in parallel on one Mac"
-
-[features]
-default = ["dashboard"]
-dashboard = ["dep:axum", "dep:flate2", "runtime/dashboard"]
-
-[dependencies]
-anyhow.workspace = true
-axum = { workspace = true, optional = true }
-batch.workspace = true
-clap.workspace = true
-driver.workspace = true
-flate2 = { workspace = true, optional = true }
-libc.workspace = true
-protocol.workspace = true
-runtime.workspace = true
-serde.workspace = true
-serde_json.workspace = true
-store.workspace = true
-tokio.workspace = true
-uuid.workspace = true
-visual.workspace = true
-
-[dev-dependencies]
-png.workspace = true
-
-[build-dependencies]
-flate2 = { workspace = true, optional = true }
 
 [profile.release]
 strip = "symbols"

@@ -1,0 +1,32 @@
+[package]
+name = "simgleis"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Run independent iOS Simulator workflows in parallel on one Mac"
+
+[features]
+default = ["dashboard"]
+dashboard = ["dep:dashboard", "daemon/dashboard", "dashboard/dashboard"]
+
+[dependencies]
+anyhow.workspace = true
+batch.workspace = true
+clap.workspace = true
+daemon.workspace = true
+dashboard = { workspace = true, optional = true }
+mcp.workspace = true
+runtime.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+visual.workspace = true
+
+[dev-dependencies]
+png.workspace = true
+uuid.workspace = true
+
+[[test]]
+name = "integration"
+path = "../../tests/integration.rs"

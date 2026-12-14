@@ -24,10 +24,10 @@ impl Guide {
 
     pub fn text(self) -> &'static str {
         match self {
-            Self::Start => include_str!("../docs/guides/start.md"),
-            Self::Observe => include_str!("../docs/guides/observe.md"),
-            Self::Verify => include_str!("../docs/guides/verify.md"),
-            Self::Recover => include_str!("../docs/guides/recover.md"),
+            Self::Start => include_str!("../../../docs/guides/start.md"),
+            Self::Observe => include_str!("../../../docs/guides/observe.md"),
+            Self::Verify => include_str!("../../../docs/guides/verify.md"),
+            Self::Recover => include_str!("../../../docs/guides/recover.md"),
         }
     }
 

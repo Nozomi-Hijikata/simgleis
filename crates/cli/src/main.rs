@@ -1,13 +1,7 @@
 mod interactive;
 use runtime::{failure, lanes};
 
-mod daemon;
-#[cfg(feature = "dashboard")]
-mod dashboard;
-
-mod guide;
-
-mod mcp;
+use mcp::guide;
 
 use anyhow::Result;
 use batch::Plan;

@@ -1,3 +1,4 @@
+#![cfg(feature = "dashboard")]
 mod api;
 mod assets;
 mod control;
