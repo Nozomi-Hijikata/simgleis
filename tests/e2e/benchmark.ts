@@ -1,8 +1,17 @@
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { unlinkSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { chromium } from "playwright";
 
+const samples = Number(process.env.BENCH_SAMPLES ?? 5);
+const seconds = Number(process.env.BENCH_SECONDS ?? 0);
+assert(Number.isInteger(samples) && samples >= 1 && samples <= 999);
+assert(Number.isInteger(seconds) && seconds >= 0 && seconds <= 86400);
+const summary = (values: number[]) => ({
+  p50: percentile(values, 0.5),
+  p95: percentile(values, 0.95),
+  p99: percentile(values, 0.99),
+});
 const count = Number(process.argv[2]);
 const pid = process.env.BENCH_PID!;
 function switches() {
@@ -65,6 +74,25 @@ try {
       frames++;
     });
   });
+  const chrome = await browser.newBrowserCDPSession();
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Performance.enable");
+  async function sample() {
+    const { processInfo } = await chrome.send("SystemInfo.getProcessInfo");
+    const rendererCpuSeconds = processInfo
+      .filter((p) => p.type === "renderer")
+      .reduce((sum, p) => sum + p.cpuTime, 0);
+    const { metrics: values } = await cdp.send("Performance.getMetrics");
+    const m = Object.fromEntries(values.map((v) => [v.name, v.value]));
+    return {
+      elapsedMs: Math.round(performance.now() - start),
+      ...metrics(),
+      rendererCpuSeconds,
+      rendererTaskSeconds: m.TaskDuration,
+      heapBytes: m.JSHeapUsedSize,
+      frames,
+    };
+  }
   const start = performance.now();
   await page.goto(readFileSync("server.log", "utf8").trim());
   if (count === 1) await page.click("#grid");
@@ -104,11 +132,20 @@ try {
   await ready();
   const allFramesMs = performance.now() - live;
   const initial = opened;
+  const streamStart = await sample();
   const at = performance.now(),
     before = frames;
   await page.waitForTimeout(2000);
   const fps = ((frames - before) * 1000) / (performance.now() - at) / count;
-  const streaming = metrics();
+  const streamEnd = await sample();
+  const streaming = {
+    ...metrics(),
+    rendererCpuPercent:
+      ((streamEnd.rendererCpuSeconds - streamStart.rendererCpuSeconds) *
+        100000) /
+      (streamEnd.elapsedMs - streamStart.elapsedMs),
+    heapBytes: streamEnd.heapBytes,
+  };
   await page.click("#refresh");
   await ready();
   await page.locator(".preview").first().click();
@@ -121,37 +158,70 @@ try {
     for (const box of await page.locator(".tile input").all())
       await box.check();
   }
-  await page.click("#gridTap");
-  const tap = performance.now();
-  await page.locator(".tile img").first().click();
-  const ack = page
-    .waitForFunction(
-      (n) =>
-        (
-          document
-            .querySelector(".group-input [role=status]")
-            ?.textContent?.match(/· Sent/g) || []
-        ).length === n,
-      count,
-    )
-    .then(() => performance.now() - tap);
-  const paint = page
-    .waitForFunction((n) => {
-      const c = document.createElement("canvas").getContext("2d")!;
-      const imgs = [
-        ...document.querySelectorAll<HTMLImageElement>(".tile img"),
-      ];
-      return (
-        imgs.length === n &&
-        imgs.every((img) => {
-          if (!img.naturalWidth) return false;
-          c.drawImage(img, 0, 0, 1, 1);
-          return c.getImageData(0, 0, 1, 1).data[0] < 32;
-        })
-      );
-    }, count)
-    .then(() => performance.now() - tap);
-  const [allAckMs, allChangedMs] = await Promise.all([ack, paint]);
+  const trend = [await sample()];
+  const end = performance.now() + seconds * 1000;
+  while (performance.now() < end) {
+    await page.waitForTimeout(Math.min(30000, end - performance.now()));
+    await ready();
+    const point = await sample();
+    assert(point.frames > trend.at(-1)!.frames, "video stalled");
+    trend.push(point);
+    writeFileSync(
+      process.env.BENCH_REPORT + "/trend.json",
+      JSON.stringify(trend),
+    );
+  }
+  const acknowledgments: number[] = [],
+    changes: number[] = [];
+  for (let i = 0; i < samples; i++) {
+    await page.click("#gridTap");
+    const tap = performance.now();
+    await page.locator(".tile img").first().click();
+    const ack = page
+      .waitForFunction(
+        (n) =>
+          (
+            document
+              .querySelector(".group-input [role=status]")
+              ?.textContent?.match(/· Sent/g) || []
+          ).length === n,
+        count,
+      )
+      .then(() => performance.now() - tap);
+    const paint = page
+      .waitForFunction(
+        ([n, black]) => {
+          const c = document.createElement("canvas").getContext("2d")!;
+          const imgs = [
+            ...document.querySelectorAll<HTMLImageElement>(".tile img"),
+          ];
+          return (
+            imgs.length === n &&
+            imgs.every((img) => {
+              if (!img.naturalWidth) return false;
+              c.drawImage(img, 0, 0, 1, 1);
+              return c.getImageData(0, 0, 1, 1).data[0] < 32 === black;
+            })
+          );
+        },
+        [count, i % 2 === 0] as const,
+      )
+      .then(() => performance.now() - tap);
+    const [allAckMs, allChangedMs] = await Promise.all([ack, paint]);
+    acknowledgments.push(allAckMs);
+    changes.push(allChangedMs);
+  }
+  writeFileSync("disconnect", "");
+  await page.waitForFunction(
+    () =>
+      ![...document.querySelectorAll(".tile time")].some(
+        (t) => t.textContent === "Live",
+      ),
+  );
+  const recoveryStart = performance.now();
+  unlinkSync("disconnect");
+  await ready();
+  const recoveryMs = performance.now() - recoveryStart;
   const report = {
     backend: "mock",
     revision: process.env.BENCH_REVISION,
@@ -166,8 +236,15 @@ try {
     receivedAgeP95Ms: percentile(age, 0.95),
     startupRetries: initial - count,
     reopens,
-    allAckMs,
-    allChangedMs,
+    samples,
+    seconds,
+    trend,
+    recoveryMs,
+    allAckMs: percentile(acknowledgments, 0.5),
+    allChangedMs: percentile(changes, 0.5),
+    ackMs: summary(acknowledgments),
+    changedMs: summary(changes),
+    raw: { acknowledgments, changes },
     idle,
     streaming,
   };

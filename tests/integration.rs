@@ -49,6 +49,10 @@ suite!(
     helper_port_retry,
     idle_helper_expires,
     verified_tap,
+    agent_session,
+    recording_safety,
+    observe_change,
+    renew_watch,
     element_tap,
 );
 

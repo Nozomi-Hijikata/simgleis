@@ -1,6 +1,6 @@
 #[cfg(feature = "dashboard")]
 use super::Screens;
-use super::{Action, Entry, Owner, Phase, Registry, screens, warm};
+use super::{Action, Entry, Owner, Phase, Registry, agent, screens, warm};
 use crate::driver::{NORMAL, sim};
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Value, json};
@@ -29,12 +29,23 @@ async fn input(reg: &Registry, entry: &Entry, id: &str, op: &Action) -> Result<O
     let mut h = reg
         .stage(&entry.name, "connect-helper", warm::connect(reg, entry, id))
         .await?;
+    let recording = agent::Recording::open(op)?;
+    let verify_change = matches!(
+        op,
+        Action::Tap { wait: true, .. } | Action::TapId { wait: true, .. }
+    );
+    let before = if recording.is_some() || verify_change {
+        Some(agent::tree(&mut h).await?)
+    } else {
+        None
+    };
     let expected = match op {
         Action::Tap {
             x,
             y,
             wait_for,
             raw,
+            ..
         } => {
             reg.stage(&entry.name, "dispatch-tap", h.tap_point([*x, *y], *raw))
                 .await?;
@@ -43,6 +54,7 @@ async fn input(reg: &Registry, entry: &Entry, id: &str, op: &Action) -> Result<O
         Action::TapId {
             identifier,
             wait_for,
+            ..
         } => {
             h.tap_id(identifier).await?;
             wait_for
@@ -61,13 +73,39 @@ async fn input(reg: &Registry, entry: &Entry, id: &str, op: &Action) -> Result<O
                 json!({"screen":snapshot["screen"],"elements":snapshot["elements"]}).to_string(),
             ));
         }
-        Action::Wait { identifier } => return h.wait_for(identifier).await.map(|_| None),
+        Action::Observe { since } => {
+            return agent::observe(&mut h, since.as_deref()).await.map(Some);
+        }
+        Action::Wait {
+            identifier: Some(identifier),
+            ..
+        } => return h.wait_for(identifier).await.map(|_| None),
         _ => bail!("invalid input operation"),
+    };
+    let changed = if let Some(before) = before.as_ref().filter(|_| verify_change) {
+        Some(
+            agent::verify(&mut h, before)
+                .await
+                .context("tap sent, AX verification failed. Inspect before retrying")?,
+        )
+    } else {
+        None
     };
     if let Some(identifier) = expected {
         h.wait_for(identifier)
             .await
             .context("tap sent, verification failed. Inspect before retrying")?;
+    }
+    if let (Some(recording), Some(before)) = (recording, before) {
+        let after = match changed {
+            Some(v) => v,
+            None => agent::tree(&mut h)
+                .await
+                .context("tap sent, recording snapshot failed. Do not retry")?,
+        };
+        recording
+            .append(&before, &after)
+            .context("tap sent, could not save recording. Do not retry")?;
     }
     Ok(None)
 }
@@ -214,7 +252,14 @@ pub async fn web_action(
     Ok(result.unwrap_or_else(|| "{}".into()).into_bytes())
 }
 
-pub(super) async fn operate(reg: &Registry, owner: &Owner, name: &str, op: Action) -> Result<()> {
+pub(super) async fn operate(
+    reg: &Registry,
+    owner: &Owner,
+    name: &str,
+    op: Action,
+    on_error: Option<&std::path::Path>,
+    abort: tokio::sync::watch::Receiver<bool>,
+) -> Result<()> {
     let (mut e, _lock) = reg.find(name).await?;
     ensure!(
         e.name == name && e.owner == *owner,
@@ -232,9 +277,41 @@ pub(super) async fn operate(reg: &Registry, owner: &Owner, name: &str, op: Actio
         e.phase == Phase::Ready && !e.expired(),
         "lease expired or unavailable. Run up"
     );
+    let operation = op.label().unwrap_or("device");
+    let result = device(reg, &mut e, owner, op, abort).await;
+    if let (Some(path), Err(error)) = (on_error, &result)
+        && let Err(err) = agent::diagnostics(reg, &e, path, operation, error).await
+    {
+        eprintln!("warning: could not save all diagnostics: {err:#}");
+    }
+    result
+}
+
+async fn device(
+    reg: &Registry,
+    e: &mut Entry,
+    owner: &Owner,
+    op: Action,
+    abort: tokio::sync::watch::Receiver<bool>,
+) -> Result<()> {
+    let name = e.name.as_str();
     let id = reg.stage(name, "verify-device", e.ready_id()).await?;
     match &op {
-        Action::Renew => {}
+        Action::Renew { .. } => {}
+        Action::Replay { file } => {
+            let steps = agent::steps(file)?;
+            for (i, step) in steps.iter().enumerate() {
+                ensure!(!*abort.borrow(), "replay interrupted");
+                ensure!(!e.expired(), "lease expired during replay");
+                input(reg, e, e.udid.as_deref().context("missing device")?, step)
+                    .await
+                    .with_context(|| {
+                        format!("replay stopped at step {}. Inspect before retrying", i + 1)
+                    })?;
+                e.renew(reg).await?;
+            }
+            println!("{}", json!({"completed":steps.len()}));
+        }
         Action::Install { app } => {
             install(id, app).await?;
         }
@@ -264,16 +341,17 @@ pub(super) async fn operate(reg: &Registry, owner: &Owner, name: &str, op: Actio
         }
         Action::Tap { .. }
         | Action::TapId { .. }
+        | Action::Observe { .. }
         | Action::Inspect { .. }
         | Action::Wait { .. } => {
-            if let Some(raw) = input(reg, &e, id, &op).await? {
+            if let Some(raw) = input(reg, e, id, &op).await? {
                 println!("{raw}");
             }
         }
         _ => bail!("invalid lane command"),
     }
     e.renew(reg).await?;
-    if matches!(op, Action::Renew) {
+    if matches!(op, Action::Renew { .. }) {
         println!("{}", e.view(owner));
     }
     Ok(())

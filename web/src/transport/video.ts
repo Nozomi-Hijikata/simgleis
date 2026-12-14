@@ -14,7 +14,9 @@ function stream(
     timer: number | undefined,
     next: number | undefined,
     failures = 0;
+  let wake: (() => void) | undefined;
   function close() {
+    wake = undefined;
     clearTimeout(timer);
     clearTimeout(next);
     const old = socket;
@@ -33,7 +35,8 @@ function stream(
       close();
       const retry = failures < 3;
       disconnected(retry);
-      if (retry) timer = window.setTimeout(connect, 500 * 2 ** failures++);
+      const delay = retry ? 500 * 2 ** failures++ : 15000;
+      timer = window.setTimeout(connect, delay * (0.8 + Math.random() * 0.4));
     }
     function watch() {
       clearTimeout(timer);
@@ -77,17 +80,26 @@ function stream(
       display(image, url, fps);
       watch();
       const request = () => {
+        wake = undefined;
         if (socket === ws && ws.readyState === WebSocket.OPEN) ws.send("next");
       };
       const delay = interval() - (now - start);
-      if (delay > 0) next = window.setTimeout(request, delay);
-      else request();
+      if (delay > 0) {
+        wake = request;
+        next = window.setTimeout(request, delay);
+      } else request();
     };
   }
   connect();
-  return () => {
-    active = false;
-    close();
+  return {
+    stop() {
+      active = false;
+      close();
+    },
+    boost() {
+      clearTimeout(next);
+      wake?.();
+    },
   };
 }
 
@@ -102,11 +114,21 @@ type Feed = {
   stop: () => void;
   timer?: number;
   failed: boolean;
+  received: number;
+  boostUntil: number;
+  boost: () => void;
 };
 const feeds = new Map<string, Feed>();
 export function hasVideo(lease: string) {
   const feed = feeds.get(lease);
-  return Boolean(feed?.listeners.size && feed.last);
+  return Boolean(feed?.listeners.size && feed.last && performance.now() - feed.received < 2000);
+}
+export function prioritize(lease: string) {
+  const feed = feeds.get(lease);
+  if (feed) {
+    feed.boostUntil = performance.now() + 500;
+    feed.boost();
+  }
 }
 function clear(feed: Feed) {
   if (feed.last) URL.revokeObjectURL(feed.last[1]);
@@ -119,10 +141,19 @@ function close(key: string, feed: Feed) {
   feeds.delete(key);
 }
 function start(lane: Pick<Lane, "name" | "lease">) {
-  const feed: Feed = { listeners: new Set(), failed: false, stop: () => {} };
-  feed.stop = stream(
+  const feed: Feed = {
+    listeners: new Set(),
+    failed: false,
+    received: 0,
+    boostUntil: 0,
+    boost: () => {},
+    stop: () => {},
+  };
+  const connection = stream(
     lane,
     (image, url, fps) => {
+      feed.received = performance.now();
+      feed.failed = false;
       const old = feed.last;
       feed.last = [image, url, fps];
       for (const l of feed.listeners) l.display(image, url, fps);
@@ -137,10 +168,18 @@ function start(lane: Pick<Lane, "name" | "lease">) {
       if (!feed.listeners.size) return 500;
       const min = Math.min(...Array.from(feed.listeners, (l) => l.interval));
       // Bound total grid decode work while preserving full rate in Detail.
-      return min === 0 ? 0 : Math.max(min, (1000 * feeds.size) / 96);
+      if (min === 0) return 0;
+      const now = performance.now();
+      let weight = 0;
+      for (const f of feeds.values()) {
+        if (f.listeners.size) weight += now < f.boostUntil ? 3 : 1;
+      }
+      return now < feed.boostUntil
+        ? Math.max(1000 / 30, (1000 * weight) / (3 * 96))
+        : Math.max(min, (1000 * weight) / 96);
     },
   );
-  return feed;
+  return Object.assign(feed, connection);
 }
 
 export function subscribe(

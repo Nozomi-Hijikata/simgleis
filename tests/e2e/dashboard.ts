@@ -227,9 +227,26 @@ try {
   await page.waitForSelector("#fps");
   assert.match((await page.textContent("#fps")) ?? "", /^\d+ fps$/);
   if (await page.getByRole("button", { name: "Record", exact: true }).count()) {
+    // A timeslice is a minimum. Loaded browsers can deliver the first
+    // chunk much later. Observe the native recorder without replacing it.
+    await page.evaluate(() => {
+      const start = MediaRecorder.prototype.start;
+      MediaRecorder.prototype.start = function (
+        this: MediaRecorder,
+        timeslice?: number,
+      ) {
+        MediaRecorder.prototype.start = start;
+        this.addEventListener("dataavailable", (event) => {
+          if (event.data.size)
+            document.documentElement.dataset.recorded = "true";
+        });
+        start.call(this, timeslice);
+      };
+    });
     await page.getByRole("button", { name: "Record", exact: true }).click();
-    // Record past the first MediaRecorder chunk boundary.
-    await page.waitForTimeout(1100);
+    await page.waitForFunction(
+      () => document.documentElement.dataset.recorded === "true",
+    );
     const [clip] = await Promise.all([
       page.waitForEvent("download"),
       page.getByRole("button", { name: "Stop recording" }).click(),

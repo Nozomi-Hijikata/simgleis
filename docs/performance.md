@@ -54,7 +54,7 @@ just profile-report build/profile.EXAMPLE
 | macOS | Samply writes `profile.json.gz` | `samply load` |
 | Linux | perf records user CPU time with DWARF call stacks in `perf.data` | `perf report --stdio` |
 
-The profiling build keeps debug information with release optimizations. Set `SIMGLEIS_PROFILE_HZ` to override the default 997 Hz. Pass a CLI command to record that invocation, or use `bench` to profile the benchmark harness including setup and cleanup. The command runs normally, including any simulator changes it requests. Stop the dashboard with Ctrl-C after reproducing the issue. Existing supervisors and browser processes are outside that recording.
+The profiling build retains debug information and symbols with release optimizations. Set `SIMGLEIS_PROFILE_HZ` to override the default 997 Hz. Pass a CLI command to record that invocation, or use `bench` to profile the benchmark harness including setup and cleanup. The command runs normally, including any simulator changes it requests. Stop the dashboard with Ctrl-C after reproducing the issue. Existing supervisors and browser processes are outside that recording.
 
 A restricted Linux kernel may return an empty recording even if perf exits successfully. The recipe checks for samples and fails in this case. Use a host with profiling permissions or continue with `just bench` and the JSON traces. Compare profiled runs separately because sampling changes the workload.
 
@@ -83,9 +83,22 @@ Run `just bench-dashboard 8` from the checkout. Set `CHROMIUM` to an installed C
 
 - Startup measures navigation through the last tile's snapshot. First and all frame times start at Live selection. Startup retries and reconnects during a quick Grid–Detail round trip are reported separately.
 - FPS counts received frames per tile over two seconds. Sequence gaps count skipped mock JPEGs, including deliberate backpressure. Frame age is measured at Playwright receipt using the synthetic producer timestamp.
-- One synchronized center tap changes white screens to black. ACK time ends when all replies appear in the UI. Change time ends when every image yields the changed pixel in a canvas read. Both include browser automation overhead. These are synthetic results and do not measure native display presentation.
+- Five synchronized center taps alternate the screens between white and black. Set BENCH_SAMPLES to choose 1–999 taps. The report includes raw samples and nearest-rank p50, p95 and p99. Use at least 100 samples to study the tail. ACK time ends when all replies appear in the UI. Change time ends when every image yields the changed pixel in a canvas read. Both include browser automation overhead. These are synthetic results and do not measure native display presentation.
 - CPU and RSS sample the server via ps. CPU averaging depends on the OS. Linux also reports voluntary context switches across server threads during a one-second idle window when procfs is available. This is a scheduling proxy, not a hardware wakeup count.
 
 Run `just bench-input 2 12` to exercise 40, 25, 16 and 8 ms touch durations with fresh helpers. `SIMGLEIS_TAP_MS` accepts integer values from 8 to 100 for the direct touch transport. The helper inherits this setting on startup. The default remains 40 ms. Compare recognition rates on native apps before shortening it. Each CLI report includes the hold duration. Failed mock benchmarks retain helper logs alongside the report directory.
 
 Run `just bench-size` to compare release executables for the same target. The last build uses the default dashboard feature. Run `cargo test --locked --no-default-features` to exercise the CLI-only configuration.
+
+### Compare dashboard workloads
+
+| Recipe | Measurement |
+| --- | --- |
+| `just bench-scale 20` | Repeat the dashboard scenario with 1, 2, 4, 8 and 16 mock devices, 20 taps each. |
+| `just bench-soak 8 1800` | Stream for 30 minutes. Save RSS, renderer CPU time, JS heap and frame counts every 30 seconds in `trend.json`. |
+| `just bench-decode` | Compare image decode and draw with a worker transferring ImageBitmaps. Alternate 50 measured samples per path after warmup on a synthetic 1170 × 2532 JPEG. |
+| `just bench-build` | Build four fresh targets (strip debug info, strip all symbols, add ThinLTO, then use a single codegen unit) and save profile, elapsed seconds and executable bytes in `build/profiles.*/results.tsv`. |
+
+Recovery starts when the simulated outage ends and finishes when all tiles report Live. The streaming CPU percentage uses Chromium renderer CPU time over the sampling window and can exceed 100% across cores. The JS heap excludes native image buffers. Sequence gaps include intentional pacing. Compare runs on the same host with the same browser. Use `just bench` on macOS for native CLI measurements.
+
+Release builds strip symbols and use ThinLTO with a single code generation unit. The decode comparison is an isolated experiment. The dashboard still uses image elements for pointer coordinates, capture and accessibility.

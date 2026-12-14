@@ -1,5 +1,6 @@
 //! Persistent simulators. The catalog lock covers admission and lookup, never device I/O.
 //! A separate lock per device serializes commands, recycling and lease transitions.
+mod agent;
 mod cli;
 mod database;
 mod dispatch;

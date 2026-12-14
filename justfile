@@ -169,3 +169,19 @@ bench-size: web-size
     wc -c < "${CARGO_TARGET_DIR:-target}/release/simgleis" | awk '{print "CLI-only bytes", $1}'
     cargo build --locked --release
     wc -c < "${CARGO_TARGET_DIR:-target}/release/simgleis" | awk '{print "Default bytes", $1}'
+
+# Sample the browser and mock helpers at each concurrency level.
+bench-scale samples="20":
+    for count in 1 2 4 8 16; do BENCH_SAMPLES={{quote(samples)}} bash scripts/bench-dashboard.sh "$count"; done
+
+# Persist a time series every 30 seconds during sustained video.
+bench-soak devices="8" seconds="1800":
+    BENCH_SECONDS={{quote(seconds)}} bash scripts/bench-dashboard.sh {{quote(devices)}}
+
+# Compare release build time and binary size with separate compilation profiles.
+bench-build:
+    bash scripts/bench-build.sh
+
+# Compare HTML image decoding with a worker and transferable bitmaps.
+bench-decode:
+    bun tests/e2e/decode.ts

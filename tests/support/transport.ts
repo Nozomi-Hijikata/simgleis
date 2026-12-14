@@ -66,7 +66,7 @@ new WebSocketServer({ server, path: path + "/ws" }).on("connection", (ws) => {
     assert(Math.abs(x - 0.5) < 0.01 && Math.abs(y - 0.5) < 0.01);
     begin = !begin;
     if (type === "end") {
-      tapped = true;
+      tapped = process.env.TEST_AFTER ? !tapped : true;
       event("tap");
       writeFileSync("devices/" + device + "/tap", "");
       if (existsSync("drop")) return ws.terminate();

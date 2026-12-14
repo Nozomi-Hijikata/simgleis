@@ -76,3 +76,19 @@ test("reject missing acknowledgements without retry", async () => {
   expect(socket.sends.filter((s) => s.includes("input.tap"))).toHaveLength(1);
   stop();
 });
+test.each([true, false])(
+  "reserve a heartbeat alongside 16 commands (ping first %s)",
+  async (first) => {
+    const { control, socket, stop } = setup();
+    const ping = () => control.send({ method: "session.ping", params: {} });
+    const early = first ? ping() : null;
+    const commands = Array.from({ length: 16 }, (_, i) =>
+      control.send({ ...tap, params: { ...tap.params, lane: String(i) } }),
+    );
+    const heartbeat = early ?? ping();
+    await expect(control.send(tap)).rejects.toThrow("Nothing sent");
+    for (let id = 17; id > 0; id--) socket.receive({ id, result: {} });
+    await Promise.all([heartbeat, ...commands]);
+    stop();
+  },
+);

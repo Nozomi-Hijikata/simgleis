@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Lane } from "@/generated/protocol";
 import { control } from "@/transport/control";
-import { hasVideo } from "@/transport/video";
+import { hasVideo, prioritize } from "@/transport/video";
 
 export function useGridInput(lanes: Lane[], marked: string[], enabled: boolean, refresh: number) {
   const [armedFor, arm] = useState("");
@@ -33,17 +33,19 @@ export function useGridInput(lanes: Lane[], marked: string[], enabled: boolean, 
     const targets = selected.length ? selected : [source];
     if (!targets.includes(source)) return;
     if (targets.some((l) => !hasVideo(l.lease))) {
-      report("All selected devices must have a visible live frame. Nothing sent.");
+      report("All selected devices must have a fresh live frame. Nothing sent.");
       return;
     }
     setSending(true);
     const replies = await Promise.allSettled(
-      targets.map((l) =>
-        control.send({
+      targets.map(async (l) => {
+        await control.send({
           method: "input.tap",
           params: { lane: l.name, lease: l.lease, x, y, raw: true },
-        }),
-      ),
+        });
+        // Keep input ahead of video and never accelerate an unconfirmed tap.
+        prioritize(l.lease);
+      }),
     );
     report(
       replies

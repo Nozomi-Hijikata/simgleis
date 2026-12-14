@@ -8,6 +8,7 @@ export class Control {
   private socket?: WebSocket;
   private seq = 0;
   private pending = new Map<number, Pending>();
+  private ping?: number;
   private ready = false;
   start(connection: (online: boolean) => void, refresh: () => void) {
     let retry: number | undefined,
@@ -17,7 +18,8 @@ export class Control {
       this.socket = ws;
       const deadline = window.setTimeout(() => ws.close(), 5000);
       const heartbeat = window.setInterval(() => {
-        if (this.ready) this.send({ method: "session.ping", params: {} }).catch(() => ws.close());
+        if (ws === this.socket && this.ready)
+          this.send({ method: "session.ping", params: {} }).catch(() => ws.close());
       }, 15000);
       ws.onopen = () =>
         ws.send(
@@ -41,6 +43,7 @@ export class Control {
         const pending = this.pending.get(msg.id);
         if (!pending) return;
         this.pending.delete(msg.id);
+        if (msg.id === this.ping) this.ping = undefined;
         clearTimeout(pending.timer);
         if (msg.error) pending.reject(Error(msg.error.message));
         else pending.resolve(msg.result);
@@ -69,18 +72,27 @@ export class Control {
       item.reject(Error(uncertain));
     }
     this.pending.clear();
+    this.ping = undefined;
   }
   send(
     command: Command | { method: "session.ping"; params: Record<string, never> },
   ): Promise<Reply> {
     const ws = this.socket;
-    if (!this.ready || !ws || ws.readyState !== WebSocket.OPEN || this.pending.size >= 16)
+    const ping = command.method === "session.ping";
+    if (
+      !this.ready ||
+      !ws ||
+      ws.readyState !== WebSocket.OPEN ||
+      (ping ? this.ping !== undefined : this.pending.size - Number(this.ping !== undefined) >= 16)
+    )
       return Promise.reject(Error("Control unavailable. Nothing sent."));
     const id = ++this.seq;
+    if (ping) this.ping = id;
     return new Promise((resolve, reject) => {
       const timer = window.setTimeout(
         () => {
           this.pending.delete(id);
+          if (ping) this.ping = undefined;
           reject(Error(uncertain));
         },
         command.method === "session.ping" ? 5000 : 15000,

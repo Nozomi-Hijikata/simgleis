@@ -10,6 +10,7 @@ use axum::{
         ws::{Message, WebSocket},
     },
 };
+use bytes::{Buf, BytesMut};
 use http_body_util::{BodyExt, Empty};
 use hyper::client::conn::http1;
 use hyper_util::rt::TokioIo;
@@ -148,6 +149,7 @@ async fn publish(
     tx: watch::Sender<Bytes>,
 ) -> Result<()> {
     let mut buffer = Frames::default();
+    let mut last = tokio::time::Instant::now();
     loop {
         tokio::select! {
             biased;
@@ -158,7 +160,11 @@ async fn publish(
                 if let Ok(data) = chunk?.into_data() {
                     buffer.data.extend_from_slice(&data);
                     while let Some(jpeg) = buffer.pop()? {
-                        tx.send_replace(jpeg);
+                        // A periodic identical frame distinguishes an idle screen from a dead feed.
+                        if last.elapsed() >= Duration::from_millis(500) || *tx.borrow() != jpeg {
+                            tx.send_replace(jpeg);
+                            last = tokio::time::Instant::now();
+                        }
                     }
                 }
             }
@@ -192,7 +198,7 @@ async fn stream(source: &LiveSource) -> Result<hyper::body::Incoming> {
 
 #[derive(Default)]
 struct Frames {
-    data: Vec<u8>,
+    data: BytesMut,
     size: Option<usize>,
 }
 impl Frames {
@@ -212,7 +218,7 @@ impl Frames {
                 .parse::<usize>()?;
             ensure!((4..=12 * 1024 * 1024).contains(&size), "invalid frame size");
             self.size = Some(size);
-            self.data.drain(..end + 4);
+            self.data.advance(end + 4);
         }
         let size = self.size.unwrap();
         if self.data.len() < size {
@@ -224,14 +230,7 @@ impl Frames {
             "invalid JPEG"
         );
         self.size = None;
-        // The common case ends on a JPEG boundary, optionally followed by CRLF.
-        if matches!(&self.data[size..], [] | [13, 10]) {
-            self.data.truncate(size);
-            return Ok(Some(Bytes::from(std::mem::take(&mut self.data))));
-        }
-        let jpeg = Bytes::copy_from_slice(part);
-        self.data.drain(..size);
-        Ok(Some(jpeg))
+        Ok(Some(self.data.split_to(size).freeze()))
     }
 }
 
@@ -243,10 +242,10 @@ mod tests {
         let mut f = Frames::default();
         let part = b"\r\n--frame\r\nContent-Length: 4\r\n\r\n\xff\xd8\xff\xd9";
         for byte in &part[..part.len() - 1] {
-            f.data.push(*byte);
+            f.data.extend_from_slice(&[*byte]);
             assert!(f.pop().unwrap().is_none());
         }
-        f.data.push(217);
+        f.data.extend_from_slice(&[217]);
         f.data.extend_from_slice(part);
         for _ in 0..2 {
             assert_eq!(f.pop().unwrap().unwrap().len(), 4);
