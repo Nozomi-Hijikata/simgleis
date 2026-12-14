@@ -11,6 +11,9 @@ use std::{
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Plan {
     version: u32,
+    sync_timeout_ms: Option<u64>,
+    #[serde(skip)]
+    pub(super) sync: super::sync::Sync,
     pub device_type: String,
     pub runtime: String,
     pub app: PathBuf,
@@ -33,6 +36,9 @@ pub struct Lane {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Step {
+    Signal(String),
+    Await(String),
+    Barrier(String),
     WaitFor(String),
     Tap([f64; 2]),
     Screenshot(String),
@@ -40,7 +46,14 @@ pub enum Step {
 
 impl Lane {
     pub fn input(&self) -> bool {
-        self.steps.iter().any(|s| !matches!(s, Step::Screenshot(_)))
+        self.steps
+            .iter()
+            .any(|s| matches!(s, Step::WaitFor(_) | Step::Tap(_)))
+    }
+    pub fn synchronized(&self) -> bool {
+        self.steps
+            .iter()
+            .any(|s| matches!(s, Step::Signal(_) | Step::Await(_) | Step::Barrier(_)))
     }
 }
 
@@ -79,6 +92,7 @@ impl Plan {
             let mut shots = HashSet::new();
             for step in &lane.steps {
                 match step {
+                    Step::Signal(_) | Step::Await(_) | Step::Barrier(_) => {}
                     Step::Screenshot(s) => ensure!(
                         valid_name(s) && shots.insert(s),
                         "invalid or duplicate screenshot {s:?}"
@@ -110,6 +124,7 @@ impl Plan {
             p.requires.iter().all(|s| valid_name(s)),
             "invalid service name"
         );
+        p.sync = super::sync::Sync::build(&p.lanes, p.sync_timeout_ms.unwrap_or(30000))?;
         Ok(p)
     }
 }

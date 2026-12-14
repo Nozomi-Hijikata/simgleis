@@ -61,9 +61,9 @@ flowchart TD
     B --> R
 ```
 
-The scheduler admits lanes in plan order up to the job limit. Each worker awaits one operation at a time. Workers share no current device, working filename, or input selection. Report writes may serialize for short periods. No shared lock spans a device operation.
+The scheduler admits synchronized lanes together first, then independent lanes in plan order up to the job limit. Each worker awaits one operation at a time. Workers share no current device, working filename, or input selection. Report writes may serialize for short periods. No shared lock spans a device operation.
 
-Batch runs have no dependencies between lanes. Physical devices, remote access and synchronized steps across lanes are out of scope. A shared backend, account, Metro server, or host port can still couple two apps. Supply distinct test data and endpoints through launch arguments where needed.
+Optional signals, waits and barriers create a dependency graph. Each barrier is one shared node. Lane order and signal-to-wait edges must form a DAG. Physical devices and remote access are out of scope. A shared backend, account, Metro server, or host port can still couple two apps. Supply distinct test data and endpoints through launch arguments where needed.
 
 ## Components
 

@@ -21,10 +21,11 @@ Use stdout for a human-readable summary and report path, stderr for live diagnos
 
 ## Plan fields
 
-All fields are required except `launchArgs`, `slimProfile` and `requires`. Reject unknown fields, unsupported versions and invalid steps before creating any simulator.
+All fields are required except `syncTimeoutMs`, `launchArgs`, `slimProfile` and `requires`. Reject unknown fields, unsupported versions and invalid steps before creating any simulator.
 
 | Field | Meaning |
 | --- | --- |
+| `syncTimeoutMs` | Deadline per await or barrier in milliseconds, 1–600000. Defaults to 30000. |
 | `version` | Integer `1`. |
 | `deviceType`, `runtime` | Exact installed CoreSimulator identifiers. Check availability with `xcrun simctl list devicetypes` and `xcrun simctl list runtimes`. The example identifiers are illustrative. |
 | `app` | Path to a prebuilt Simulator .app directory. Resolve relative paths from the plan file's parent. |
@@ -51,11 +52,22 @@ The runner applies the profile to each freshly booted simulator with `simslim on
 
 | Example | Success condition |
 | --- | --- |
+| `{"signal":"ordered"}` | Publish a named event once per run. Later waits also see it. |
+| `{"await":"ordered"}` | Pause until the named signal is published. Multiple lanes can wait for one signal. |
+| `{"barrier":"ready"}` | Wait until all lanes declaring this barrier have arrived. |
 | `{"waitFor":"buyer.open"}` | A fresh accessibility snapshot contains the exact, nonempty identifier. Retry on new frames or after 250 ms, for up to 10 seconds. |
 | `{"tap":[0.5,0.5]}` | Dispatch one tap at normalized coordinates in the current screen orientation. The origin is top left. Both values must be in [0, 1]. |
 | `{"screenshot":"cart"}` | Write a nonempty PNG to `<run>/buyer/cart.png` for the buyer lane. Use the lane naming rules and require unique screenshot names within a lane. |
 
 Give boot readiness and profile application 120 seconds each and other individual subprocesses 30 seconds by default. A shorter enclosing deadline always wins. On the first failure, skip remaining steps in that lane and begin cleanup. Never retry a tap after an uncertain result.
+
+## Synchronize lanes
+
+[The synchronized example](../examples/synchronized.json) waits for both apps to become ready, lets the buyer open the cart, then lets the seller open inventory. The buyer waits for a confirmation signal before capturing its screen. Use `simgleis check examples/synchronized.json` offline. Adjust the device, runtime and app for the host before running with `--jobs 2`.
+
+Use lane naming rules for events. Declare each signal exactly once. Each named barrier must appear in at least two lanes and at most once in each. The checker rejects unknown signals and cyclic dependencies. A signal coordinates test steps only. Verify backend effects with an app-specific assertion.
+
+All lanes containing synchronization steps start as one group. Both the job limit and available capacity must fit the entire group before device creation. If one participant fails, remaining active participants are cancelled and cleaned up. Independent lanes continue. Report order follows the plan. Place a final barrier after assertions if every device must remain available until the last assertion completes.
 
 ## Results
 
