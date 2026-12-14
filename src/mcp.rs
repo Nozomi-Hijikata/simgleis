@@ -93,8 +93,8 @@ fn build_tools() -> Vec<Value> {
         ),
         (
             "wait",
-            "Wait up to timeoutMs (default 10000). Supply id for present, enabled or gone. Omit id for stable or changed.",
-            json!({"timeoutMs":{"type":"integer","minimum":1,"maximum":60000},"condition":{"type":"string","enum":["present","enabled","gone","stable","changed"]},"id":text,"observe":{"type":"boolean","description":"Return the matching compact observation in the same call"}}),
+            "Wait up to timeoutMs (default 10000). Supply id for present, enabled, actionable or gone. Omit id for stable or changed.",
+            json!({"timeoutMs":{"type":"integer","minimum":1,"maximum":60000},"condition":{"type":"string","enum":["present","enabled","actionable","gone","stable","changed"]},"id":text,"observe":{"type":"boolean","description":"Return the matching compact observation in the same call"}}),
             vec!["condition"],
         ),
     ];
@@ -269,7 +269,7 @@ fn parse(params: &Value) -> Result<Action> {
         "wait" => {
             let mode = value("condition")?;
             let identifier = match mode {
-                "present" | "enabled" | "gone" => Some(value("id")?.into()),
+                "present" | "enabled" | "actionable" | "gone" => Some(value("id")?.into()),
                 "stable" | "changed" => {
                     ensure!(!fields.contains_key("id"), "unexpected id");
                     None
@@ -280,6 +280,7 @@ fn parse(params: &Value) -> Result<Action> {
                 identifier,
                 gone: mode == "gone",
                 enabled: mode == "enabled",
+                actionable: mode == "actionable",
                 stable: mode == "stable",
                 changed: mode == "changed",
                 timeout_ms: args["timeoutMs"].as_u64(),

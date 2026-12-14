@@ -117,12 +117,31 @@ pub(super) async fn keep_alive(reg: &Registry, owner: &Owner, name: &str) -> Res
     }
 }
 
+pub(super) struct WaitTarget<'a> {
+    pub id: &'a str,
+    pub gone: bool,
+    pub enabled: bool,
+    pub actionable: bool,
+}
+impl WaitTarget<'_> {
+    fn matches(&self, current: &Value) -> bool {
+        if self.actionable {
+            return crate::driver::element_center(current, self.id).is_ok();
+        }
+        let found = current["elements"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|el| el["id"] == self.id && (!self.enabled || el["enabled"] == true));
+        found != self.gone
+    }
+}
 pub(super) async fn wait_tree(
     reg: &Registry,
     owner: &Owner,
     name: &str,
     stable: bool,
-    target: Option<(&str, bool, bool)>,
+    target: Option<WaitTarget<'_>>,
     timeout_ms: Option<u64>,
     on_error: Option<&Path>,
 ) -> Result<(String, Value)> {
@@ -140,13 +159,8 @@ pub(super) async fn wait_tree(
                 let id = e.ready_id().await?;
                 let mut h = warm::connect(reg, &e, id).await?;
                 let current = tree(&mut h).await?;
-                if let Some((id, gone, enabled)) = target {
-                    let found = current["elements"]
-                        .as_array()
-                        .unwrap()
-                        .iter()
-                        .any(|el| el["id"] == id && (!enabled || el["enabled"] == true));
-                    if found != gone {
+                if let Some(target) = &target {
+                    if target.matches(&current) {
                         e.renew(reg).await?;
                         return Ok((lease.clone(), current));
                     }

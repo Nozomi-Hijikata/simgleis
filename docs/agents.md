@@ -28,6 +28,7 @@ The final call verifies the target and returns a new compact observation while h
 | `printf '%s' 'hello test' \| simgleis type --stdin --observe` | Type into the focused field. Accepts 1–1024 printable ASCII bytes. One final newline is stripped from stdin. |
 | `wait ID --timeout-ms 1500` | Limit the wait to 1.5 seconds. The range is 1–60000 ms and the default is 10000 ms. |
 | `wait ID` | Wait for the identifier to appear. |
+| `wait ID --actionable` | Require exactly one match with an enabled, on-screen center. This checks the same preconditions as `tap-id` without dispatching input. |
 | `wait ID --gone` | Wait until no matching element is present. |
 | `wait ID --enabled` | Wait for at least one enabled match. |
 | `wait buyer.cart --observe` | Return the matching compact snapshot without a second AX read. |
