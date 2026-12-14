@@ -178,12 +178,13 @@ async fn execute(
             gone,
             enabled,
             stable,
+            timeout_ms,
             observe,
             ..
         } => {
             let target = identifier.as_deref().map(|id| (id, gone, enabled));
             let (lease, snapshot) = tokio::select! {
-                r = super::agent::wait_tree(&reg,&owner,name,stable,target,on_error.as_deref()) => r?,
+                r = super::agent::wait_tree(&reg,&owner,name,stable,target,timeout_ms,on_error.as_deref()) => r?,
                 _ = abort.changed() => return Ok(String::new()),
             };
             if observe {

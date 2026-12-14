@@ -93,7 +93,7 @@ Both `waitFor` and `wait` check accessibility immediately. If the condition is s
 
 A single stdio connection accepts up to 64 pending calls. Give each request a unique ID and match responses by ID. Different lanes run concurrently. Commands for the same lane queue in order with a limit of 32 waiting jobs per mailbox. Status and standalone waits run independently. A wait checks the same lease on each poll and releases its lock between observations. Await the result of `up` or `launch` before waiting on that device.
 
-Send `notifications/cancelled` with `params.requestId` to cancel a pending call. A dispatched input may already have taken effect. Inspect before retrying. A wait can take ten seconds plus startup. Allow additional time for device boot. Use the CLI for raw inspection, screenshots and release. Disconnecting leaves the device in place. See [local runtime](lanes.md#local-runtime) for lifecycle commands and the direct execution option.
+Send `notifications/cancelled` with `params.requestId` to cancel a pending call. A dispatched input may already have taken effect. Inspect before retrying. A standalone `wait` accepts `timeoutMs` from 1 to 60000, defaulting to 10000. Allow extra time for startup. Allow additional time for device boot. Use the CLI for raw inspection, screenshots and release. Disconnecting leaves the device in place. See [local runtime](lanes.md#local-runtime) for lifecycle commands and the direct execution option.
 
 ## Launch from MCP
 

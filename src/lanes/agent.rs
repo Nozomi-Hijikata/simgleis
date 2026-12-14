@@ -123,10 +123,12 @@ pub(super) async fn wait_tree(
     name: &str,
     stable: bool,
     target: Option<(&str, bool, bool)>,
+    timeout_ms: Option<u64>,
     on_error: Option<&Path>,
 ) -> Result<(String, Value)> {
     let lease = reg.named(name).await?.lease;
-    let result = timeout(LIMIT, async {
+    let limit = timeout_ms.map(Duration::from_millis).unwrap_or(LIMIT);
+    let result = timeout(limit, async {
         let mut previous = None;
         let mut changes = None;
         let mut since = Instant::now();
