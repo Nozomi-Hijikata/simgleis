@@ -13,7 +13,72 @@ const event = (name: string) =>
   appendFileSync("events", name + " " + device + "\n");
 const path = "/helper/" + device;
 let tapped = false;
+let taps = 0;
+const connections = new WeakSet();
+
 const server = createServer((req, res) => {
+  if (req.url === path + "/ax") {
+    assert.equal(req.method, "GET");
+    if (!connections.has(req.socket)) {
+      event("ax-connect");
+      connections.add(req.socket);
+    }
+    event("ax-http");
+    if (existsSync("ax-hold")) {
+      writeFileSync("ax-held", "");
+      const timer = setInterval(() => {
+        if (existsSync("ax-hold")) return;
+        clearInterval(timer);
+        res.end("[]");
+      }, 10);
+      return;
+    }
+    if (existsSync("ax-tree.json")) {
+      res.end(readFileSync("ax-tree.json"));
+      return;
+    }
+    if (existsSync("ax-fail")) {
+      res.writeHead(503);
+      res.end();
+      return;
+    }
+    if (existsSync("ax-close")) res.setHeader("Connection", "close");
+    const role = readFileSync("devices/" + device + "/role", "utf8").trim();
+    const key = process.env.TEST_BENCH
+      ? "count." + taps
+      : !tapped
+        ? "open"
+        : role === "buyer"
+          ? "cart"
+          : "inventory";
+    const frame = process.env.TEST_SCREEN
+      ? { x: 0, y: 0, width: 390, height: 844 }
+      : { x: 0, y: 0, width: 400, height: 800 };
+    const leaf = {
+      type: "Button",
+      role_description: "button",
+      AXUniqueId: role + "." + key,
+      AXLabel: null,
+      AXValue: null,
+      enabled: true,
+      frame: { x: 100, y: 350, width: 200, height: 100 },
+      children: [],
+    };
+    const root = {
+      type: "Application",
+      role_description: "application",
+      frame,
+      children: process.env.TEST_LOOP
+        ? [
+            { ...leaf, AXUniqueId: role + ".open" },
+            { ...leaf, AXUniqueId: role + ".count." + taps },
+          ]
+        : [leaf],
+    };
+    res.setHeader("content-type", "application/json");
+    res.end(existsSync("ax-invalid") ? "[{}]" : JSON.stringify([root]));
+    return;
+  }
   assert.equal(req.url, path + "/stream.mjpeg");
   res.writeHead(200, {
     "Content-Type": "multipart/x-mixed-replace; boundary=frame",
@@ -67,6 +132,7 @@ new WebSocketServer({ server, path: path + "/ws" }).on("connection", (ws) => {
     begin = !begin;
     if (type === "end") {
       tapped = process.env.TEST_AFTER ? !tapped : true;
+      taps++;
       event("tap");
       writeFileSync("devices/" + device + "/tap", "");
       if (existsSync("drop")) return ws.terminate();

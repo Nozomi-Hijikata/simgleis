@@ -3,7 +3,10 @@ set -euo pipefail
 mode=${1:-renew}
 lanes=${2:-1}
 samples=${BENCH_SAMPLES:-30}
-[[ $mode =~ ^(renew|observe|daemon)$ && $lanes =~ ^([1-9]|1[0-6])$ && $samples =~ ^[1-9][0-9]{0,3}$ ]] || exit 2
+[[ $mode =~ ^(renew|observe|daemon|loop)$ && $lanes =~ ^([1-9]|1[0-6])$ && $samples =~ ^[1-9][0-9]{0,3}$ ]] || exit 2
+if [[ $mode == loop && $(uname -s) == Darwin ]]; then
+    exec bash scripts/demo.sh --bench-loop "$samples" --devices "$lanes"
+fi
 if [[ -z ${BENCH_BINARY:-} ]]; then
     cargo build --release --locked
     BENCH_BINARY="${CARGO_TARGET_DIR:-target}/release/simgleis"
@@ -13,10 +16,16 @@ export BENCH_REPORT=$(mktemp -d "$PWD/build/mcp.XXXXXXXX")
 export BENCH_REVISION=${BENCH_REVISION:-$(git describe --always --dirty)}
 source tests/support/sandbox.sh "$BENCH_BINARY"
 start_case
+if [[ $mode == loop ]]; then export TEST_LOOP=1 BENCH_DAEMON=${BENCH_DAEMON:-1}; fi
+if [[ $mode == observe || $mode == loop ]]; then export TEST_LIVE="$repo/tests/support/transport.ts"; fi
 export SIMGLEIS_DAEMON=${BENCH_DAEMON:-0} TEST_COUNT_TOOLS=1 SIMGLEIS_STATS=0 SIMGLEIS_MAX_LANES=$lanes
 for ((i=0;i<lanes;i++)); do
     "$binary" up --lane "bench-$i" >/dev/null
-    if [[ $mode == observe ]]; then "$binary" launch --lane "bench-$i" app -- buyer >/dev/null; fi
+    if [[ $mode == observe || $mode == loop ]]; then
+        role=buyer
+        if (( i % 2 )); then role=seller; fi
+        "$binary" launch --lane "bench-$i" app -- "$role" >/dev/null
+    fi
 done
 if [[ $mode == daemon ]]; then
     "$binary" daemon start

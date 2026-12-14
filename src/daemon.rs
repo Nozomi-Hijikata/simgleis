@@ -1,9 +1,6 @@
 //! One private socket per registry. One request per connection makes EOF a
 //! cancellation signal. Only connection establishment can be retried.
-use crate::{
-    actors::Actors,
-    lanes::{Action, Owner, Registry, dispatch},
-};
+use crate::lanes::{Action, Owner, Registry, dispatch};
 use anyhow::{Context, Result, bail, ensure};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -266,7 +263,7 @@ pub async fn manage(cmd: Command, abort: watch::Receiver<bool>) -> Result<bool> 
 }
 struct Runtime {
     reg: Registry,
-    actors: Actors,
+
     stop: watch::Sender<bool>,
 }
 async fn serve(dir: &Path, mut abort: watch::Receiver<bool>) -> Result<()> {
@@ -279,11 +276,7 @@ async fn serve(dir: &Path, mut abort: watch::Receiver<bool>) -> Result<()> {
     let (shutdown, rx) = watch::channel(false);
     reg.shutdown = Some(rx);
     let (stop, mut stopping) = watch::channel(false);
-    let state = Rc::new(Runtime {
-        reg,
-        actors: Actors::default(),
-        stop,
-    });
+    let state = Rc::new(Runtime { reg, stop });
     let listener = transport::Listener::bind(&path).await?;
     let mut peers = JoinSet::new();
     loop {
@@ -380,7 +373,7 @@ async fn peer(state: Rc<Runtime>, mut s: Stream) -> Result<()> {
             } else {
                 name.clone()
             };
-            let work = state.actors.enqueue(&route, async move {
+            let work = state.reg.actors.enqueue(&route, async move {
                 ensure!(!*rx.borrow(), "cancelled");
                 dispatch::run(
                     &reg,

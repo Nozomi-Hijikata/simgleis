@@ -9,7 +9,7 @@ repository = "https://github.com/Nozomi-Hijikata/simgleis"
 
 [features]
 default = ["dashboard"]
-dashboard = ["dep:axum", "dep:hyper", "dep:hyper-util", "dep:http-body-util", "dep:flate2", "dep:bytes"]
+dashboard = ["dep:axum", "dep:flate2", "dep:bytes"]
 
 [dependencies]
 bytes = { version = "1", optional = true }
@@ -24,9 +24,9 @@ tokio = { version = "1", features = ["macros", "rt-multi-thread", "process", "si
 uuid = { version = "1", features = ["v4"] }
 futures-util = { version = "0.3", default-features = false, features = ["sink"] }
 tokio-tungstenite = "0.29"
-hyper = { optional = true, version = "1", features = ["client", "http1"] }
-hyper-util = { optional = true, version = "0.1", features = ["tokio"] }
-http-body-util = { version = "0.1", optional = true }
+hyper = { version = "1", features = ["client", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+http-body-util = "0.1"
 sqlx = { version = "0.8.6", default-features = false, features = ["sqlite", "runtime-tokio"] }
 png = "0.18.0"
 sha2 = "0.10.9"

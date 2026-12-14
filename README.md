@@ -144,6 +144,8 @@ Press **T** in Detail to toggle Tap. Tap and Grid tap stay active after successf
 
 ### Performance
 
+Run `just bench-agent-loop 3` to measure three agents' lanes over one MCP connection. On macOS this builds the UIKit fixture and verifies each tap on disposable Simulators.
+
 Run `just bench-dashboard 8` for an isolated browser benchmark or `just bench-size` to compare release sizes. Run `simgleis stats` to see per-lane timings and failure counts. Export a timeline with `simgleis trace > trace.json`. From a checkout, run `just bench 2 20` for two parallel fixture lanes with 20 warm taps each. Compare runs with `just bench-compare OLD_REPORT NEW_REPORT`. Use `just profile bench 2 20` to sample the same workload with Samply on macOS or perf on Linux. Linux uses simulator doubles to measure the CLI and local transport. See [benchmarks and profiling](docs/performance.md).
 
 ### Batch runs

@@ -15,7 +15,7 @@ use std::{
 use tokio::time::{Instant, sleep, timeout};
 
 pub(super) async fn tree(h: &mut Helper) -> Result<Value> {
-    let v: Value = serde_json::from_str(&h.request(&["ax"], NORMAL).await?)?;
+    let v = h.snapshot(NORMAL).await?;
     ensure!(
         v["errors"].as_array().is_none_or(Vec::is_empty),
         "incomplete AX observation"
@@ -131,6 +131,7 @@ pub(super) async fn wait_tree(
         loop {
             // Let another process supply the change between observations.
             {
+                let _turn = reg.actors.enter(name).await?;
                 let (mut e, _lock) = owned(reg, owner, name, &lease).await?;
                 let id = e.ready_id().await?;
                 let current = tree(&mut warm::connect(reg, &e, id).await?).await?;

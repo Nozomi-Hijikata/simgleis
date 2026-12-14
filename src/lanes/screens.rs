@@ -65,7 +65,10 @@ impl Screens {
         // Periodic snapshots must never monopolize the agent's command lock.
         // Recheck the generation after I/O in case the device was recycled.
         let _slot = self.slots.acquire().await?;
-        let entry = reg.named(name).await?;
+        let entry = {
+            let _turn = reg.actors.enter(name).await?;
+            reg.named(name).await?
+        };
         ensure!(
             entry.lease == lease && entry.allowed(owner),
             "stale or inaccessible lease"

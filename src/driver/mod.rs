@@ -1,3 +1,6 @@
+mod ax;
+pub(crate) use ax::Ax;
+pub(crate) use input::Tap;
 mod helper;
 mod input;
 use anyhow::{Context, Result, ensure};

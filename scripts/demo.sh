@@ -162,6 +162,14 @@ interactive_demo() {
         if (( ${#workers[@]} >= jobs )); then wait_batch; fi
     done
     wait_batch
+    if [[ ${loop_bench:-false} == true ]]; then
+        local dir="$build/loop-$suffix"
+        mkdir "$dir"
+        BENCH_REPORT="$dir" BENCH_REVISION="$(git -C "$root" describe --always --dirty)" \
+            bun "$root/tests/integration/mcp-bench.ts" "$bin" loop "$devices" "$1" "${names[@]}"
+        echo "Report: $dir/report.json"
+        return
+    fi
     if [[ -n ${1:-} ]]; then benchmark "$1"; return; fi
     if [[ $view_only == true ]]; then extra+=(--view-only); fi
     echo "Open the local URL below. Ctrl-C releases the demo lanes."
@@ -173,7 +181,7 @@ interactive_demo() {
 }
 
 main() {
-    local interactive=false prepare=false stress=false choice bench=""
+    local loop_bench=false interactive=false prepare=false stress=false choice bench=""
     view_only=false jobs=2 devices='' runtime='' device=''
     while (( $# )); do
         case $1 in
@@ -181,7 +189,8 @@ main() {
             --view-only) interactive=true; view_only=true ;;
             --stress) stress=true ;;
             --prepare-only) prepare=true ;;
-            --bench)
+            --bench|--bench-loop)
+                if [[ $1 == --bench-loop ]]; then loop_bench=true; export SIMGLEIS_DAEMON=${BENCH_DAEMON:-1}; fi
                 [[ ${2:-} =~ ^[1-9][0-9]{0,2}$ ]] || die "Expected 1 to 999 warm samples"
                 interactive=true; bench=$2; shift ;;
             --jobs|--devices|--runtime|--device)
@@ -189,7 +198,7 @@ main() {
                 printf -v "${1#--}" '%s' "$2"
                 shift ;;
             -h|--help)
-                echo 'Usage: bash scripts/demo.sh [--interactive|--view-only|--bench N] [--devices N] [--jobs N] [--stress] [--prepare-only] [--runtime ID] [--device ID]'
+                echo 'Usage: bash scripts/demo.sh [--interactive|--view-only|--bench N|--bench-loop N] [--devices N] [--jobs N] [--stress] [--prepare-only] [--runtime ID] [--device ID]'
                 return ;;
             *) die "Unknown option $1" ;;
         esac
@@ -209,6 +218,7 @@ main() {
         [[ $(uname -m) == arm64 ]] || die "Input requires native Apple Silicon."
         tools+=(node serve-sim)
     fi
+    if [[ $loop_bench == true ]]; then tools+=(bun); fi
     for tool in "${tools[@]}"; do command -v "$tool" >/dev/null || die "Missing $tool. See README.md."; done
     choice=$(xcrun simctl list --json | select_device "$runtime" "$device")
     IFS=$'\t' read -r runtime device <<< "$choice"

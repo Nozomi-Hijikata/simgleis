@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 use std::collections::HashSet;
 use tokio::{
     task::JoinSet,
-    time::{Duration, interval, timeout},
+    time::{Duration, timeout},
 };
 
 pub(super) fn monitor(
@@ -25,34 +25,37 @@ pub(super) fn monitor(
     let (tx, _) = watch::channel(Value::Null);
     let sender = tx.clone();
     tokio::spawn(async move {
-        let mut ticker = interval(Duration::from_millis(250));
-        ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-        let mut ticks = 0;
-        let mut events = reg.events.subscribe();
+        let mut events = reg.changes();
         loop {
-            tokio::select! {
-                _ = abort.changed() => break,
-                _ = ticker.tick() => {},
-                _ = events.changed() => ticks = 0,
-            }
-            // One read per tick for all active video feeds. An unavailable
-            // registry invalidates every feed until the next subscription.
-            if leases.receiver_count() > 0 {
-                leases.send_replace(reg.entries().await.unwrap_or_default());
-            }
-            ticks = (ticks + 1) % 8;
-            if ticks != 1 || sender.receiver_count() == 0 {
-                continue;
-            }
-            if let Ok(lanes) = reg.lane_views(&owner).await {
+            // Reuse a single read for both lease enforcement and the catalog.
+            // New subscribers see the last published state immediately.
+            let entries = reg.entries().await;
+            let retry = entries.is_err();
+            let entries = entries.unwrap_or_default();
+            let deadline = if retry {
+                Duration::from_millis(250)
+            } else {
+                entries
+                    .iter()
+                    .filter_map(|e| e.remaining())
+                    .min()
+                    .unwrap_or(Duration::from_secs(3600))
+                    .min(Duration::from_secs(3600))
+            };
+            if let Ok(lanes) = Registry::lane_views(&entries, &owner) {
                 sender.send_if_modified(|old| {
                     if *old == lanes {
-                        false
-                    } else {
-                        *old = lanes;
-                        true
+                        return false;
                     }
+                    *old = lanes;
+                    true
                 });
+            }
+            leases.send_replace(entries);
+            tokio::select! {
+                _ = abort.changed() => break,
+                _ = tokio::time::sleep(deadline) => {},
+                _ = events.recv() => { while events.try_recv().is_ok() {} },
             }
         }
     });

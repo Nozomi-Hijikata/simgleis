@@ -14,7 +14,34 @@ done
 child=$!
 read_url
 tap() { "$binary" tap --lane "$lane" .5 .5; }
-tap
+observe(){ "$binary" observe --compact --lane "$lane"; }
+observe | jq -e '.elements[0].id=="buyer.open"' >/dev/null
+observe >/dev/null
+if [[ $SIMGLEIS_DAEMON == 1 ]]; then
+    [[ $(grep -c '^ax-connect ' events) == 1 ]] || fail_assertion
+    # A slow read owns the lane. Dashboard input must wait, then validate its lease.
+    source "$repo/tests/integration/dashboard.sh"
+    target=$("$binary" status | jq -c '.lanes[] | select(.name=="primary")')
+    touch ax-hold
+    observe >held.log 2>&1 & held=$!
+    wait_file ax-held
+    api inspect 200 inspected "$target" & queued=$!
+    "$binary" renew --lane secondary >/dev/null
+    rm ax-hold
+    if wait "$held"; then fail_assertion; fi
+    wait "$queued"
+    jq -e '.elements[0].id=="buyer.open"' inspected >/dev/null
+fi
+bun "$repo/tests/integration/ax.ts" "$binary" "$lane"
+touch ax-close; observe >/dev/null; rm ax-close
+observe >/dev/null
+for marker in ax-fail ax-invalid; do
+    touch "$marker"
+    if observe 2>error; then exit 1; fi
+    rm "$marker"
+done
+"$binary" tap-id --lane "$lane" buyer.open --observe --wait-for buyer.cart | jq -e '.elements[0].id=="buyer.cart"' >/dev/null
+if grep -q '^ax ' events; then fail_assertion; fi
 tap
 [[ $(grep -c '^tap ' events) == 2 && $(grep -c '^socket ' events) == 1 ]] || fail_assertion
 touch drop

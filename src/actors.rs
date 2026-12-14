@@ -1,50 +1,77 @@
 //! Bounded FIFO mailboxes. A lane is serial, independent lanes run concurrently.
 //! Weak senders let the task retire as soon as the last pending caller leaves.
 use anyhow::{Result, anyhow};
-use std::{cell::RefCell, collections::HashMap, pin::Pin};
+use std::{
+    collections::HashMap,
+    sync::{Arc, Mutex},
+};
 use tokio::sync::{mpsc, oneshot};
 
-type Job = Pin<Box<dyn Future<Output = ()>>>;
-#[derive(Default)]
-pub struct Actors(RefCell<HashMap<String, mpsc::WeakSender<Job>>>);
+type Ticket = oneshot::Sender<oneshot::Sender<()>>;
+
+// The mailbox grants one turn at a time. The caller drives its own future,
+// so local MCP jobs and Send dashboard tasks can use the same queue.
+pub struct Turn {
+    _done: oneshot::Sender<()>,
+    _mailbox: mpsc::Sender<Ticket>,
+}
+#[derive(Default, Clone)]
+pub struct Actors(Arc<Mutex<HashMap<String, mpsc::WeakSender<Ticket>>>>);
 impl Actors {
+    fn reserve(&self, name: &str) -> Result<impl Future<Output = Result<Turn>> + Send + use<>> {
+        let (reply, response) = oneshot::channel();
+        let mut lanes = self.0.lock().unwrap();
+        lanes.retain(|_, v| v.strong_count() != 0);
+        let tx = if let Some(tx) = lanes.get(name).and_then(|v| v.upgrade()) {
+            tx
+        } else {
+            let (tx, mut inbox) = mpsc::channel::<Ticket>(32);
+            lanes.insert(name.to_owned(), tx.downgrade());
+            tokio::spawn(async move {
+                while let Some(next) = inbox.recv().await {
+                    let (done, wait) = oneshot::channel();
+                    if next.send(done).is_ok() {
+                        let _ = wait.await;
+                    }
+                }
+            });
+            tx
+        };
+        tx.try_send(reply)
+            .map_err(|_| anyhow!("lane busy, mailbox full"))?;
+        Ok(async move {
+            Ok(Turn {
+                _done: response.await?,
+                _mailbox: tx,
+            })
+        })
+    }
+    pub async fn enter(&self, name: &str) -> Result<Turn> {
+        self.reserve(name)?.await
+    }
+
     pub fn enqueue<T: 'static, F: Future<Output = Result<T>> + 'static>(
         &self,
         name: &str,
         work: F,
     ) -> Result<impl Future<Output = Result<T>> + use<T, F>> {
+        let ticket = self.reserve(name)?;
         let (reply, response) = oneshot::channel();
-        let mut lanes = self.0.borrow_mut();
-        lanes.retain(|_, v| v.strong_count() != 0);
-        let tx = if let Some(tx) = lanes.get(name).and_then(|v| v.upgrade()) {
-            tx
-        } else {
-            let (tx, mut inbox) = mpsc::channel::<Job>(32);
-            lanes.insert(name.to_owned(), tx.downgrade());
-            tokio::task::spawn_local(async move {
-                while let Some(job) = inbox.recv().await {
-                    job.await;
-                }
-            });
-            tx
-        };
-        tx.try_send(Box::pin(async move {
-            if !reply.is_closed() {
+        tokio::task::spawn_local(async move {
+            if let Ok(_turn) = ticket.await
+                && !reply.is_closed()
+            {
                 let _ = reply.send(work.await);
             }
-        }))
-        .map_err(|_| anyhow!("lane busy, mailbox full"))?;
-        Ok(async move {
-            let result = response.await;
-            drop(tx);
-            result?
-        })
+        });
+        Ok(async move { response.await? })
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::cell::RefCell;
     #[tokio::test]
     async fn fifo_is_bounded_and_other_lanes_make_progress() {
         tokio::task::LocalSet::new()

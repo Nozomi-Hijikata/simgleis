@@ -208,3 +208,7 @@ bench-observe lanes="1":
 
 bench-daemon lanes="3":
     bash scripts/bench-mcp.sh daemon {{quote(lanes)}}
+
+# Measure concurrent MCP observe and verified taps on disposable fixtures.
+bench-agent-loop lanes="3":
+    bash scripts/bench-mcp.sh loop {{quote(lanes)}}
