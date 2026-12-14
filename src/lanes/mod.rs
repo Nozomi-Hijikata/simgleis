@@ -10,6 +10,7 @@ mod history;
 mod lifecycle;
 mod metrics;
 mod migration;
+mod native;
 mod operations;
 mod screens;
 mod semantic;
@@ -99,6 +100,7 @@ pub struct Registry {
     feeds: feed::Feeds,
     graph_ready: std::sync::Arc<tokio::sync::OnceCell<()>>,
     monitoring: std::sync::Arc<std::sync::Once>,
+    native: native::Pool,
     local: warm::Sessions,
     pub(crate) actors: crate::actors::Actors,
 }

@@ -38,6 +38,7 @@ impl Registry {
             feeds: Default::default(),
             graph_ready: Default::default(),
             monitoring: Default::default(),
+            native: Default::default(),
             local: Default::default(),
             actors: Default::default(),
             recording: env::var_os("SIMGLEIS_STATS").is_none_or(|v| v != "0"),

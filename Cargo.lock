@@ -1174,11 +1174,21 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "simgleis-native",
  "sqlx",
  "tokio",
  "tokio-tungstenite",
  "ts-rs",
  "uuid",
+]
+
+[[package]]
+name = "simgleis-native"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]

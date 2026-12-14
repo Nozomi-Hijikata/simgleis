@@ -166,3 +166,4 @@ fn visual_diff() {
     }
     fs::remove_dir_all(dir).unwrap();
 }
+suite!(native, persistent_control, no_replay, parallel_batch);

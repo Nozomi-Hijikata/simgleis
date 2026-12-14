@@ -4,7 +4,7 @@ use super::{
 };
 use crate::{
     atomic,
-    driver::{DeviceDriver, Helper, NORMAL, run, sim},
+    driver::{DeviceDriver, NORMAL, Session, run, sim},
 };
 use anyhow::{Context, Result, bail, ensure};
 use serde::Serialize;
@@ -54,9 +54,16 @@ pub async fn preflight(p: &Plan) -> Result<()> {
             .context("install simslim or omit slimProfile")?;
     }
     if p.lanes.iter().any(Lane::input) {
-        run("serve-sim", &["--version"], NORMAL)
-            .await
-            .context("install serve-sim for tap and waitFor")?;
+        if crate::driver::native()? {
+            ensure!(
+                run(simgleis_native::PROGRAM, &["--version"], NORMAL).await? == "simgleis-native 1",
+                "unsupported native driver"
+            );
+        } else {
+            run("serve-sim", &["--version"], NORMAL)
+                .await
+                .context("install serve-sim for tap and waitFor")?;
+        }
     }
     Ok(())
 }
@@ -98,7 +105,7 @@ async fn execute(
     l: &Lane,
     dir: &Path,
     out: &mut Outcome,
-    helper: &mut Option<Helper>,
+    helper: &mut Option<Session>,
 ) -> Result<()> {
     let id = out.udid.as_deref().context("missing UDID")?;
     sim(&["boot", id]).await?;
@@ -129,7 +136,7 @@ async fn execute(
     launch.extend(l.launch_args.iter().map(String::as_str));
     sim(&launch).await?;
     if l.input() {
-        *helper = Some(Helper::start(id, dir).await?);
+        *helper = Some(Session::start(id, dir).await?);
     }
     for (i, step) in l.steps.iter().enumerate() {
         out.step = Some(i + 1);

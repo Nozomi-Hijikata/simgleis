@@ -17,6 +17,14 @@ const CONFIG: u8 = 0x82;
 const TOUCH: u8 = 3;
 const LIMIT: Duration = Duration::from_secs(5);
 
+pub(super) fn hold_ms() -> u64 {
+    std::env::var("SIMGLEIS_TAP_MS")
+        .ok()
+        .and_then(|s| s.parse::<u64>().ok())
+        .filter(|ms| (8..=100).contains(ms))
+        .unwrap_or(40)
+}
+
 pub struct Tap {
     pub point: [f64; 2],
     pub raw: bool,
@@ -117,11 +125,7 @@ impl Channel {
         self.sequence = ids[1];
         for (kind, ack) in [("begin", ids[0]), ("end", ids[1])] {
             if kind == "end" {
-                let hold = std::env::var("SIMGLEIS_TAP_MS")
-                    .ok()
-                    .and_then(|s| s.parse::<u64>().ok())
-                    .filter(|ms| (8..=100).contains(ms))
-                    .unwrap_or(40);
+                let hold = hold_ms();
                 sleep(Duration::from_millis(hold)).await;
             }
             let mut frame = vec![TOUCH];

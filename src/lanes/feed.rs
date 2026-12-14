@@ -15,6 +15,9 @@ pub(super) struct Feeds(Arc<Mutex<HashMap<String, Weak<Feed>>>>);
 pub(super) struct Feed {
     pending: Mutex<Weak<OnceCell<Sample>>>,
     wake: watch::Sender<()>,
+    // Keep a single subscription for the lifetime of this group of waiters.
+    // A closed stream falls back to polling without reconnecting on every AX sample.
+    frames: std::sync::OnceLock<Changes>,
 }
 #[derive(Clone)]
 pub(super) struct Sample {
@@ -70,7 +73,7 @@ impl Feed {
                 let (e, _lock) = agent::owned(reg, owner, name, lease).await?;
                 let id = e.ready_id().await?;
                 let mut h = warm::connect(reg, &e, id).await?;
-                let frames = h.changes();
+                let frames = self.frames.get_or_init(|| h.changes()).clone();
                 let tree = Arc::new(agent::tree(&mut h).await?);
                 Ok(Sample { tree, frames })
             })

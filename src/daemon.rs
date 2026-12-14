@@ -45,14 +45,17 @@ pub enum Command {
 enum Request {
     Status,
     Stop,
-    Run {
-        owner: Owner,
-        name: String,
-        action: Box<Action>,
-        mcp: bool,
-        recording: bool,
-        limits: Option<crate::capacity::Limits>,
-    },
+    Run(Run),
+    NativeRun(Run),
+}
+#[derive(Serialize, Deserialize)]
+struct Run {
+    owner: Owner,
+    name: String,
+    action: Box<Action>,
+    mcp: bool,
+    recording: bool,
+    limits: Option<crate::capacity::Limits>,
 }
 type Reply = std::result::Result<String, String>;
 
@@ -190,6 +193,7 @@ pub async fn call(
     }
     #[cfg(feature = "dashboard")]
     let dashboard = matches!(action, Action::Dashboard { .. });
+    let native = crate::driver::native()?;
     let mut s = start(&root()?).await?;
     ensure!(!*abort.borrow(), "cancelled");
     let limits = match &action {
@@ -198,13 +202,18 @@ pub async fn call(
         Action::Dashboard { .. } => Some(crate::capacity::Limits::current()?),
         _ => None,
     };
-    let request = Request::Run {
+    let run = Run {
         limits,
         owner,
         name: name.into(),
         action: Box::new(action),
         mcp,
         recording: env::var_os("SIMGLEIS_STATS").is_none_or(|v| v != "0"),
+    };
+    let request = if native {
+        Request::NativeRun(run)
+    } else {
+        Request::Run(run)
     };
     let text = tokio::select! {
         result = exchange(&mut s, request) => result?,
@@ -315,6 +324,7 @@ async fn serve(dir: &Path, mut abort: watch::Receiver<bool>) -> Result<()> {
 }
 async fn peer(state: Rc<Runtime>, mut s: Stream) -> Result<()> {
     let req = timeout(Duration::from_secs(5), read::<Request>(&mut s)).await??;
+    let wants_native = matches!(&req, Request::NativeRun(_));
     let reply = match req {
         Request::Status => Ok(format!(
             "running pid={} protocol={VERSION}",
@@ -324,14 +334,18 @@ async fn peer(state: Rc<Runtime>, mut s: Stream) -> Result<()> {
             state.stop.send_replace(true);
             Ok("stopping".into())
         }
-        Request::Run {
-            owner,
-            name,
-            action,
-            mcp,
-            recording,
-            limits,
-        } => {
+        Request::Run(run) | Request::NativeRun(run) => {
+            if wants_native != crate::driver::native()? {
+                return write(&mut s, &Reply::Err("driver mismatch. Run simgleis daemon restart with the selected SIMGLEIS_DRIVER".into())).await;
+            }
+            let Run {
+                owner,
+                name,
+                action,
+                mcp,
+                recording,
+                limits,
+            } = run;
             ensure!(
                 supported(&action) && crate::names::valid_name(&name),
                 "invalid runtime request"

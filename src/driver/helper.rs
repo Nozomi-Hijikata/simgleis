@@ -174,7 +174,7 @@ impl super::DeviceDriver for Helper {
     fn changes(&self) -> super::video::Changes {
         super::video::Changes::new(
             self.video
-                .then(|| self.frames.subscribe(self.port, &self.device)),
+                .then(|| self.frames.subscribe(Some(self.port), &self.device)),
         )
     }
     async fn swipe(&mut self, from: [f64; 2], to: [f64; 2], raw: bool) -> Result<()> {

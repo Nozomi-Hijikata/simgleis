@@ -45,6 +45,8 @@ Two agents working on checkout and inventory can both have a booted iPhone. A co
 
 ## Install
 
+The default driver uses serve-sim. The experimental [native driver](docs/native-driver.md) runs a Swift companion directly on Apple Silicon for upright iPhone simulators.
+
 Use a Mac with full Xcode selected, an installed iOS Simulator runtime and Rust 1.90 or newer. Open Xcode once to install its components. Check `xcrun simctl list runtimes` before starting a lane.
 
 The Cargo command above installs the CLI and embedded dashboard. For an agent that only uses the CLI, add `--no-default-features` to the install command. This excludes the dashboard server and web assets. Reinstall with the default features and `--force` to restore them. For live video, taps, accessibility queries and waits, install Node.js 22 or 24 and the pinned input helper on Apple Silicon.
@@ -195,7 +197,7 @@ bash .claude/skills/simgleis/scripts/report.sh "$REPORT" --require-overlap
 
 ## How it works
 
-The Rust CLI uses `xcrun simctl` for device lifecycle and PNG capture. A per-lane lock serializes input. The first live video, input or accessibility request starts a local serve-sim helper. Live forwards JPEG frames and drops outdated ones while the browser decodes. Snapshot mode skips unchanged PNGs. See [architecture and recovery](docs/architecture.md).
+The Rust CLI uses `xcrun simctl` for device lifecycle and PNG capture. A per-lane lock serializes input. By default, the first live video, input or accessibility request starts a local serve-sim helper. Live forwards JPEG frames and drops outdated ones while the browser decodes. Snapshot mode skips unchanged PNGs. See [architecture and recovery](docs/architecture.md).
 
 **Experimental.** Linux tests use simulator doubles. Verify UIKit input, performance and desktop focus on your Mac and Xcode version.
 

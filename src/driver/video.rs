@@ -20,7 +20,12 @@ pub(crate) struct Frame {
 #[derive(Clone, Default)]
 pub(crate) struct Video(Arc<Mutex<Weak<watch::Sender<Frame>>>>);
 impl Video {
-    pub fn subscribe(&self, port: u16, id: &str) -> watch::Receiver<Frame> {
+    pub fn active(&self) -> Option<watch::Receiver<Frame>> {
+        let tx = self.0.lock().unwrap().upgrade()?;
+        let rx = tx.subscribe();
+        (tx.receiver_count() > 1).then_some(rx)
+    }
+    pub fn subscribe(&self, port: Option<u16>, id: &str) -> watch::Receiver<Frame> {
         let mut slot = self.0.lock().unwrap();
         if let Some(tx) = slot.upgrade() {
             // Subscribe before checking. A sender with no other readers may already be shutting down.
@@ -43,23 +48,32 @@ impl Video {
     }
 }
 
-async fn pump(tx: &watch::Sender<Frame>, port: u16, id: &str) -> Result<()> {
+async fn pump(tx: &watch::Sender<Frame>, port: Option<u16>, id: &str) -> Result<()> {
+    let mut sequence = 0;
+    let mut last = Instant::now();
+    let mut publish = |jpeg: Bytes| {
+        if tx.borrow().jpeg != jpeg {
+            sequence += 1;
+        } else if last.elapsed() < Duration::from_millis(500) {
+            return;
+        }
+        // Keep idle dashboards alive without waking AX on heartbeats.
+        tx.send_replace(Frame { jpeg, sequence });
+        last = Instant::now();
+    };
+    let Some(port) = port else {
+        let mut stream = simgleis_native::Video::start(id).await?;
+        loop {
+            publish(Bytes::from(stream.next_frame().await?));
+        }
+    };
     let mut body = timeout(Duration::from_secs(5), stream(port, id)).await??;
     let mut buffer = Frames::default();
-    let mut last = Instant::now();
-    let mut sequence = 0;
     while let Some(chunk) = body.frame().await {
         if let Ok(data) = chunk?.into_data() {
             buffer.data.extend_from_slice(&data);
             while let Some(jpeg) = buffer.pop()? {
-                if tx.borrow().jpeg != jpeg {
-                    sequence += 1;
-                } else if last.elapsed() < Duration::from_millis(500) {
-                    continue;
-                }
-                // Keep idle dashboards alive without waking AX on heartbeats.
-                tx.send_replace(Frame { jpeg, sequence });
-                last = Instant::now();
+                publish(jpeg);
             }
         }
     }

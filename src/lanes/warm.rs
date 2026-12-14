@@ -83,6 +83,7 @@ fn running(dir: &Path) -> Result<bool> {
 }
 
 pub(super) async fn drain(reg: &Registry, entry: &Entry) -> Result<()> {
+    reg.native.retire(&entry.lease);
     let Some(id) = &entry.udid else { return Ok(()) };
     let dir = reg.root.join(format!("logs-{id}"));
     if !dir.join("helper.lock").try_exists()? {
@@ -98,7 +99,19 @@ pub(super) async fn drain(reg: &Registry, entry: &Entry) -> Result<()> {
     .context("previous input helper did not stop")?
 }
 
-pub(super) async fn connect(reg: &Registry, entry: &Entry, id: &str) -> Result<Helper> {
+pub(super) async fn connect(
+    reg: &Registry,
+    entry: &Entry,
+    id: &str,
+) -> Result<crate::driver::Session> {
+    if crate::driver::native()? {
+        return reg.native.connect(reg, entry, id).await;
+    }
+    Ok(crate::driver::Session::Serve(Box::new(
+        serve(reg, entry, id).await?,
+    )))
+}
+async fn serve(reg: &Registry, entry: &Entry, id: &str) -> Result<Helper> {
     if let Some(local) = reg.local.attach(id, &entry.lease) {
         return Ok(local);
     }

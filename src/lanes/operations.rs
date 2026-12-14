@@ -200,7 +200,7 @@ async fn input(reg: &Registry, entry: &Entry, id: &str, op: &Action) -> Result<O
 #[cfg(feature = "dashboard")]
 pub struct LiveSource {
     pub frames: crate::driver::video::Video,
-    pub port: u16,
+    pub port: Option<u16>,
     pub id: String,
     entry: Entry,
 }
@@ -248,10 +248,10 @@ pub async fn live_source(
     );
     let id = entry.udid.clone().context("missing device")?;
     let helper = warm::connect(reg, &entry, &id).await?;
-    ensure!(helper.video, "no stream advertised");
+    let (frames, port) = helper.video()?;
     Ok(LiveSource {
-        frames: helper.frames,
-        port: helper.port,
+        frames,
+        port,
         id,
         entry,
     })

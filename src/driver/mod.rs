@@ -1,3 +1,5 @@
+mod session;
+pub(crate) use session::{Native, Session, native};
 mod device;
 pub(crate) use device::DeviceDriver;
 mod ax;
@@ -99,6 +101,10 @@ pub async fn prepare_input(id: &str, allow_restart: bool) -> Result<bool> {
     ensure!(
         allow_restart,
         "input repair required. Relaunch with --repair-input only if restarting SpringBoard and closing running apps is acceptable"
+    );
+    ensure!(
+        !native()?,
+        "input repair required. Native mode never restarts Device Hub. Repair with the default driver first"
     );
     run("serve-sim", &["repair-input", "-d", id], NORMAL)
         .await

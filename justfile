@@ -54,8 +54,8 @@ fmt-check:
 
 # Check every Rust target and deny Clippy warnings.
 lint:
-    cargo check --locked --all-targets
-    cargo clippy --locked --all-targets -- -D warnings
+    cargo check --workspace --locked --all-targets
+    cargo clippy --workspace --locked --all-targets -- -D warnings
 
 # Type-check every TypeScript test and simulator double without emitting JS.
 typecheck:
@@ -65,12 +65,14 @@ typecheck:
 # Test the Rust core and React UI without a simulator.
 unit: web-test
     cargo test --locked --bin simgleis
+    cargo test --locked -p simgleis-native
 
 # Exercise CLI, SQLite, transport and developer tools without a browser.
 integration:
     cargo test --locked --test integration -- --test-threads=4
     TEST_DAEMON=0 bash tests/integration/transport.sh "${CARGO_TARGET_DIR:-target}/debug/simgleis"
     bash tests/integration/transport.sh "${CARGO_TARGET_DIR:-target}/debug/simgleis"
+    bash tests/integration/native-live.sh "${CARGO_TARGET_DIR:-target}/debug/simgleis"
     bash tests/integration/benchmark.sh "${CARGO_TARGET_DIR:-target}/debug/simgleis"
     bash tests/integration/commit_msg.sh
     bash tests/integration/profile.sh
@@ -212,3 +214,7 @@ bench-daemon lanes="3":
 # Measure concurrent MCP observe and verified taps on disposable fixtures.
 bench-agent-loop lanes="3":
     bash scripts/bench-mcp.sh loop {{quote(lanes)}}
+
+# Build the optional Swift companion for the native driver.
+native-build:
+    bash scripts/build-native.sh
