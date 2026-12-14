@@ -19,6 +19,8 @@ simgleis dashboard --view-only
 
 A **lane** keeps a simulator, its owner and its lease together. Run `simgleis up` again in the same worktree to resume it. Open the URL printed by the dashboard to see the screen. Run `simgleis release` when you're done.
 
+[Guides](docs/README.md) · [First verified tap](docs/walkthrough.md) · [Connect an agent](docs/mcp.md) · [Troubleshooting](docs/validation.md)
+
 ## Features
 
 - Keep a device across CLI calls. Install, launch, inspect, tap and capture screenshots.
@@ -90,7 +92,8 @@ bun run demo
 | `simgleis tap-id ID --wait-for RESULT` | Tap once and verify a visible identifier |
 | `simgleis observe --compact` | Get enabled elements and fresh tap references |
 | `simgleis resume` | Return the current lane, observation and transition graph |
-| `simgleis mcp` | Serve 11 agent tools over stdio |
+| `simgleis guide` | List offline guides for setup, verification and recovery |
+| `simgleis mcp` | Serve [tools, guides and prompts](docs/mcp.md) over stdio |
 | `simgleis wait --stable` | Wait for the accessibility tree to settle |
 | `simgleis observe --since before.json` | List added and removed elements |
 | `simgleis renew --watch` | Keep the current lease alive until stopped |
@@ -148,6 +151,16 @@ bun run demo --stress  # verify 30 buyer and 35 seller taps
 Check the printed run directory for `report.json`, `buyer/cart.png`, `seller/inventory.png` and each lane's `helper.log`. After an interruption, run `simgleis cleanup runs/<run-id>` with the recorded UUID. See the [batch CLI reference](docs/cli.md) and [troubleshooting guide](docs/validation.md).
 
 ## Connectors
+
+### MCP server
+
+The installed binary includes MCP even with `--no-default-features`. Start with [offline discovery](docs/mcp.md#check-the-connection-offline) or configure [Codex](docs/mcp.md#codex), [Claude Code](docs/mcp.md#claude-code) or [Cursor](docs/mcp.md#cursor). Let the client launch `simgleis mcp --agent buyer` from the app worktree. Use the same agent name when preparing the lane.
+
+```sh
+simgleis guide start
+simgleis guide verify
+simgleis guide recover
+```
 
 ### Agent skill
 

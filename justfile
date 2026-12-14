@@ -74,8 +74,13 @@ integration:
     bash tests/integration/commit_msg.sh
     bash tests/integration/profile.sh
 
+# Check documentation against the compiled stdio server without Xcode.
+docs-check:
+    cargo build --locked
+    bun tests/integration/docs.ts "${CARGO_TARGET_DIR:-target}/debug/simgleis"
+
 # Run the default browser-free test pyramid.
-test: unit integration
+test: unit integration docs-check
 
 # Exercise the real dashboard in Chromium against eight simulated devices.
 e2e:
