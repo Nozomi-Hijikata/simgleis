@@ -48,6 +48,12 @@ simgleis renew --lane login-flow
 simgleis release --lane login-flow --pool
 ```
 
+## Input repair
+
+Before launch, simgleis checks the selected simulator for Device Hub interference. If the flag is set and the lane has no tracked app, simgleis runs `serve-sim repair-input -d UDID` once and checks the flag again before launch. Batch lanes with input also check before launch. A missing or unreadable flag skips repair. A failed repair stops the launch. A later tap is never retried automatically.
+
+**Repair restarts SpringBoard and closes running apps on that simulator.** Apps started outside simgleis may be untracked. Use `simgleis launch --no-repair-input BUNDLE_ID` to preserve them or to use Xcode alone. If the lane already has a tracked app, the default launch stops on a blocked flag. After saving any work, use `simgleis launch --repair-input BUNDLE_ID` with the original arguments to allow repair and relaunch.
+
 ## Commands
 
 See [agent control](agents.md) for compact observations, reference taps, typing, swipes, waits, visual comparisons, session recovery and MCP configuration.
@@ -104,15 +110,14 @@ The [control channel](dashboard.md) notifies the browser when the device list ch
 | `←` and `→` | Switch between matching devices in Detail. |
 | Live / `L` | Toggle streaming beside Grid and Detail. The setting follows you between views until reload. Turning Live off restores the previous Grid snapshot interval. |
 | Follow | Check Detail every second while idle. Pauses during input, while armed and in hidden tabs. Switching devices stops Follow. |
-| `T` | Arm or cancel a single tap in an interactive dashboard. |
-| Repeat taps / `Shift+T` | Keep input armed in Live Detail. Each click sends one tap. Clicks during dispatch are ignored. |
+| `T` | Toggle Tap in Detail. Each click sends one tap. Clicks during dispatch are ignored. |
 | `Esc` | Cancel an armed tap first, then return to Grid or exit Focus. |
 
 Live uses serve-sim 0.1.50. Opening a live tile carries video into Detail. Tap **Live** again to return to snapshots. Offscreen tiles briefly retain their last frame and connection for fast navigation. Unused feeds close after 1.5 seconds. Hiding the tab closes subscriptions immediately. Refresh keeps healthy streams connected. Watching a stream does not renew the lease. Helpers stay warm until lease retirement, so use snapshots if you want to minimize resource use. Grid normally requests up to 12 frames per second per tile. After a confirmed tap, Grid requests the next frame immediately and favors that tile for half a second, up to 30 fps within the shared budget. Live input requires a frame decoded within the last two seconds. Detail requests a new frame after each decode and displays the measured decode rate. Losing focus, switching devices or losing video disarms taps. Video retries three times with increasing delays, then keeps retrying about every 15 seconds with jitter. Input is never automatically replayed. If video stays offline, press **Refresh** in Grid or retry **Live** in Detail. After upgrading, a lane with an old helper may need a new lease. Save any app state before releasing a device.
 
 In snapshot mode, Grid loads a tile when it becomes visible. Filtered and offscreen tiles skip periodic work. Each visible refresh still captures a new PNG. When its bytes are identical, the browser keeps the decoded image and updates the capture time.
 
-Select a card to open **Detail**. The selection itself sends no input. Use **Capture** for a fresh still or **Inspect UI** for accessibility data. **Tap mode** arms a single click. Live keeps video flowing during the tap. In snapshot mode the dashboard starts a capture immediately after dispatch. A second still around 450 ms after the first capture helps show completed animations. You can act on the first image immediately. Switching devices or starting another action discards any pending update. A still can become stale if the app moves. Check the result before issuing another tap.
+Select a card to open **Detail**. The selection itself sends no input. Use **Capture** for a fresh still or **Inspect UI** for accessibility data. **Tap** stays on after successful taps and swipes. Press **Esc** or click **Tap** again to stop. Live keeps video flowing during the tap. In snapshot mode the dashboard starts a capture immediately after dispatch. A second still around 450 ms after the first capture helps show completed animations. You can act on the first image immediately. Switching devices or starting another action discards any pending update. A still can become stale if the app moves. Check the result before issuing another tap.
 
 After a tap, **Dispatch** measures the browser request through the input response, including helper startup when needed. In snapshot mode, **First capture** measures the next screenshot request through assignment of the image URL. These timings exclude the follow-up capture and browser paint. A fast response does not prove that the app changed. Verify the resulting screen or accessibility identifier.
 
@@ -124,9 +129,9 @@ simgleis sends input to the UDID through a lease-specific serve-sim helper and t
 
 ### Managing devices
 
-**Grid tap** arms one click on a live tile. With a selection, only selected tiles accept that click. Keep all selected devices visible with live frames. **Sync tap** sends the same normalized coordinates concurrently to the selected leases (up to 16). The screens may differ. Verify the target names, check every result and inspect any uncertain outcomes before sending more input. Changing the selection, pressing Escape or losing focus cancels the armed action.
+**Grid tap** and **Sync tap** stay armed after successful clicks. An uncertain result disarms input. With a selection, only selected tiles accept that click. Keep all selected devices visible with live frames. **Sync tap** sends the same normalized coordinates concurrently to the selected leases (up to 16). The screens may differ. Verify the target names, check every result and inspect any uncertain outcomes before sending more input. Changing the selection, pressing Escape or losing focus cancels the armed action.
 
-In Detail, arm **Tap** and drag more than six CSS pixels to swipe. **Zoom** enlarges the scrollable viewport. **Save PNG** and **Copy** use the displayed frame at source resolution. **Record** captures live video locally for up to 60 seconds without audio on supported browsers. Stopping or leaving the view saves a clip. Clipboard access depends on browser permissions. **Inspect UI** can overlay a point-in-time set of bounds when the reported aspect ratio matches the image. Hide the overlay or inspect again after the app changes.
+In Detail, arm **Tap** and drag more than six CSS pixels to swipe. **Zoom** enlarges the screen around the current center. With Tap off, drag the enlarged screen to pan. With Tap on, use **Shift + drag** to pan or drag the surrounding space. **Fit** restores 100%. **Save PNG** and **Copy** use the displayed frame at source resolution. **Record** captures live video locally for up to 60 seconds without audio on supported browsers. Stopping or leaving the view saves a clip. Clipboard access depends on browser permissions. **Inspect UI** can overlay a point-in-time set of bounds when the reported aspect ratio matches the image. Hide the overlay or inspect again after the app changes.
 
 **Resources** samples the dashboard process, excluding simulators and helpers. **Last launch** shows the bundle last launched through simgleis in the current lease. External app switches are invisible to the CLI. **Replay** asks for confirmation before repeating one acknowledged tap or swipe in the same coordinate mode. Input history stays in memory and excludes typed content. Open the command menu with Cmd/Ctrl+K for shortcuts.
 

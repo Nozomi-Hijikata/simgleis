@@ -83,7 +83,7 @@ for (const { name, inputSchema } of tools.tools) {
     assert(Object.hasOwn(args, key), name + " missing " + key);
   for (const key of Object.keys(args))
     assert.equal(
-      typeof args[key],
+      Array.isArray(args[key]) ? "array" : typeof args[key],
       inputSchema.properties[key].type,
       name + " " + key,
     );

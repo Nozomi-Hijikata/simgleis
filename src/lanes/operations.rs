@@ -393,7 +393,15 @@ async fn device(
         Action::Install { app } => {
             install(id, app).await?;
         }
-        Action::Launch { bundle, args } => {
+        Action::Launch {
+            bundle,
+            args,
+            repair_input,
+            no_repair_input,
+        } => {
+            if !no_repair_input {
+                crate::driver::prepare_input(id, e.app.is_none() || *repair_input).await?;
+            }
             let mut command = vec!["launch", id, bundle];
             command.extend(args.iter().map(String::as_str));
             println!("{}", sim(&command).await?);

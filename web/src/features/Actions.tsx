@@ -85,7 +85,7 @@ export function Actions({ dialog, action, group, items, setBusy, error, mark, re
         {action === "commands" && (
           <small>
             / Filter · Enter Open · F Focus · R Refresh · L Live · ← → Switch · T Tap or drag ·
-            Shift+T Repeat · Esc Cancel
+            Shift + drag Pan · Esc Cancel
           </small>
         )}
         {action === "commands" ? (

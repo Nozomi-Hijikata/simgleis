@@ -167,8 +167,20 @@ select,
   min-width: 0;
   padding: 0 11px;
 }
-select {
-  padding-right: 6px;
+.select-control {
+  position: relative;
+}
+.select-control select {
+  appearance: none;
+  padding-inline: 12px 36px;
+  color: var(--fg);
+}
+.select-control svg {
+  position: absolute;
+  inset-inline-end: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
 }
 input {
   accent-color: var(--accent);
@@ -495,4 +507,13 @@ dialog::backdrop {
 }
 .group-input span {
   min-width: 0;
+}
+.viewport[data-zoomed="true"] {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.viewport[data-panning="true"],
+.viewport[data-panning="true"] img {
+  cursor: grabbing;
 }

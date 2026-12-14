@@ -1,5 +1,5 @@
 //! Stdio tool server. Each bounded tool invokes the same lane-locked CLI path.
-//! The client cannot provide arbitrary command lines, executable names or files.
+//! Installation accepts Simulator apps under the working directory or Xcode DerivedData.
 mod guidance;
 
 use crate::lanes::Selector;
@@ -27,6 +27,18 @@ fn tools() -> Vec<Value> {
             "Acquire or resume a simulator. May allocate and boot a new device. Check status first.",
             json!({}),
             vec![],
+        ),
+        (
+            "install",
+            "Install a trusted prebuilt Simulator .app in the server directory or Xcode DerivedData.",
+            json!({"app":{"type":"string","minLength":1,"maxLength":4096,"description":"Local .app directory path"}}),
+            vec!["app"],
+        ),
+        (
+            "launch",
+            "Launch an installed bundle. Auto repairs blocked input if no app is tracked. Repair closes running apps. Ask before using allowRestart.",
+            json!({"bundle":{"type":"string","pattern":"^[A-Za-z0-9][A-Za-z0-9.-]{0,254}$"},"args":{"type":"array","maxItems":64,"items":{"type":"string","maxLength":1024}},"inputRepair":{"type":"string","enum":["auto","skip","allowRestart"]}}),
+            vec!["bundle"],
         ),
         (
             "resume",
@@ -106,6 +118,13 @@ fn call(sel: &Selector, params: &Value) -> Result<(bool, String)> {
     let fields = args.as_object().context("arguments must be an object")?;
     for (k, v) in fields {
         let valid = match spec["inputSchema"]["properties"][k]["type"].as_str() {
+            Some("array") => v.as_array().is_some_and(|a| {
+                a.len() <= 64
+                    && a.iter().all(|item| {
+                        item.as_str()
+                            .is_some_and(|s| s.len() <= 1024 && !s.contains('\0'))
+                    })
+            }),
             Some("number") => v.as_f64().is_some_and(|n| (0.0..=1.0).contains(&n)),
             Some("string") => v.as_str().is_some_and(|s| !s.is_empty() && s.len() <= 4096),
             _ => false,
@@ -124,6 +143,52 @@ fn call(sel: &Selector, params: &Value) -> Result<(bool, String)> {
     }
     let mut stdin = None;
     match name {
+        "install" => {
+            let app = std::path::Path::new(value("app")?)
+                .canonicalize()
+                .context("app directory not found")?;
+            let derived = std::env::var_os("HOME")
+                .map(std::path::PathBuf::from)
+                .and_then(|home| {
+                    home.join("Library/Developer/Xcode/DerivedData")
+                        .canonicalize()
+                        .ok()
+                });
+            ensure!(
+                app.is_dir()
+                    && app.extension().is_some_and(|ext| ext == "app")
+                    && (app.starts_with(std::env::current_dir()?.canonicalize()?)
+                        || derived.is_some_and(|dir| app.starts_with(dir))),
+                "expected a .app under the server directory or Xcode DerivedData"
+            );
+            cmd.arg("install").arg(app);
+        }
+        "launch" => {
+            let bundle = value("bundle")?;
+            ensure!(
+                bundle.len() <= 255
+                    && bundle.as_bytes()[0].is_ascii_alphanumeric()
+                    && bundle
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-')),
+                "invalid bundle identifier"
+            );
+            cmd.arg("launch");
+            match args["inputRepair"].as_str().unwrap_or("auto") {
+                "auto" => {}
+                "skip" => {
+                    cmd.arg("--no-repair-input");
+                }
+                "allowRestart" => {
+                    cmd.arg("--repair-input");
+                }
+                _ => bail!("invalid inputRepair"),
+            }
+            cmd.arg(bundle);
+            if let Some(values) = args["args"].as_array() {
+                cmd.arg("--").args(values.iter().filter_map(Value::as_str));
+            }
+        }
         "observe" => {
             cmd.args(["observe", "--compact"]);
         }
@@ -192,6 +257,13 @@ fn call(sel: &Selector, params: &Value) -> Result<(bool, String)> {
     let failed = !out.status.success();
     let data = if failed { out.stderr } else { out.stdout };
     let text = String::from_utf8_lossy(&data).trim().to_owned();
+    if !failed && matches!(name, "install" | "launch") {
+        let mut result = json!({"ok":true});
+        if name == "launch" {
+            result["bundle"] = args["bundle"].clone();
+        }
+        return Ok((false, result.to_string()));
+    }
     Ok((
         failed,
         if text.is_empty() {

@@ -154,7 +154,9 @@ async fn run(cli: Cli) -> ExitCode {
 
 fn failure(error: &anyhow::Error, input: bool) -> serde_json::Value {
     let message = format!("{error:#}");
-    let (code, next, uncertain) = if message.starts_with("stale reference") {
+    let (code, next, uncertain) = if message.starts_with("input repair required") {
+        ("input_repair_required", "confirm_restart", false)
+    } else if message.starts_with("stale reference") {
         ("stale_reference", "observe", false)
     } else if message.starts_with("lane busy") {
         ("lane_busy", "wait", false)

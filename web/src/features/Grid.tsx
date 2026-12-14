@@ -77,15 +77,14 @@ export function Grid({
                 : "Grid tap"}
           </Button>
           <span role="status">
-            {input.armed
-              ? "Tap once on " +
-                (input.selected.map((l) => l.name).join(", ") || "one device") +
-                " · Esc to cancel"
-              : input.sending
-                ? "Sending…"
-                : input.selected.length > 16
-                  ? "Select up to 16 lanes"
-                  : input.result}
+            {input.sending
+              ? "Sending…"
+              : input.selected.length > 16
+                ? "Select up to 16 lanes"
+                : input.result ||
+                  (input.armed &&
+                    `Tap ${input.selected.map((l) => l.name).join(", ") || "a device"}`)}
+            {input.armed && " · Esc to stop"}
           </span>
         </div>
       )}

@@ -15,11 +15,13 @@ simgleis launch "$BUNDLE_ID"
 simgleis observe --compact
 ```
 
+If Device Hub blocks input, launch can restart SpringBoard and close running apps when no app is tracked. Use `--no-repair-input` to skip. If a tracked app needs repair, save your work before allowing `--repair-input`.
+
 Look for an element in `elements` that belongs to the expected screen. Stop if the app or lane is wrong. See `simgleis guide verify` for one verified action.
 
 ## Connect a client
 
-Configure the client to start `simgleis mcp --agent buyer` over stdio in this same worktree. The client owns the process. Request `resume` and compare the observation with the app you launched. If you used an explicit `--lane`, supply it to both processes. Closing the client leaves the lane allocated.
+Configure the client to start `simgleis mcp --agent buyer` over stdio in this same worktree. The client owns the process. To prepare a new device through MCP, call `up`, `install` with `app`, then `launch` with `bundle` and optional `args`. Use a trusted .app under the server working directory or Xcode DerivedData. Set `inputRepair` to `skip` to prevent restarts. Request `resume` and compare the observation with the app you launched. If you used an explicit `--lane`, supply it to both processes. Closing the client leaves the lane allocated.
 
 ## Finish
 

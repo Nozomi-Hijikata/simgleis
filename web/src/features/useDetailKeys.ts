@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 export function useDetailKeys(
   busy: boolean,
-  mode: string,
+  armed: boolean,
   disarm: () => void,
   back: () => void,
   move: (delta: number) => void,
@@ -21,12 +21,11 @@ export function useDetailKeys(
       )
         return;
       if (e.key === "Escape") {
-        if (mode !== "off") disarm();
+        if (armed) disarm();
         else back();
       } else if (e.key === "ArrowRight") move(1);
       else if (e.key === "ArrowLeft") move(-1);
-      else if (e.key === "t") document.getElementById("tap")?.click();
-      else if (e.key === "T") document.getElementById("repeat")?.click();
+      else if (e.key === "t" || e.key === "T") document.getElementById("tap")?.click();
     };
     window.addEventListener("keydown", hotkey);
     return () => window.removeEventListener("keydown", hotkey);

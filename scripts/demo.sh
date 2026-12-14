@@ -66,7 +66,11 @@ stage_lane() {
     local cmd=("$bin" --lane "$name")
     "${cmd[@]}" up --device "$device" --runtime "$runtime"
     "${cmd[@]}" install "$app"
-    "${cmd[@]}" launch "$bundle" -- --scenario "$role"
+    if [[ $view_only == true ]]; then
+        "${cmd[@]}" launch --no-repair-input "$bundle" -- --scenario "$role"
+    else
+        "${cmd[@]}" launch "$bundle" -- --scenario "$role"
+    fi
     if [[ $view_only == false ]]; then
         "${cmd[@]}" wait "$role.open"
     fi
