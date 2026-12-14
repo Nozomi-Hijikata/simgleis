@@ -2,7 +2,24 @@ use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
 use std::{fs, io::Cursor, path::Path};
 
-fn decode(bytes: &[u8]) -> Result<(u32, u32, Vec<[u8; 4]>)> {
+struct Image {
+    width: u32,
+    height: u32,
+    channels: usize,
+    data: Vec<u8>,
+}
+impl Image {
+    fn pixels(&self) -> impl Iterator<Item = [u8; 4]> + '_ {
+        self.data.chunks_exact(self.channels).map(|p| match p {
+            [g] => [*g, *g, *g, 255],
+            [g, a] => [*g, *g, *g, *a],
+            [r, g, b] => [*r, *g, *b, 255],
+            [r, g, b, a] => [*r, *g, *b, *a],
+            _ => unreachable!(),
+        })
+    }
+}
+fn decode(bytes: &[u8]) -> Result<Image> {
     let mut decoder = png::Decoder::new(Cursor::new(bytes));
     decoder.set_transformations(png::Transformations::normalize_to_color8());
     let mut reader = decoder.read_info()?;
@@ -18,24 +35,22 @@ fn decode(bytes: &[u8]) -> Result<(u32, u32, Vec<[u8; 4]>)> {
             .context("invalid PNG dimensions")?
     ];
     let info = reader.next_frame(&mut buf)?;
-    let pixels = buf[..info.buffer_size()]
-        .chunks_exact(info.color_type.samples())
-        .map(|p| match p {
-            [g] => [*g, *g, *g, 255],
-            [g, a] => [*g, *g, *g, *a],
-            [r, g, b] => [*r, *g, *b, 255],
-            [r, g, b, a] => [*r, *g, *b, *a],
-            _ => unreachable!(),
-        })
-        .collect();
-    Ok((info.width, info.height, pixels))
+    buf.truncate(info.buffer_size());
+    Ok(Image {
+        width: info.width,
+        height: info.height,
+        channels: info.color_type.samples(),
+        data: buf,
+    })
 }
 pub(super) fn compare(path: &Path, current: &[u8], tolerance: u8) -> Result<Value> {
-    let (w, h, a) = decode(&fs::read(path)?)?;
-    let (cw, ch, b) = decode(current)?;
+    let a = decode(&fs::read(path)?)?;
+    let (w, h) = (a.width, a.height);
+    let b = decode(current)?;
+    let (cw, ch) = (b.width, b.height);
     ensure!((w, h) == (cw, ch), "image dimensions differ");
     let (mut left, mut top, mut right, mut bottom, mut changed) = (w, h, 0, 0, 0u32);
-    for (i, (a, b)) in a.iter().zip(b).enumerate() {
+    for (i, (a, b)) in a.pixels().zip(b.pixels()).enumerate() {
         if a.iter().zip(b).any(|(v, u)| v.abs_diff(u) > tolerance) {
             let (x, y) = (i as u32 % w, i as u32 / w);
             left = left.min(x);
@@ -61,6 +76,15 @@ mod tests {
         enc.set_color(color);
         enc.write_header().unwrap().write_image_data(data).unwrap();
         bytes
+    }
+    #[test]
+    fn grayscale_alpha_stays_packed_until_comparison() {
+        let img = decode(&image(png::ColorType::GrayscaleAlpha, &[1, 2, 3, 4])).unwrap();
+        assert_eq!(img.data.len(), 4);
+        assert_eq!(
+            img.pixels().collect::<Vec<_>>(),
+            [[1, 1, 1, 2], [3, 3, 3, 4]]
+        );
     }
     #[test]
     fn tolerance_and_bounds_use_decoded_pixels() {
