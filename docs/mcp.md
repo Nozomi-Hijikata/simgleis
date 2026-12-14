@@ -89,6 +89,8 @@ When you already have a compact snapshot, pass its `state` to `observe` as `{"if
 
 Copy `id` exactly for `tap_id`. If `idMatches` is present, multiple elements share the identifier. Resolve the intended element and use its fresh `ref` with `tap`. If `idOmitted` is true, use `tap` with the returned `ref` instead. A shortened identifier could match another control.
 
+Pass `"changes":true` to `tap` or `tap_id` to compare actionable ID counts before and after input. The `changes` object includes `added` and `removed` lists of `{id,count}` entries, capped at 20 distinct IDs per list. Check `truncated` before treating either list as complete. Changes to labels or values alone can set `changed` without changing these counts.
+
 When the next identifier is unknown, pass `"waitChanged":true` to `tap` or `tap_id` to wait up to ten seconds for a different AX tree after one tap. An unrelated update can satisfy this check. Prefer `waitFor` when a specific result is known. Supplying both options with `waitChanged` enabled is rejected before input.
 
 Use `actionable` before `tap_id` to wait for a unique, enabled element with an on-screen center. Overlays can still block input.

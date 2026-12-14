@@ -48,6 +48,43 @@ pub(super) fn compact(lease: &str, snapshot: &Value) -> Value {
     json!({"state":state,"elements":items})
 }
 
+// Count exact identifiers, including repeats. Keep labels and AX values out of the diff.
+pub(super) fn id_changes(before: &Value, compact_after: &Value) -> Value {
+    let mut counts = std::collections::BTreeMap::new();
+    for el in before["elements"].as_array().into_iter().flatten() {
+        if let Some(id) = el["id"]
+            .as_str()
+            .filter(|id| !id.is_empty() && id.len() <= 4096 && !id.contains('\0'))
+            && crate::driver::center(before, el).is_ok()
+        {
+            *counts.entry(id).or_insert(0i64) -= 1;
+        }
+    }
+    for id in compact_after["elements"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|el| el["id"].as_str())
+    {
+        *counts.entry(id).or_insert(0) += 1;
+    }
+    let mut added = Vec::new();
+    let mut removed = Vec::new();
+    let mut truncated = false;
+    for (id, count) in counts {
+        if count == 0 {
+            continue;
+        }
+        let list = if count > 0 { &mut added } else { &mut removed };
+        if list.len() == 20 {
+            truncated = true;
+            continue;
+        }
+        list.push(json!({"id":id,"count":count.abs()}));
+    }
+    json!({"added":added,"removed":removed,"truncated":truncated})
+}
+
 pub(super) fn resolve(lease: &str, snapshot: &Value, reference: &str) -> Result<[f64; 2]> {
     let (number, state) = reference
         .strip_prefix("@e")
@@ -130,6 +167,15 @@ pub(super) async fn graph(reg: &Registry, e: &Entry) -> Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn identifier_diff_counts_repeats_and_bounds_output() {
+        let mut items = vec![json!({"id":"a","label":"hidden"}); 2];
+        items.extend((0..25).map(|i| json!({"id":format!("b{i}")})));
+        let d = id_changes(&json!({"elements":[]}), &json!({"elements":items}));
+        assert_eq!(d["added"][0], json!({"id":"a","count":2}));
+        assert_eq!(d["added"].as_array().unwrap().len(), 20);
+        assert_eq!(d["truncated"], true);
+    }
     #[test]
     fn compact_ids_round_trip_even_when_the_prefix_is_another_target() {
         let prefix = "あ".repeat(120);

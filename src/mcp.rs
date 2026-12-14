@@ -71,13 +71,13 @@ fn build_tools() -> Vec<Value> {
         (
             "tap",
             "Tap a fresh element reference and observe. Prefer waitFor for a known result.",
-            json!({"ref":{"type":"string","pattern":"^@e","maxLength":4096,"description":"Copy the exact ref from a fresh observation"},"waitFor":wait_for,"waitChanged":wait_changed}),
+            json!({"ref":{"type":"string","pattern":"^@e","maxLength":4096,"description":"Copy the exact ref from a fresh observation"},"waitFor":wait_for,"waitChanged":wait_changed,"changes":{"type":"boolean","description":"Include added and removed actionable IDs with counts."}}),
             vec!["ref"],
         ),
         (
             "tap_id",
             "Tap one unique accessibility identifier and observe.",
-            json!({"id":text,"waitFor":wait_for,"waitChanged":wait_changed}),
+            json!({"id":text,"waitFor":wait_for,"waitChanged":wait_changed,"changes":{"type":"boolean","description":"Include added and removed actionable IDs with counts."}}),
             vec!["id"],
         ),
         (
@@ -247,6 +247,7 @@ fn parse(params: &Value) -> Result<Action> {
             identifier: value("id")?.into(),
             wait_for: expected(),
             wait: wait_changed,
+            changes: args["changes"].as_bool().unwrap_or(false),
             record: None,
             observe: true,
         },
@@ -259,6 +260,7 @@ fn parse(params: &Value) -> Result<Action> {
                 raw: false,
                 wait_for: expected(),
                 wait: wait_changed,
+                changes: args["changes"].as_bool().unwrap_or(false),
                 record: None,
                 observe: true,
             }

@@ -107,6 +107,7 @@ fn action(cmd: Command) -> (String, String, Action) {
                 wait_for: None,
                 wait: false,
                 record: None,
+                changes: false,
             },
         ),
         Command::Swipe {

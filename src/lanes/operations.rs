@@ -187,6 +187,12 @@ async fn input(reg: &Registry, entry: &Entry, id: &str, op: &Action) -> Result<O
             let mut output = semantic::compact(&entry.lease, &after);
             let changed = before != after;
             output["changed"] = json!(changed);
+            if matches!(
+                op,
+                Action::Tap { changes: true, .. } | Action::TapId { changes: true, .. }
+            ) {
+                output["changes"] = semantic::id_changes(&before, &output);
+            }
             let destination = output["state"].as_str().context("missing compact state")?;
             let source = changed.then(|| semantic::fingerprint(&entry.lease, &before));
             output["graphSaved"] = json!(
