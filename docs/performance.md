@@ -97,7 +97,7 @@ Run `just bench-size` to compare release executables for the same target. The la
 | `just bench-scale 20` | Repeat the dashboard scenario with 1, 2, 4, 8 and 16 mock devices, 20 taps each. |
 | `just bench-soak 8 1800` | Stream for 30 minutes. Save RSS, renderer CPU time, JS heap and frame counts every 30 seconds in `trend.json`. |
 | `just bench-decode` | Compare image decode and draw with a worker transferring ImageBitmaps. Alternate 50 measured samples per path after warmup on a synthetic 1170 × 2532 JPEG. |
-| `just bench-build` | Build four fresh targets and save profile, elapsed seconds and executable bytes in `build/profiles.*/results.tsv`. |
+| `just bench-build` | Build four fresh targets (strip debug info, strip all symbols, add ThinLTO, then use a single codegen unit) and save profile, elapsed seconds and executable bytes in `build/profiles.*/results.tsv`. |
 
 Recovery starts when the simulated outage ends and finishes when all tiles report Live. The streaming CPU percentage uses Chromium renderer CPU time over the sampling window and can exceed 100% across cores. The JS heap excludes native image buffers. Sequence gaps include intentional pacing. Compare runs on the same host with the same browser. Use `just bench` on macOS for native CLI measurements.
 
