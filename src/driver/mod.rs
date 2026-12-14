@@ -80,3 +80,26 @@ pub async fn sim(args: &[&str]) -> Result<String> {
     };
     run("xcrun", &[&["simctl"][..], args].concat(), limit).await
 }
+
+// Device Hub can disconnect legacy input. Check before launch, never replay a gesture.
+pub async fn prepare_input(id: &str, allow_restart: bool) -> Result<bool> {
+    const FLAG: &str = "com.apple.coredevice.dtuhidd.active";
+    let args = ["simctl", "spawn", id, "notifyutil", "-g", FLAG];
+    let probe = || run("xcrun", &args, Duration::from_secs(5));
+    let blocked = format!("{FLAG} 1");
+    if probe().await.as_deref().ok() != Some(blocked.as_str()) {
+        return Ok(false);
+    }
+    ensure!(
+        allow_restart,
+        "input repair required. Relaunch with --repair-input only if restarting SpringBoard and closing running apps is acceptable"
+    );
+    run("serve-sim", &["repair-input", "-d", id], NORMAL)
+        .await
+        .context("input repair failed before launch")?;
+    ensure!(
+        probe().await? == format!("{FLAG} 0"),
+        "input repair could not be verified before launch"
+    );
+    Ok(true)
+}

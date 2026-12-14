@@ -164,7 +164,7 @@ mcp_session() {
 {"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"tap_id","arguments":{"id":"buyer.open"}}}
 {"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"release"}}
 JSON
-    jq -se 'length==6 and .[0].result.protocolVersion=="2025-11-25" and (.[1].result.tools|length)==11 and
+    jq -se 'length==6 and .[0].result.protocolVersion=="2025-11-25" and (.[1].result.tools|length)==13 and
        (.[2].result.structuredContent == (.[2].result.content[0].text|fromjson)) and
        .[2].result.structuredContent.elements[0].id=="buyer.open" and
        (.[3].result.content[0].text|fromjson|.elements[0].id)=="buyer.cart" and
@@ -206,5 +206,36 @@ JSON
     jq -se '.[0].result.protocolVersion=="2025-03-26" and
       (.[1].result | has("structuredContent")|not) and .[1].result.isError==false and
       .[1].result.content[0].type=="text"' legacy || fail_assertion
+    sg release
+}
+
+mcp_app_lifecycle() {
+    local uid
+    uid=$(field .udid "$(sg up)")
+    touch "devices/$uid/blocked"
+    mkdir -p nested/Fake.app
+    ln -s /tmp Outside.app
+    sg mcp > replies <<'JSON'
+{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"test","version":"1"}}}
+{"jsonrpc":"2.0","method":"notifications/initialized"}
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"install","arguments":{"app":"Outside.app"}}}
+{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"install","arguments":{"app":"nested/Fake.app"}}}
+{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"launch","arguments":{"bundle":"--help"}}}
+{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"launch","arguments":{"bundle":"dev.example","args":[false]}}}
+{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"launch","arguments":{"bundle":"dev.example","args":["--scenario","buyer"]}}}
+{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"observe"}}
+JSON
+    jq -se 'length==7 and .[1].error.code==-32602 and .[2].result.structuredContent.ok and
+        .[3].error.code==-32602 and .[4].error.code==-32602 and .[5].result.structuredContent.bundle=="dev.example" and
+        .[6].result.structuredContent.elements[0].id=="buyer.open"' replies || { cat replies; fail_assertion; }
+    [[ $(event_order '^(install|repair|launch)$') == 'install repair launch' ]] || fail_assertion
+    touch "devices/$uid/blocked"
+    reject --json-errors launch dev.example
+    assert_json '.code=="input_repair_required" and .mayHaveApplied==false' <error.log
+    MODE=repair_failure reject launch --repair-input dev.example
+    [[ $(event_order '^(repair|launch)$') == 'repair launch repair' ]] || fail_assertion
+    sg launch --repair-input dev.example -- --scenario buyer
+    sg launch dev.example -- --scenario buyer
+    [[ $(event_order '^(repair|launch)$') == 'repair launch repair repair launch launch' ]] || fail_assertion
     sg release
 }

@@ -6,7 +6,6 @@ import {
   Keyboard,
   MousePointerClick,
   RefreshCw,
-  Repeat,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -19,6 +18,8 @@ import { Inspector } from "./Inspector";
 import { MediaTools } from "./MediaTools";
 import { Screen, type ScreenHandle } from "./Screen";
 import { useDetailKeys } from "./useDetailKeys";
+
+import { usePan } from "./usePan";
 
 export function Detail({
   lane,
@@ -45,7 +46,7 @@ export function Detail({
 }) {
   const [follow, setFollow] = useState(false),
     [ready, setReady] = useState(false);
-  const [mode, arm] = useState<"off" | "once" | "repeat">("off");
+  const [armed, arm] = useState(false);
   const [message, note] = useState(""),
     [timing, setTiming] = useState("");
   const [zoom, setZoom] = useState(100),
@@ -55,11 +56,12 @@ export function Detail({
   const screen = useRef<ScreenHandle>(null),
     stage = useRef<HTMLDivElement>(null),
     later = useRef<number>(undefined);
+  const pan = usePan(stage, zoom, armed);
   const panel = useLayout((s) => s.panel);
   const canInput = online && ready && !busy && !viewOnly;
   const invalidText = /[^ -~]/.test(text);
   const disarm = useCallback(() => {
-    arm("off");
+    arm(false);
     note("");
   }, []);
   const onReady = useCallback(
@@ -98,22 +100,20 @@ export function Detail({
   const move = (delta: number) => {
     if (!busy) open(lanes[(lanes.indexOf(lane) + lanes.length + delta) % lanes.length]);
   };
-  useDetailKeys(busy, mode, disarm, back, move);
+  useDetailKeys(busy, armed, disarm, back, move);
   const base = { lane: lane.name, lease: lane.lease };
   async function send(command: Command) {
     if (!canInput) return;
     if (live && !hasVideo(lane.lease)) {
-      arm("off");
+      arm(false);
       note("Waiting for a fresh frame. Nothing sent.");
       return;
     }
-    if (command.method !== "input.tap") arm("off");
     clearTimeout(later.current);
     setOutline("");
     setBusy(true);
     note("Sending…");
     setTiming("");
-    if (mode !== "repeat") arm("off");
     let sent = false;
     try {
       const start = performance.now();
@@ -143,15 +143,9 @@ export function Detail({
         }, 450);
       }
       setTiming(elapsed);
-      note(
-        mode === "repeat" && command.method === "input.tap"
-          ? "Repeat taps active · Esc to stop"
-          : command.method === "input.tap"
-            ? "Tap sent. Verify the result."
-            : "Input sent.",
-      );
+      note(command.method === "input.tap" ? "Tap sent. Verify the result." : "Input sent.");
     } catch (e) {
-      arm("off");
+      arm(false);
       note(sent ? "Input sent. Capture failed. Verify before retrying." : String(e));
     } finally {
       setBusy(false);
@@ -224,38 +218,23 @@ export function Detail({
             </>
           )}
           {!viewOnly && (
-            <>
-              <Button
-                id="tap"
-                aria-pressed={mode === "once"}
-                disabled={!canInput}
-                onClick={() => {
-                  clearTimeout(later.current);
-                  arm(mode === "once" ? "off" : "once");
-                  note(mode === "once" ? "" : "Click to tap or drag to swipe");
-                }}
-              >
-                <MousePointerClick />
-                Tap
-              </Button>
-              {live && (
-                <Button
-                  id="repeat"
-                  aria-pressed={mode === "repeat"}
-                  disabled={!canInput}
-                  onClick={() => {
-                    arm(mode === "repeat" ? "off" : "repeat");
-                    note(mode === "repeat" ? "" : "Click to tap · Esc to stop");
-                  }}
-                >
-                  <Repeat />
-                  Repeat
-                </Button>
-              )}
-            </>
+            <Button
+              id="tap"
+              aria-pressed={armed}
+              disabled={!canInput}
+              onClick={() => {
+                clearTimeout(later.current);
+                arm(!armed);
+                note("");
+              }}
+            >
+              <MousePointerClick />
+              Tap
+            </Button>
           )}
+          {zoom > 100 && <Button onClick={() => setZoom(100)}>Fit</Button>}
         </div>
-        <div ref={stage} className="viewport">
+        <div ref={stage} className="viewport" {...pan}>
           <div style={{ width: `${zoom}%`, height: `${zoom}%` }}>
             <Screen
               key={String(live)}
@@ -264,9 +243,9 @@ export function Detail({
               lane={lane}
               live={live}
               interval={follow ? 1000 : 0}
-              paused={mode !== "off" || busy}
+              paused={armed || busy}
               refresh={refresh}
-              armed={mode !== "off" && canInput}
+              armed={armed && canInput}
               onReady={onReady}
               overlay={outline}
               onSwipe={(from, to) =>
@@ -278,7 +257,14 @@ export function Detail({
         </div>
         <div className="feedback">
           <span id="message" role="status">
-            {message || (viewOnly ? "View only" : "T to tap · ← → to switch lanes")}
+            {message ||
+              (viewOnly
+                ? "View only"
+                : armed
+                  ? "Tap or drag to swipe"
+                  : "T to tap · ← → to switch lanes")}
+            {armed && " · Esc to stop"}
+            {zoom > 100 && (armed ? " · Shift + drag to pan" : " · Drag to pan")}
           </span>
           {timing && <small id="timing">{timing}</small>}
         </div>

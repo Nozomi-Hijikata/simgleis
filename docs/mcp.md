@@ -18,7 +18,7 @@ simgleis mcp <<'JSON'
 JSON
 ```
 
-Expect four JSON lines in order. The first includes instructions and capabilities. The remaining replies list 11 tools, three guides and two prompts. Notifications have no reply. Running `simgleis mcp` alone waits silently for a client. EOF ends the server.
+Expect four JSON lines in order. The first includes instructions and capabilities. The remaining replies list 13 tools, three guides and two prompts. Notifications have no reply. Running `simgleis mcp` alone waits silently for a client. EOF ends the server.
 
 ## Configure one client
 
@@ -71,6 +71,8 @@ All tools except `status` accept an optional `lane` override. Leaving it out use
 | --- | --- | --- |
 | `status` | `{}` | Check existing lanes and available capacity before allocating. |
 | `up` | `{}` | Acquire or resume a device when allocation is intended. The app must still be installed and launched. |
+| `install` | `{"app":"build/LaneFixture.app"}` | Install a trusted prebuilt Simulator app on the active lane. |
+| `launch` | `{"bundle":"dev.simgleis.LaneFixture","args":["--scenario","buyer"]}` | Launch the installed app. Omit `args` for a normal launch. |
 | `resume` | `{}` | Renew an active lease and return `lane`, `observation` and `graph` after reconnecting. |
 | `renew` | `{}` | Extend a lease once. For long pauses use `simgleis renew --watch` in a shell. |
 | `observe` | `{}` | Get a compact accessibility snapshot with `state` and `elements`. |
@@ -81,7 +83,15 @@ All tools except `status` accept an optional `lane` override. Leaving it out use
 | `wait` | `{"condition":"enabled","id":"buyer.open"}` | Use an ID for `present`, `enabled` or `gone`. Omit it for `stable` or `changed`. |
 | `graph` | `{}` | Inspect grouped transitions for this lease. An edge records an observation, not proof of task completion. |
 
-The server processes requests sequentially. A wait can take ten seconds plus process and helper startup. Use independent sessions for parallel lanes. Keep client timeouts long enough for device boot. Use the CLI for installation, launch, raw inspection, files and release. Disconnecting does not delete the device.
+The server processes requests sequentially. A wait can take ten seconds plus process and helper startup. Use independent sessions for parallel lanes. Keep client timeouts long enough for device boot. Use the CLI for raw inspection, screenshots and release. Disconnecting does not delete the device.
+
+## Launch from MCP
+
+Build the Simulator target first. For the [buyer fixture](walkthrough.md#prepare-the-buyer-app), run the preparation step and start MCP in the checkout. Use `status`, then `up` for a new lane. Call `install` and `launch` with the examples above, then `wait` for `buyer.open` to be enabled. Check `observe` before sending input.
+
+- Use an absolute path or a path relative to the server's working directory. The resolved .app directory must be inside that directory or the user's Xcode DerivedData directory. Build artifacts elsewhere can be installed through the CLI.
+- Launch accepts up to 64 argument strings of at most 1024 UTF-8 bytes each. The arguments go directly to the app. Avoid secrets.
+- Launch checks for blocked Device Hub input before starting the app. Repair restarts SpringBoard and closes **all running apps on that device**. The default `inputRepair` value is `auto`. If simgleis already tracks a launched app and detects blocked input, it returns `input_repair_required`. Ask before retrying launch with `"inputRepair":"allowRestart"`. Use `"inputRepair":"skip"` to leave input alone. See [repair behavior](lanes.md#input-repair).
 
 ## Guides and prompts
 

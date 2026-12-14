@@ -1,5 +1,6 @@
 import {
   Check,
+  ChevronDown,
   Command,
   Layers,
   LayoutGrid,
@@ -213,19 +214,22 @@ export function App() {
                   </Button>
                 )}
                 {grid && !live && (
-                  <select
-                    aria-label="Refresh rate"
-                    id="rate"
-                    value={rate}
-                    onChange={(e) => setRate(+e.target.value)}
-                  >
-                    <option value="0">Manual</option>
-                    {[1, 3, 5].map((n) => (
-                      <option key={n} value={n * 1000}>
-                        {n}s refresh
-                      </option>
-                    ))}
-                  </select>
+                  <div className="select-control">
+                    <select
+                      aria-label="Refresh rate"
+                      id="rate"
+                      value={rate}
+                      onChange={(e) => setRate(+e.target.value)}
+                    >
+                      <option value="0">Manual</option>
+                      {[1, 3, 5].map((n) => (
+                        <option key={n} value={n * 1000}>
+                          {n}s refresh
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown size={16} aria-hidden="true" />
+                  </div>
                 )}
                 <Button
                   id="refresh"
@@ -288,19 +292,22 @@ export function App() {
                     )}
                   </>
                 )}
-                <select
-                  id="columns"
-                  aria-label="Grid columns"
-                  value={columns}
-                  onChange={(e) => useLayout.setState({ columns: +e.target.value })}
-                >
-                  <option value={0}>Auto layout</option>
-                  {[1, 2, 3, 4, 6, 8].map((n) => (
-                    <option key={n} value={n}>
-                      {n} column{n > 1 ? "s" : ""}
-                    </option>
-                  ))}
-                </select>
+                <div className="select-control">
+                  <select
+                    id="columns"
+                    aria-label="Grid columns"
+                    value={columns}
+                    onChange={(e) => useLayout.setState({ columns: +e.target.value })}
+                  >
+                    <option value={0}>Auto layout</option>
+                    {[1, 2, 3, 4, 6, 8].map((n) => (
+                      <option key={n} value={n}>
+                        {n} column{n > 1 ? "s" : ""}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown size={16} aria-hidden="true" />
+                </div>
                 <Button id="focusGrid" onClick={() => setFocus(true)}>
                   <Maximize />
                   Focus

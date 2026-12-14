@@ -115,6 +115,12 @@ pub enum Action {
     Install { app: PathBuf },
     /// Launch a bundle, optionally followed by -- and app arguments.
     Launch {
+        /// Allow Device Hub input repair even with a tracked app. Closes running apps.
+        #[arg(long, conflicts_with = "no_repair_input")]
+        repair_input: bool,
+        /// Skip the automatic input check and repair before launch.
+        #[arg(long)]
+        no_repair_input: bool,
         bundle: String,
         #[arg(last = true)]
         args: Vec<String>,

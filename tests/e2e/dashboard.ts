@@ -271,6 +271,33 @@ try {
     (await page.textContent("#timing")) ?? "",
     /Dispatch [0-9]+ ms$/,
   );
+  assert.equal(await page.getAttribute("#tap", "aria-pressed"), "true");
+  const zoom = page.getByRole("slider", { name: /Zoom/ });
+  await zoom.focus();
+  await page.keyboard.press("End");
+  const viewport = page.locator(".viewport");
+  const offset = () => viewport.evaluate((el) => [el.scrollLeft, el.scrollTop]);
+  const beforePan = await offset();
+  assert(beforePan.every((n) => n > 0));
+  const pane = (await viewport.boundingBox())!;
+  const pan = async () => {
+    const x = pane.x + pane.width / 2,
+      y = pane.y + pane.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 40, y + 50, { steps: 4 });
+    await page.mouse.up();
+  };
+  await page.keyboard.down("Shift");
+  await pan();
+  await page.keyboard.up("Shift");
+  const afterPan = await offset();
+  assert(afterPan.every((n, i) => n < beforePan[i]));
+  await page.click("#tap");
+  await pan();
+  assert((await offset()).every((n, i) => n < afterPan[i]));
+  await page.getByRole("button", { name: "Fit", exact: true }).click();
+  assert.deepEqual(await offset(), [0, 0]);
   await page.click("#tap");
   const box = (await page.locator("#screen").boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height * 0.7);
@@ -316,29 +343,26 @@ try {
         el.textContent?.includes("swipe ·"),
       ).length === 2,
   );
-  await page.keyboard.press("Shift+T");
-  assert.equal(await page.getAttribute("#repeat", "aria-pressed"), "true");
+  assert.equal(await page.locator("#repeat").count(), 0);
+  assert.equal(await page.getAttribute("#tap", "aria-pressed"), "true");
   for (let i = 0; i < 2; i++) {
     await page.click("#screen");
-    await page
-      .locator("#message")
-      .filter({ hasText: "Repeat taps active" })
-      .waitFor();
+    await page.locator("#message").filter({ hasText: "Tap sent" }).waitFor();
   }
   await page.keyboard.press("Escape");
-  assert.equal(await page.getAttribute("#repeat", "aria-pressed"), "false");
+  assert.equal(await page.getAttribute("#tap", "aria-pressed"), "false");
   assert(await page.isVisible("#screen"));
-  await page.click("#repeat");
+  await page.click("#tap");
   writeFileSync("disconnect", "");
   await page.locator("#empty").filter({ hasText: "Reconnecting" }).waitFor();
   unlinkSync("disconnect");
   await page.waitForSelector("#screen");
-  assert.equal(await page.getAttribute("#repeat", "aria-pressed"), "false");
+  assert.equal(await page.getAttribute("#tap", "aria-pressed"), "false");
   await page.click("#screen");
-  await page.click("#repeat");
+  await page.click("#tap");
   await page.keyboard.press("ArrowRight");
   await page.waitForSelector("#screen");
-  assert.equal(await page.getAttribute("#repeat", "aria-pressed"), "false");
+  assert.equal(await page.getAttribute("#tap", "aria-pressed"), "false");
   await page.keyboard.press("l");
   await page.waitForSelector("#screen");
   assert.equal(await page.getAttribute("#live", "aria-pressed"), "false");
@@ -355,6 +379,8 @@ try {
       hasText: /buyer-demo-8ce0b6-0 · Sent.*buyer-demo-8ce0b6-1 · Sent/,
     })
     .waitFor();
+  assert.equal(await page.getAttribute("#gridTap", "aria-pressed"), "true");
+  await page.keyboard.press("Escape");
   assert.equal(await page.getAttribute("#gridTap", "aria-pressed"), "false");
   assert.deepEqual(errors, []);
 } finally {

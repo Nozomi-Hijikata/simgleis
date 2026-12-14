@@ -164,7 +164,7 @@ try {
   const acknowledgments: number[] = [],
     changes: number[] = [];
   for (let i = 0; i < samples; i++) {
-    await page.click("#gridTap");
+    if (i === 0) await page.click("#gridTap");
     const tap = performance.now();
     await page.locator(".tile img").first().click();
     const ack = page

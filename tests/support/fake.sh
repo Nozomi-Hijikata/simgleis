@@ -51,6 +51,9 @@ case ${0##*/} in
                     done
                 fi ;;
             bootstatus) ;;
+            spawn)
+                [[ $4 == notifyutil && $5 == -g && $6 == com.apple.coredevice.dtuhidd.active ]] || exit 1
+                if [[ -f "$d/blocked" ]]; then echo "$6 1"; else echo "$6 0"; fi ;;
             shutdown) rm -f "$d/booted" ;;
             erase) [[ ! -e $d/booted ]] || exit 1; rm -f "$d/tap" "$d/role" ;;
             install|delete)
@@ -83,6 +86,12 @@ case ${0##*/} in
         [[ -z ${SERVE_SIM_URL+x} ]] || exit 1
         case $1 in
             --version) echo 0.1.50; exit 0 ;;
+            repair-input)
+                [[ $2 == -d && -f devices/$3/blocked ]] || exit 1
+                event repair "$3"
+                [[ $mode != repair_failure ]] || exit 1
+                rm "devices/$3/blocked"
+                exit 0 ;;
             --no-preview)
                 [[ $2 == --quiet && $3 == --port && $# == 5 ]] || exit 1
                 event helper "$5"

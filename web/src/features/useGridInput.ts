@@ -29,10 +29,10 @@ export function useGridInput(lanes: Lane[], marked: string[], enabled: boolean, 
   }
   async function tap(source: Lane, x: number, y: number) {
     if (!armed || sending) return;
-    arm("");
     const targets = selected.length ? selected : [source];
     if (!targets.includes(source)) return;
     if (targets.some((l) => !hasVideo(l.lease))) {
+      arm("");
       report("All selected devices must have a fresh live frame. Nothing sent.");
       return;
     }
@@ -47,6 +47,7 @@ export function useGridInput(lanes: Lane[], marked: string[], enabled: boolean, 
         prioritize(l.lease);
       }),
     );
+    if (replies.some((r) => r.status === "rejected")) arm("");
     report(
       replies
         .map(

@@ -76,7 +76,7 @@ bun install --frozen-lockfile
 bun run demo --interactive
 ```
 
-Open the printed URL. Select the buyer, press **T**, then click **Open cart**. Check that the buyer counter advances and the seller stays unchanged. Press **Esc** to return to Grid. Before staging, the demo checks available slots including matching warm devices. Ctrl-C releases the demo lanes.
+Open the printed URL. Select the buyer, press **T**, then click **Open cart**. Check that the buyer counter advances and the seller stays unchanged. Press **Esc** to disarm, then **Esc** again to return to Grid. Before staging, the demo checks available slots including matching warm devices. Ctrl-C releases the demo lanes.
 
 ```sh
 # Eight devices, with two setup jobs at a time. Memory limits still apply.
@@ -139,7 +139,7 @@ With Live off, Grid shows the snapshot menu. Choose Manual or a 1, 3 or 5 second
 
 In Live Grid, arm **Grid tap** to click one device. To send the same normalized tap to several devices, select their checkboxes, press **Sync tap**, then click a selected screen. Check each result before trying again. In Detail, drag while armed to swipe. The inspector can save or copy a PNG, record a short clip and display accessibility bounds.
 
-In Detail, use **T** for one click or **Shift+T** for repeated taps while streaming. Press **Esc** to disarm.
+Press **T** in Detail to toggle Tap. Tap and Grid tap stay active after successful input. Press **Esc** to stop. When zoomed in, drag to pan with Tap off or hold **Shift** while dragging with Tap on. **Fit** restores the full screen.
 
 ### Performance
 
@@ -161,6 +161,8 @@ Check the printed run directory for `report.json`, `buyer/cart.png`, `seller/inv
 ## Connectors
 
 ### MCP server
+
+Use [install and launch](docs/mcp.md#launch-from-mcp) to start a prebuilt Simulator app directly from your agent. Check [input repair](docs/lanes.md#input-repair) before launching on a device with unsaved work.
 
 The installed binary includes MCP even with `--no-default-features`. Start with [offline discovery](docs/mcp.md#check-the-connection-offline) or configure [Codex](docs/mcp.md#codex), [Claude Code](docs/mcp.md#claude-code) or [Cursor](docs/mcp.md#cursor). Let the client launch `simgleis mcp --agent buyer` from the app worktree. Use the same agent name when preparing the lane.
 

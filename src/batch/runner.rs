@@ -122,6 +122,9 @@ async fn execute(
         }
     }
     sim(&["install", id, p.app.to_str().context("invalid app path")?]).await?;
+    if l.input() {
+        crate::driver::prepare_input(id, true).await?;
+    }
     let mut launch = vec!["launch", id, &p.bundle_id];
     launch.extend(l.launch_args.iter().map(String::as_str));
     sim(&launch).await?;

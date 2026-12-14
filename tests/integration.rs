@@ -52,6 +52,7 @@ suite!(
     agent_session,
     semantic_session,
     mcp_session,
+    mcp_app_lifecycle,
     mcp_discovery,
     recording_safety,
     observe_change,
