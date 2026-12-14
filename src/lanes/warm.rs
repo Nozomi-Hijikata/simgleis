@@ -2,7 +2,7 @@
 //! Clients hold the lane lock. Only the supervisor holds helper.lock, including
 //! while starting or stopping. Never signal a PID read from the filesystem.
 use super::{Entry, Phase, Registry, lock};
-use crate::driver::{Ax, Helper, Input, NORMAL, Tap};
+use crate::driver::{Ax, DeviceDriver, Helper, Input, NORMAL, Tap};
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 use std::{

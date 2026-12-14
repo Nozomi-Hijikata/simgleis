@@ -1,11 +1,11 @@
 use super::{Group, Input, NORMAL, command, run};
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, ensure};
 use serde_json::Value;
 use std::process::Stdio;
 use std::{fs::File, net::TcpListener, path::Path, time::Duration};
 use tokio::{
     io::{AsyncBufReadExt, BufReader},
-    time::{Instant, sleep, timeout},
+    time::{sleep, timeout},
 };
 
 pub struct Helper {
@@ -99,15 +99,6 @@ impl Helper {
         }
     }
 
-    pub async fn snapshot(&mut self, limit: Duration) -> Result<Value> {
-        if let Some(client) = &self.ax {
-            return timeout(limit, client.read(self.port, &self.device))
-                .await
-                .context("AX request timed out")?;
-        }
-        Ok(serde_json::from_str(&self.request(&["ax"], limit).await?)?)
-    }
-
     pub async fn request(&mut self, args: &[&str], limit: Duration) -> Result<String> {
         if let Some(child) = &mut self.child {
             ensure!(
@@ -119,7 +110,35 @@ impl Helper {
         run("serve-sim", &[args, &target].concat(), limit).await
     }
 
-    pub async fn type_text(&self, text: &str) -> Result<()> {
+    pub async fn stop(mut self) {
+        if let Some(child) = &mut self.child
+            && let Some(pid) = child.0.id()
+        {
+            // SAFETY: only signal this invocation's process group.
+            unsafe {
+                libc::kill(-(pid as i32), libc::SIGTERM);
+            }
+            if timeout(Duration::from_secs(2), child.0.wait())
+                .await
+                .is_err()
+            {
+                drop(self);
+            }
+        }
+    }
+}
+
+impl super::DeviceDriver for Helper {
+    async fn snapshot(&mut self, limit: Duration) -> Result<Value> {
+        if let Some(client) = &self.ax {
+            return timeout(limit, client.read(self.port, &self.device))
+                .await
+                .context("AX request timed out")?;
+        }
+        Ok(serde_json::from_str(&self.request(&["ax"], limit).await?)?)
+    }
+
+    async fn type_text(&self, text: &str) -> Result<()> {
         use tokio::io::AsyncWriteExt;
         let mut child = Group(
             command("serve-sim")
@@ -138,11 +157,7 @@ impl Helper {
         })
         .await?
     }
-    pub async fn tap(&mut self, point: [f64; 2]) -> Result<()> {
-        self.tap_point(point, false).await
-    }
-
-    pub async fn tap_point(&mut self, [x, y]: [f64; 2], raw: bool) -> Result<()> {
+    async fn tap_point(&mut self, [x, y]: [f64; 2], raw: bool) -> Result<()> {
         match &mut self.input {
             Input::Direct(channel) => {
                 return channel.tap(self.port, &self.device, [x, y], raw).await;
@@ -156,65 +171,40 @@ impl Helper {
         Ok(())
     }
 
-    pub async fn tap_id(&mut self, identifier: &str) -> Result<()> {
-        let snap = self.snapshot(NORMAL).await?;
-        self.tap(element_center(&snap, identifier)?).await
-    }
-
-    pub(crate) fn changes(&self) -> super::video::Changes {
+    fn changes(&self) -> super::video::Changes {
         super::video::Changes::new(
             self.video
                 .then(|| self.frames.subscribe(self.port, &self.device)),
         )
     }
-    pub async fn wait_for(&mut self, id: &str) -> Result<Value> {
-        let deadline = Instant::now() + Duration::from_secs(10);
-        let mut changes = None;
-        loop {
-            let remaining = deadline.saturating_duration_since(Instant::now());
-            if remaining.is_zero() {
-                bail!("wait_timeout: {id}");
-            }
-            let snap = match self.snapshot(remaining).await {
-                Err(_) if Instant::now() >= deadline => bail!("wait_timeout: {id}"),
-                result => result?,
-            };
-
-            let elements = snap["elements"]
-                .as_array()
-                .context("expected serve-sim AX elements")?;
-            if elements.iter().any(|v| v["id"] == id) {
-                anyhow::ensure!(
-                    snap["errors"].as_array().is_none_or(Vec::is_empty),
-                    "incomplete AX observation"
-                );
-                return Ok(snap);
-            }
-            changes
-                .get_or_insert_with(|| self.changes())
-                .pause(
-                    Duration::from_millis(250)
-                        .min(deadline.saturating_duration_since(Instant::now())),
-                )
-                .await;
+    async fn swipe(&mut self, from: [f64; 2], to: [f64; 2], raw: bool) -> Result<()> {
+        use serde_json::json;
+        let steps = (0..=12)
+            .map(|i| {
+                let t = i as f64 / 12.;
+                let kind = match i {
+                    0 => "begin",
+                    12 => "end",
+                    _ => "move",
+                };
+                json!({
+                    "type":kind,
+                    "x":from[0]+(to[0]-from[0])*t,
+                    "y":from[1]+(to[1]-from[1])*t,
+                    "delayMs":16
+                })
+            })
+            .collect::<Vec<_>>();
+        let body = serde_json::to_string(&steps)?;
+        let mut args = vec!["gesture", &body];
+        if raw {
+            args.push("--raw");
         }
-    }
 
-    pub async fn stop(mut self) {
-        if let Some(child) = &mut self.child
-            && let Some(pid) = child.0.id()
-        {
-            // SAFETY: only signal this invocation's process group.
-            unsafe {
-                libc::kill(-(pid as i32), libc::SIGTERM);
-            }
-            if timeout(Duration::from_secs(2), child.0.wait())
-                .await
-                .is_err()
-            {
-                drop(self);
-            }
-        }
+        self.request(&args, NORMAL)
+            .await
+            .context("swipe not confirmed")?;
+        Ok(())
     }
 }
 

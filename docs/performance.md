@@ -142,3 +142,7 @@ Release builds strip symbols and use ThinLTO with a single code generation unit.
 ### Agent response sizes
 
 Run `just bench-agent` to compare full, compact and unchanged delta JSON on a synthetic accessibility list of 100 enabled rows with 20 visible centers. The benchmark verifies the element counts and reports stdout bytes including newlines. These are payload sizes. Actual token counts and the fraction of omitted nodes vary with the model and screen.
+
+## Driver contract
+
+Run `cargo test --release --bin simgleis bench_driver -- --ignored --nocapture` to measure identifier lookup, normalized tap and verified wait on the in-memory driver. The JSON reports nanoseconds after 100 warm-ups over 1,000 samples. This measures shared Rust logic only. Compare it with the agent loop above for transport and device costs. Run `cargo test --release --bin simgleis bench_ax -- --ignored --nocapture` for 1,000-element compact and delta timings.

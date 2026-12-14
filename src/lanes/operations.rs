@@ -1,6 +1,7 @@
 #[cfg(feature = "dashboard")]
 use super::Screens;
 use super::{Action, Entry, Owner, Phase, Registry, agent, screens, semantic, warm};
+use crate::driver::DeviceDriver;
 use crate::driver::{NORMAL, sim};
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::json;
@@ -118,31 +119,7 @@ async fn input(reg: &Registry, entry: &Entry, id: &str, op: &Action) -> Result<O
                     .all(|v| (0.0..=1.0).contains(v)),
                 "invalid swipe"
             );
-            let steps = (0..=12)
-                .map(|i| {
-                    let t = i as f64 / 12.;
-                    let kind = match i {
-                        0 => "begin",
-                        12 => "end",
-                        _ => "move",
-                    };
-                    json!({
-                        "type":kind,
-                        "x":from[0]+(to[0]-from[0])*t,
-                        "y":from[1]+(to[1]-from[1])*t,
-                        "delayMs":16
-                    })
-                })
-                .collect::<Vec<_>>();
-            let body = serde_json::to_string(&steps)?;
-            let mut args = vec!["gesture", &body];
-            if raw {
-                args.push("--raw");
-            }
-
-            h.request(&args, NORMAL)
-                .await
-                .context("swipe not confirmed")?;
+            h.swipe(from, to, raw).await?;
             &None
         }
         Action::Type { text, .. } => {

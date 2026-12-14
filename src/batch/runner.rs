@@ -4,7 +4,7 @@ use super::{
 };
 use crate::{
     atomic,
-    driver::{Helper, NORMAL, run, sim},
+    driver::{DeviceDriver, Helper, NORMAL, run, sim},
 };
 use anyhow::{Context, Result, bail, ensure};
 use serde::Serialize;

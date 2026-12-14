@@ -1,6 +1,6 @@
 //! AX observations are ephemeral. Recordings and diagnostics require explicit paths.
 use super::{Action, Entry, Owner, Registry, screens, warm};
-use crate::driver::{Helper, NORMAL};
+use crate::driver::{DeviceDriver, NORMAL};
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -14,7 +14,7 @@ use std::{
 };
 use tokio::time::{Instant, sleep, timeout};
 
-pub(super) async fn tree(h: &mut Helper) -> Result<Value> {
+pub(super) async fn tree(h: &mut impl DeviceDriver) -> Result<Value> {
     let v = h.snapshot(NORMAL).await?;
     ensure!(
         v["errors"].as_array().is_none_or(Vec::is_empty),
@@ -66,7 +66,7 @@ fn changes(before: &Value, after: &Value, project: impl Fn(&Value) -> Value) -> 
     out["removed"] = Value::Array(removed);
     Ok(out)
 }
-pub(super) async fn observe(h: &mut Helper, since: Option<&Path>) -> Result<String> {
+pub(super) async fn observe(h: &mut impl DeviceDriver, since: Option<&Path>) -> Result<String> {
     let current = tree(h).await?;
     Ok(match since {
         Some(path) => delta(&serde_json::from_slice(&fs::read(path)?)?, &current)?,
@@ -78,7 +78,7 @@ pub(super) async fn observe(h: &mut Helper, since: Option<&Path>) -> Result<Stri
 const POLL: Duration = Duration::from_millis(120);
 const LIMIT: Duration = Duration::from_secs(10);
 
-pub(super) async fn verify(h: &mut Helper, before: &Value) -> Result<Value> {
+pub(super) async fn verify(h: &mut impl DeviceDriver, before: &Value) -> Result<Value> {
     timeout(LIMIT, async {
         let mut changes = None;
         loop {
