@@ -165,9 +165,46 @@ mcp_session() {
 {"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"release"}}
 JSON
     jq -se 'length==6 and .[0].result.protocolVersion=="2025-11-25" and (.[1].result.tools|length)==11 and
-       (.[2].result.content[0].text|fromjson|.elements[0].id)=="buyer.open" and
+       (.[2].result.structuredContent == (.[2].result.content[0].text|fromjson)) and
+       .[2].result.structuredContent.elements[0].id=="buyer.open" and
        (.[3].result.content[0].text|fromjson|.elements[0].id)=="buyer.cart" and
-       .[4].result.isError and (.[4].result.content[0].text|fromjson|.code)=="target_unavailable" and
+       .[4].result.isError and .[4].result.structuredContent.mayHaveApplied==false and (.[4].result.content[0].text|fromjson|.code)=="target_unavailable" and
        .[5].error.code==-32602' replies || { cat replies >&2; fail_assertion; }
+    sg release
+}
+
+mcp_discovery() {
+    sg mcp > replies <<'JSON'
+{"jsonrpc":"2.0","id":0,"method":"resources/list"}
+{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"test","version":"1"}}}
+{"jsonrpc":"2.0","method":"notifications/initialized"}
+{"jsonrpc":"2.0","id":2,"method":"resources/read","params":{"uri":"file:///unknown"}}
+{"jsonrpc":"2.0","id":3,"method":"resources/templates/list"}
+{"jsonrpc":"2.0","id":4,"method":"prompts/get","params":{"name":"verify_tap","arguments":{"target":"buyer.open"}}}
+{"jsonrpc":"2.0","id":5,"method":"prompts/get","params":{"name":"verify_tap","arguments":{"target":"buyer.open","expected":"buyer.cart"}}}
+{"jsonrpc":"2.0","id":6,"method":"prompts/get","params":{"name":"recover_lane"}}
+{"jsonrpc":"2.0","id":7,"method":"prompts/get","params":{"name":"unknown"}}
+{"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"wait","arguments":{"condition":"stable","id":"a"}}}
+{"jsonrpc":"2.0","id":9,"method":"ping"}
+JSON
+    jq -se 'length==10 and .[0].error.code==-32002 and
+      (.[1].result.capabilities|keys)==["prompts","resources","tools"] and
+      (.[1].result.instructions|contains("status")) and
+      .[2].error.code==-32002 and .[3].result.resourceTemplates==[] and
+      .[4].error.code==-32602 and
+      (.[5].result.messages[0].content.text|contains("buyer.open") and contains("buyer.cart")) and
+      .[6].result.messages[0].role=="user" and .[7].error.code==-32602 and
+      .[8].error.code==-32602 and .[9].result=={}' replies || fail_assertion
+    [[ ! -e "$SIMGLEIS_HOME/registry-v1" ]] || fail_assertion
+
+    sg up
+    sg mcp > legacy <<'JSON'
+{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"test","version":"1"}}}
+{"jsonrpc":"2.0","method":"notifications/initialized"}
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"renew"}}
+JSON
+    jq -se '.[0].result.protocolVersion=="2025-03-26" and
+      (.[1].result | has("structuredContent")|not) and .[1].result.isError==false and
+      .[1].result.content[0].type=="text"' legacy || fail_assertion
     sg release
 }
