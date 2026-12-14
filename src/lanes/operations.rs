@@ -30,10 +30,11 @@ async fn input(reg: &Registry, entry: &Entry, id: &str, op: &Action) -> Result<O
         .stage(&entry.name, "connect-helper", warm::connect(reg, entry, id))
         .await?;
     let recording = agent::Recording::open(op)?;
-    let before = if matches!(
+    let verify_change = matches!(
         op,
         Action::Tap { wait: true, .. } | Action::TapId { wait: true, .. }
-    ) {
+    );
+    let before = if recording.is_some() || verify_change {
         Some(agent::tree(&mut h).await?)
     } else {
         None
@@ -81,19 +82,29 @@ async fn input(reg: &Registry, entry: &Entry, id: &str, op: &Action) -> Result<O
         } => return h.wait_for(identifier).await.map(|_| None),
         _ => bail!("invalid input operation"),
     };
-    if let Some(before) = before {
-        agent::verify(&mut h, before)
-            .await
-            .context("tap sent, AX verification failed. Inspect before retrying")?;
-    }
+    let changed = if let Some(before) = before.as_ref().filter(|_| verify_change) {
+        Some(
+            agent::verify(&mut h, before)
+                .await
+                .context("tap sent, AX verification failed. Inspect before retrying")?,
+        )
+    } else {
+        None
+    };
     if let Some(identifier) = expected {
         h.wait_for(identifier)
             .await
             .context("tap sent, verification failed. Inspect before retrying")?;
     }
-    if let Some(recording) = recording {
+    if let (Some(recording), Some(before)) = (recording, before) {
+        let after = match changed {
+            Some(v) => v,
+            None => agent::tree(&mut h)
+                .await
+                .context("tap sent, recording snapshot failed. Do not retry")?,
+        };
         recording
-            .append()
+            .append(&before, &after)
             .context("tap sent, could not save recording. Do not retry")?;
     }
     Ok(None)

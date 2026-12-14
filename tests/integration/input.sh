@@ -72,6 +72,7 @@ agent_session() {
     sg observe >before.json
     sg observe --since before.json | assert_json '.added==[] and .removed==[]'
     sg tap-id buyer.open --wait --record steps.jsonl
+    assert_json '.changes.added==["buyer.cart"] and .changes.removed==["buyer.open"]' < steps.jsonl
     sg observe --since before.json | assert_json '.added[0].id=="buyer.cart" and .removed[0].id=="buyer.open"'
     reject tap-id buyer.open --on-error evidence
     [[ -s evidence/screen.png ]] || fail_assertion

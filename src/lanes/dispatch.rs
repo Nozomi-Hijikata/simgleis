@@ -111,7 +111,7 @@ async fn execute(
             ..
         } => {
             tokio::select! {
-              r=super::agent::wait_tree(&reg,&owner,name,stable)=>r?,
+              r=super::agent::wait_tree(&reg,&owner,name,stable,on_error.as_deref())=>r?,
               _=abort.changed()=>{}
             }
         }

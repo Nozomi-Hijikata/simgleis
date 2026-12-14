@@ -60,12 +60,15 @@ pub(super) async fn observe(h: &mut Helper, since: Option<&Path>) -> Result<Stri
 const POLL: Duration = Duration::from_millis(120);
 const LIMIT: Duration = Duration::from_secs(10);
 
-pub(super) async fn verify(h: &mut Helper, before: Value) -> Result<()> {
+pub(super) async fn verify(h: &mut Helper, before: &Value) -> Result<Value> {
     timeout(LIMIT, async {
-        while tree(h).await? == before {
+        loop {
+            let current = tree(h).await?;
+            if &current != before {
+                return Ok(current);
+            }
             sleep(POLL).await;
         }
-        Ok(())
     })
     .await
     .context("AX change timed out")?
@@ -114,9 +117,10 @@ pub(super) async fn wait_tree(
     owner: &Owner,
     name: &str,
     stable: bool,
+    on_error: Option<&Path>,
 ) -> Result<()> {
     let lease = reg.named(name).await?.lease;
-    timeout(LIMIT, async {
+    let result = timeout(LIMIT, async {
         let mut previous = None;
         let mut since = Instant::now();
         loop {
@@ -139,7 +143,18 @@ pub(super) async fn wait_tree(
         }
     })
     .await
-    .context("AX condition timed out")?
+    .context("AX condition timed out")
+    .and_then(|r| r);
+    if let (Some(path), Err(error)) = (on_error, &result)
+        && let Ok((entry, _lock)) = reg.find(name).await
+        && entry.owner == *owner
+        && entry.allowed(owner)
+        && entry.lease == lease
+        && let Err(err) = diagnostics(reg, &entry, path, "wait", error).await
+    {
+        eprintln!("warning: could not save all diagnostics: {err:#}");
+    }
+    result
 }
 
 #[derive(Serialize, Deserialize)]
@@ -154,6 +169,8 @@ struct Step {
     target: Target,
     wait: bool,
     wait_for: Option<String>,
+    #[serde(default)]
+    changes: Option<Value>,
 }
 
 pub(super) struct Recording(File, Step);
@@ -173,6 +190,7 @@ impl Recording {
                     target: Target::Tap { x: *x, y: *y },
                     wait: *wait,
                     wait_for: wait_for.clone(),
+                    changes: None,
                 },
             ),
             Action::TapId {
@@ -188,6 +206,7 @@ impl Recording {
                     },
                     wait: *wait,
                     wait_for: wait_for.clone(),
+                    changes: None,
                 },
             ),
             _ => return Ok(None),
@@ -201,7 +220,18 @@ impl Recording {
         ensure!(file.metadata()?.is_file(), "expected a recording file");
         Ok(Some(Self(file, step)))
     }
-    pub(super) fn append(mut self) -> Result<()> {
+    pub(super) fn append(mut self, before: &Value, after: &Value) -> Result<()> {
+        // Keep identifiers for review, omitting AX labels, values and typed text.
+        let diff = delta(before, after)?;
+        let ids = |key: &str| {
+            diff[key]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|e| e["id"].as_str())
+                .collect::<Vec<_>>()
+        };
+        self.1.changes = Some(json!({"added":ids("added"),"removed":ids("removed")}));
         let mut line = serde_json::to_vec(&self.1)?;
         line.push(b'\n');
         self.0.write_all(&line)?;
@@ -221,6 +251,7 @@ pub(super) fn steps(path: &Path) -> Result<Vec<Action>> {
                 target,
                 wait,
                 wait_for,
+                ..
             } = serde_json::from_str(line)?;
             ensure!(
                 !(wait && wait_for.is_some()) && wait_for.as_deref() != Some(""),
