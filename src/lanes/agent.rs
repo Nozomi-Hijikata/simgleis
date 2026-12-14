@@ -1,7 +1,7 @@
 //! AX observations are ephemeral. Recordings and diagnostics require explicit paths.
 use super::{Action, Entry, Owner, Registry, screens};
-use crate::driver::{DeviceDriver, NORMAL};
 use anyhow::{Context, Result, ensure};
+use driver::{DeviceDriver, NORMAL};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
@@ -145,7 +145,7 @@ pub(super) struct WaitTarget<'a> {
 impl WaitTarget<'_> {
     fn matches(&self, current: &Value) -> bool {
         if self.actionable {
-            return crate::driver::element_center(current, self.id).is_ok();
+            return driver::element_center(current, self.id).is_ok();
         }
         let found = current["elements"]
             .as_array()

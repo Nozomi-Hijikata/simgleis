@@ -13,7 +13,7 @@ Build a single Rust CLI with Cargo. Use Tokio for asynchronous child processes, 
 | [mcp.rs](../src/mcp.rs) | Validate JSON-RPC tools, correlate concurrent requests and map typed actions to results. |
 | [batch](../src/batch/) | Validate plans, schedule disposable workers and recover interrupted runs from journals. |
 | [lanes](../src/lanes/) | Own persistent devices and leases. The CLI schema and dispatch, lifecycle transitions, device operations, SQLx storage, metrics, snapshots and helper supervision each have their own module. |
-| [driver](../src/driver/) | Manage external processes, serve-sim helpers, accessibility targeting and input transport. |
+| [driver](../crates/driver/) and [serve-sim](../crates/serve-sim/) | Manage external processes, serve-sim helpers, accessibility targeting and input transport. |
 | [protocol.rs](../crates/protocol/src/lib.rs) | Define dashboard requests, input commands and catalog types shared with TypeScript. |
 | [dashboard](../src/dashboard/) | Serve the console, route API calls and relay video. |
 | [capacity.rs](../src/capacity.rs) | Share admission and memory limits across batch and persistent devices. |
@@ -112,7 +112,7 @@ Before distributing a release, review the locked Rust dependency graph and appli
 
 ## Accessibility waits
 
-After a missed AX check, [the video driver](../src/driver/video.rs) subscribes to the helper's local MJPEG stream when available. Within one daemon, waits and dashboard viewers for the same helper and lease share the upstream connection. Separate processes may open separate connections. The last reader leaving cancels the stream. No frames are written to disk.
+After a missed AX check, [the video driver](../crates/serve-sim/src/video.rs) subscribes to the helper's local MJPEG stream when available. Within one daemon, waits and dashboard viewers for the same helper and lease share the upstream connection. Separate processes may open separate connections. The last reader leaving cancels the stream. No frames are written to disk.
 
 The initial frame and subsequent byte changes advance a sequence number. Identical heartbeats keep the dashboard alive without triggering extra AX reads. A wait coalesces frame bursts for a minimum interval of 50 ms after a miss. Standalone waits and change verification retry after 120 ms at most, identifier waits after 250 ms, plus the time needed for each probe. A stream failure leaves the timer active for the rest of that wait. Only AX samples count toward the 400 ms stability window.
 

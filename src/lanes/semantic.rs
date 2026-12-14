@@ -28,7 +28,7 @@ pub(super) fn compact(lease: &str, snapshot: &Value) -> Value {
         *counts.entry(id).or_insert(0usize) += 1;
     }
     for (index, el) in elements.iter().enumerate() {
-        if el["enabled"] != true || crate::driver::center(snapshot, el).is_err() {
+        if el["enabled"] != true || driver::center(snapshot, el).is_err() {
             continue;
         }
         let mut item = json!({"ref":format!("@e{}-{}",index+1,state)});
@@ -76,7 +76,7 @@ pub(super) fn id_changes(before: &Value, compact_after: &Value) -> Value {
     let mut counts = std::collections::BTreeMap::new();
     for el in before["elements"].as_array().into_iter().flatten() {
         if let Some(id) = selector(el)
-            && crate::driver::center(before, el).is_ok()
+            && driver::center(before, el).is_ok()
         {
             *counts.entry(id).or_insert(0i64) -= 1;
         }
@@ -122,7 +122,7 @@ pub(super) fn resolve(
         .checked_sub(1)
         .context("invalid reference")?;
     Ok((
-        crate::driver::center(snapshot, &snapshot["elements"][index])?,
+        driver::center(snapshot, &snapshot["elements"][index])?,
         actual,
     ))
 }
@@ -223,7 +223,7 @@ mod tests {
         assert_eq!(target["label"], prefix);
         assert_eq!(target["id"], long);
         assert_eq!(
-            crate::driver::element_center(&tree, target["id"].as_str().unwrap()).unwrap(),
+            driver::element_center(&tree, target["id"].as_str().unwrap()).unwrap(),
             [0.5, 0.1]
         );
         let omitted = &compact["elements"][2];

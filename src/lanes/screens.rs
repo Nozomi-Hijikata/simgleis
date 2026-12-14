@@ -2,9 +2,9 @@
 #[cfg(feature = "dashboard")]
 use super::Owner;
 use super::Registry;
-use crate::driver::sim;
 use anyhow::{Context, Result, ensure};
 use serde_json::Value;
+use serve_sim::sim;
 use std::fs;
 use std::path::PathBuf;
 use uuid::Uuid;

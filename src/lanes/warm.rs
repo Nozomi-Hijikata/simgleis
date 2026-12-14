@@ -2,9 +2,10 @@
 //! Clients hold the lane lock. Only the supervisor holds helper.lock, including
 //! while starting or stopping. Never signal a PID read from the filesystem.
 use super::{Entry, Phase, Registry, lock};
-use crate::driver::{Ax, DeviceDriver, Helper, Input, NORMAL, Tap};
 use anyhow::{Context, Result, ensure};
+use driver::{DeviceDriver, NORMAL};
 use serde::{Deserialize, Serialize};
+use serve_sim::{Ax, Helper, Input, Tap};
 use std::{
     collections::HashMap,
     env, fs,
@@ -30,7 +31,7 @@ struct Local {
     lease: String,
     port: u16,
     video: bool,
-    frames: crate::driver::video::Video,
+    frames: serve_sim::video::Video,
     ax: Ax,
     taps: mpsc::Sender<Tap>,
 }

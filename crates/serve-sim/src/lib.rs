@@ -1,13 +1,12 @@
-mod device;
-pub(crate) use device::DeviceDriver;
+use driver::{DeviceDriver, NORMAL};
 mod ax;
-pub(crate) mod video;
-pub(crate) use ax::Ax;
-pub(crate) use input::Tap;
+pub mod video;
+pub use ax::Ax;
+pub use input::Tap;
 mod helper;
 mod input;
 use anyhow::{Context, Result, ensure};
-pub(crate) use helper::{Helper, center, element_center};
+pub use helper::Helper;
 pub use input::Input;
 use std::{process::Stdio, time::Duration};
 use tokio::{
@@ -15,8 +14,6 @@ use tokio::{
     process::{Child, Command},
     time::timeout,
 };
-
-pub const NORMAL: Duration = Duration::from_secs(30);
 
 // Every invocation owns a new process group, including the Node helper's children.
 pub struct Group(Child);

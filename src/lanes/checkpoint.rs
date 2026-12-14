@@ -1,8 +1,9 @@
 //! Cold simulator copies. A pending clone is never a pool candidate or resumable lane.
 use super::{Entry, Owner, Phase, Registry, warm};
-use crate::{capacity, driver::sim};
+use crate::capacity;
 use anyhow::{Context, Result, ensure};
 use protocol::valid_name;
+use serve_sim::sim;
 use uuid::Uuid;
 
 #[derive(clap::Subcommand, serde::Serialize, serde::Deserialize)]

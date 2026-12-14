@@ -5,7 +5,7 @@ mod capacity;
 mod daemon;
 #[cfg(feature = "dashboard")]
 mod dashboard;
-mod driver;
+
 mod guide;
 mod lanes;
 mod mcp;

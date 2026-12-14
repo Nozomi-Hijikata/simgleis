@@ -145,4 +145,4 @@ Run `just bench-agent` to compare full, compact and unchanged delta JSON on a sy
 
 ## Driver contract
 
-Run `cargo test --release --bin simgleis bench_driver -- --ignored --nocapture` to measure identifier lookup, normalized tap and verified wait on the in-memory driver. The JSON reports nanoseconds after 100 warm-ups over 1,000 samples. This measures shared Rust logic only. Compare it with the agent loop above for transport and device costs. Run `cargo test --release --bin simgleis bench_ax -- --ignored --nocapture` for 1,000-element compact and delta timings.
+Run `cargo test --release -p driver bench_driver -- --ignored --nocapture` to measure identifier lookup, normalized tap and verified wait on the in-memory driver. The JSON reports nanoseconds after 100 warm-ups over 1,000 samples. This measures shared Rust logic only. Compare it with the agent loop above for transport and device costs. Run `cargo test --release --bin simgleis bench_ax -- --ignored --nocapture` for 1,000-element compact and delta timings.

@@ -1,9 +1,9 @@
 use super::cli::Spec;
 use super::{Entry, Owner, Phase, Registry, warm};
 use crate::capacity;
-use crate::driver::sim;
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::Value;
+use serve_sim::sim;
 use std::fs;
 use std::num::NonZeroU64;
 use uuid::Uuid;

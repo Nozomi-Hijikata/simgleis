@@ -1,7 +1,7 @@
 //! A bounded operation list. Validate every step before the first dispatch.
 use super::{Entry, agent, semantic};
-use crate::driver::DeviceDriver;
 use anyhow::{Context, Result, ensure};
+use driver::DeviceDriver;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::sync::watch;

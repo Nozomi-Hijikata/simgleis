@@ -5,7 +5,8 @@ use serde_json::Value;
 use std::time::Duration;
 use tokio::time::Instant;
 
-pub(crate) trait DeviceDriver {
+#[allow(async_fn_in_trait)] // Drivers use static dispatch and can run on a LocalSet.
+pub trait DeviceDriver {
     async fn snapshot(&mut self, limit: Duration) -> Result<Value>;
     async fn tap_point(&mut self, point: [f64; 2], raw: bool) -> Result<()>;
     async fn type_text(&self, text: &str) -> Result<()>;
