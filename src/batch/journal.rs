@@ -1,8 +1,9 @@
-use crate::{atomic::write, driver::sim};
+use crate::atomic::write;
 use anyhow::{Context, Result, bail, ensure};
 use protocol::valid_name;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use serve_sim::sim;
 use std::{
     fs::{self, File},
     path::{Path, PathBuf},

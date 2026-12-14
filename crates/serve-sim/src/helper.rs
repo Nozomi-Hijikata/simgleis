@@ -10,11 +10,11 @@ use tokio::{
 
 pub struct Helper {
     child: Option<Group>,
-    pub(crate) ax: Option<super::Ax>,
+    pub ax: Option<super::Ax>,
     pub port: u16,
     pub input: Input,
     pub video: bool,
-    pub(crate) frames: super::video::Video,
+    pub frames: super::video::Video,
     url: String,
     device: String,
 }
@@ -171,8 +171,8 @@ impl super::DeviceDriver for Helper {
         Ok(())
     }
 
-    fn changes(&self) -> super::video::Changes {
-        super::video::Changes::new(
+    fn changes(&self) -> driver::video::Changes {
+        driver::video::Changes::new(
             self.video
                 .then(|| self.frames.subscribe(self.port, &self.device)),
         )
@@ -207,42 +207,3 @@ impl super::DeviceDriver for Helper {
         Ok(())
     }
 }
-
-pub(crate) fn element_center(snap: &Value, identifier: &str) -> Result<[f64; 2]> {
-    let mut matches = snap["elements"]
-        .as_array()
-        .context("missing AX elements")?
-        .iter()
-        .filter(|e| e["id"] == identifier);
-    let element = matches
-        .next()
-        .context("no matching accessibility element")?;
-    ensure!(
-        matches.next().is_none(),
-        "ambiguous accessibility identifier"
-    );
-    center(snap, element)
-}
-
-pub(crate) fn center(snap: &Value, element: &Value) -> Result<[f64; 2]> {
-    ensure!(element["enabled"] == true, "element is disabled");
-    let center = |axis: &str, extent: &str| -> Result<f64> {
-        let origin = element["frame"][axis]
-            .as_f64()
-            .context("missing element position")?;
-        let size = element["frame"][extent]
-            .as_f64()
-            .context("missing element size")?;
-        let screen = snap["screen"][extent]
-            .as_f64()
-            .context("missing screen dimensions")?;
-        ensure!(size > 0.0 && screen > 0.0, "invalid dimensions");
-        let value = (origin + size / 2.0) / screen;
-        ensure!((0.0..=1.0).contains(&value), "element center is off screen");
-        Ok(value)
-    };
-    Ok([center("x", "width")?, center("y", "height")?])
-}
-
-#[cfg(test)]
-mod tests;

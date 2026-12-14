@@ -10,7 +10,9 @@ license = "MIT"
 repository = "https://github.com/Nozomi-Hijikata/simgleis"
 
 [workspace.dependencies]
+driver = { path = "crates/driver", default-features = false }
 protocol = { path = "crates/protocol", default-features = false }
+serve-sim = { path = "crates/serve-sim", default-features = false }
 visual = { path = "crates/visual", default-features = false }
 
 bytes = "1"
@@ -47,23 +49,20 @@ default = ["dashboard"]
 dashboard = ["dep:axum", "dep:flate2", "protocol/dashboard"]
 
 [dependencies]
+futures-util.workspace = true
 anyhow.workspace = true
 axum = { workspace = true, optional = true }
-bytes.workspace = true
 clap.workspace = true
+driver.workspace = true
 flate2 = { workspace = true, optional = true }
-futures-util.workspace = true
-http-body-util.workspace = true
-hyper.workspace = true
-hyper-util.workspace = true
 libc.workspace = true
 protocol.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+serve-sim.workspace = true
 sha2.workspace = true
 sqlx.workspace = true
 tokio.workspace = true
-tokio-tungstenite.workspace = true
 uuid.workspace = true
 visual.workspace = true
 

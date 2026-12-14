@@ -1,4 +1,5 @@
-//! Latest frame per helper. Video is only a wake-up hint for AX readers.
+use driver::video::Frame;
+// Latest frame per helper. Video is only a wake-up hint for AX readers.
 use anyhow::{Context, Result, ensure};
 use bytes::{Buf, Bytes, BytesMut};
 use http_body_util::{BodyExt, Empty};
@@ -8,17 +9,11 @@ use std::sync::{Arc, Mutex, Weak};
 use tokio::{
     net::TcpStream,
     sync::watch,
-    time::{Duration, Instant, sleep_until, timeout},
+    time::{Duration, Instant, timeout},
 };
 
-#[derive(Default)]
-pub(crate) struct Frame {
-    pub jpeg: Bytes,
-    sequence: u64,
-}
-
 #[derive(Clone, Default)]
-pub(crate) struct Video(Arc<Mutex<Weak<watch::Sender<Frame>>>>);
+pub struct Video(Arc<Mutex<Weak<watch::Sender<Frame>>>>);
 impl Video {
     pub fn subscribe(&self, port: u16, id: &str) -> watch::Receiver<Frame> {
         let mut slot = self.0.lock().unwrap();
@@ -64,42 +59,6 @@ async fn pump(tx: &watch::Sender<Frame>, port: u16, id: &str) -> Result<()> {
         }
     }
     Ok(())
-}
-
-#[derive(Clone)]
-pub(crate) struct Changes {
-    frames: Option<watch::Receiver<Frame>>,
-    seen: u64,
-}
-impl Changes {
-    pub fn new(mut frames: Option<watch::Receiver<Frame>>) -> Self {
-        let seen = frames
-            .as_mut()
-            .map_or(0, |rx| rx.borrow_and_update().sequence);
-        Self { frames, seen }
-    }
-    pub async fn pause(&mut self, fallback: Duration) {
-        let start = Instant::now();
-        let deadline = start + fallback;
-        if let Some(rx) = &mut self.frames {
-            let seen = self.seen;
-            match tokio::time::timeout_at(deadline, async {
-                rx.wait_for(|f| f.sequence != seen).await.map(|_| ())
-            })
-            .await
-            {
-                Ok(Ok(())) => {
-                    // Coalesce animation bursts and include frames received during the AX read.
-                    sleep_until(deadline.min(start + Duration::from_millis(50))).await;
-                    self.seen = rx.borrow_and_update().sequence;
-                    return;
-                }
-                Ok(Err(_)) => self.frames = None,
-                Err(_) => return,
-            }
-        }
-        sleep_until(deadline).await;
-    }
 }
 
 async fn stream(port: u16, id: &str) -> Result<hyper::body::Incoming> {
@@ -165,43 +124,6 @@ impl Frames {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[tokio::test(start_paused = true)]
-    async fn change_hints_are_coalesced_and_heartbeats_are_ignored() {
-        let (tx, rx) = watch::channel(Frame::default());
-        let mut changes = Changes::new(Some(rx));
-        let fallback = Duration::from_millis(250);
-        let start = Instant::now();
-        for sequence in 1..=3 {
-            tx.send_replace(Frame {
-                sequence,
-                ..Default::default()
-            });
-        }
-        changes.pause(fallback).await;
-        assert_eq!(start.elapsed(), Duration::from_millis(50));
-        tx.send_replace(Frame {
-            sequence: 3,
-            ..Default::default()
-        });
-        let start = Instant::now();
-        changes.pause(fallback).await;
-        assert_eq!(start.elapsed(), fallback);
-    }
-
-    #[tokio::test(start_paused = true)]
-    async fn unavailable_video_preserves_poll_interval() {
-        let (tx, rx) = watch::channel(Frame::default());
-        let mut changes = Changes::new(Some(rx));
-        drop(tx);
-        let poll = Duration::from_millis(120);
-        for _ in 0..2 {
-            let start = Instant::now();
-            changes.pause(poll).await;
-            assert_eq!(start.elapsed(), poll);
-        }
-    }
-
     #[test]
     fn fragmented_and_combined_frames() {
         let mut f = Frames::default();

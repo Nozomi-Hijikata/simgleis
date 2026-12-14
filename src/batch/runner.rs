@@ -2,13 +2,12 @@ use super::{
     journal::{Record, Run},
     plan::{Lane, Plan, Step},
 };
-use crate::{
-    atomic,
-    driver::{DeviceDriver, Helper, NORMAL, run, sim},
-};
+use crate::atomic;
 use anyhow::{Context, Result, bail, ensure};
+use driver::{DeviceDriver, NORMAL};
 use serde::Serialize;
 use serde_json::{Value, json};
+use serve_sim::{Helper, run, sim};
 use std::{fs, path::Path, sync::Arc, time::Instant};
 use tokio::{sync::watch, task::JoinSet};
 use uuid::Uuid;
@@ -123,7 +122,7 @@ async fn execute(
     }
     sim(&["install", id, p.app.to_str().context("invalid app path")?]).await?;
     if l.input() {
-        crate::driver::prepare_input(id, true).await?;
+        serve_sim::prepare_input(id, true).await?;
     }
     let mut launch = vec!["launch", id, &p.bundle_id];
     launch.extend(l.launch_args.iter().map(String::as_str));

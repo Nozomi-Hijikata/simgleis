@@ -137,7 +137,7 @@ async fn publish(
     mut leases: watch::Receiver<Vec<crate::lanes::Entry>>,
     owner: Owner,
     source: Arc<LiveSource>,
-    mut body: watch::Receiver<crate::driver::video::Frame>,
+    mut body: watch::Receiver<driver::video::Frame>,
     tx: watch::Sender<Bytes>,
 ) -> Result<()> {
     loop {

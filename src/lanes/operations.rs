@@ -1,10 +1,11 @@
 #[cfg(feature = "dashboard")]
 use super::Screens;
 use super::{Action, Entry, Owner, Phase, Registry, agent, screens, semantic, warm};
-use crate::driver::DeviceDriver;
-use crate::driver::{NORMAL, sim};
 use anyhow::{Context, Result, bail, ensure};
+use driver::DeviceDriver;
+use driver::NORMAL;
 use serde_json::json;
+use serve_sim::sim;
 use std::fs::File;
 use std::io::Write;
 use std::path::PathBuf;
@@ -79,8 +80,7 @@ async fn input(reg: &Registry, entry: &Entry, id: &str, op: &Action) -> Result<O
             ..
         } => {
             if let Some(snapshot) = &before {
-                h.tap(crate::driver::element_center(snapshot, identifier)?)
-                    .await?;
+                h.tap(driver::element_center(snapshot, identifier)?).await?;
             } else {
                 h.tap_id(identifier).await?;
             }
@@ -199,7 +199,7 @@ async fn input(reg: &Registry, entry: &Entry, id: &str, op: &Action) -> Result<O
 
 #[cfg(feature = "dashboard")]
 pub struct LiveSource {
-    pub frames: crate::driver::video::Video,
+    pub frames: serve_sim::video::Video,
     pub port: u16,
     pub id: String,
     entry: Entry,
@@ -396,7 +396,7 @@ async fn device(
             no_repair_input,
         } => {
             if !no_repair_input {
-                crate::driver::prepare_input(id, e.app.is_none() || *repair_input).await?;
+                serve_sim::prepare_input(id, e.app.is_none() || *repair_input).await?;
             }
             let mut command = vec!["launch", id, bundle];
             command.extend(args.iter().map(String::as_str));
