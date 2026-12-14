@@ -344,7 +344,7 @@ async fn peer(state: Rc<Runtime>, mut s: Stream) -> Result<()> {
             #[cfg(feature = "dashboard")]
             if let Action::Dashboard { port, view_only } = *action {
                 let (ready, url) = tokio::sync::oneshot::channel();
-                let mut server = Box::pin(crate::dashboard::serve(
+                let mut server = Box::pin(dashboard::serve(
                     reg,
                     owner,
                     port,

@@ -49,8 +49,8 @@ pub async fn dispatch(op: Action, sel: Selector, abort: watch::Receiver<bool>) -
     }
     let owner = Owner::current(&sel)?;
     let name = owner.name(&sel)?;
-    let output = if sel.on_error.is_none() && crate::daemon::enabled(&op) {
-        crate::daemon::call(owner, &name, op, abort, false).await?
+    let output = if sel.on_error.is_none() && daemon::enabled(&op) {
+        daemon::call(owner, &name, op, abort, false).await?
     } else {
         #[cfg(feature = "dashboard")]
         if let Action::Dashboard { port, view_only } = op {
@@ -59,7 +59,7 @@ pub async fn dispatch(op: Action, sel: Selector, abort: watch::Receiver<bool>) -
                 &name,
                 "cli",
                 op.label(),
-                crate::dashboard::serve(reg.clone(), owner, port, view_only, abort, None),
+                dashboard::serve(reg.clone(), owner, port, view_only, abort, None),
             )
             .await?;
             return Ok(true);

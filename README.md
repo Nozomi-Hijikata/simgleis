@@ -213,7 +213,7 @@ Run `just unit`, `just integration` or `just e2e` to select a layer. Use `just c
 ## License
 
 
-The embedded React console includes [third-party notices](src/dashboard/dist/licenses.md) and the [Tailwind CSS license](src/dashboard/tailwind.LICENSE). The running dashboard serves these at `/licenses`.
+The embedded React console includes [third-party notices](crates/dashboard/src/dist/licenses.md) and the [Tailwind CSS license](crates/dashboard/src/tailwind.LICENSE). The running dashboard serves these at `/licenses`.
 
 The original simgleis code is [MIT licensed](LICENSE). The repository contains dependency manifests and lockfiles. Users install the tools below separately. Their licenses still apply. Review the [Xcode and Apple SDKs Agreement](https://www.apple.com/legal/sla/docs/xcode.pdf) for your use of Apple software. The input helper in serve-sim 0.1.50 loads private Apple frameworks. The view-only dashboard uses simctl directly.
 

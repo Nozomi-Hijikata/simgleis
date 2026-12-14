@@ -19,11 +19,11 @@ fn main() -> io::Result<()> {
         "dashboard.css",
         "licenses.md",
     ] {
-        let path = format!("src/dashboard/dist/{name}");
+        let path = format!("src/dist/{name}");
         println!("cargo:rerun-if-changed={path}");
         let mut bytes = fs::read(path)?;
         if name == "licenses.md" {
-            let license = "src/dashboard/tailwind.LICENSE";
+            let license = "src/tailwind.LICENSE";
             println!("cargo:rerun-if-changed={license}");
             bytes.extend_from_slice(b"\n\n## Tailwind CSS\n\n");
             bytes.extend(fs::read(license)?);

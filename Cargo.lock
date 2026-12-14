@@ -312,6 +312,39 @@ dependencies = [
 ]
 
 [[package]]
+name = "daemon"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "dashboard",
+ "libc",
+ "protocol",
+ "runtime",
+ "serde",
+ "serde_json",
+ "store",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
+name = "dashboard"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "axum",
+ "driver",
+ "flate2",
+ "protocol",
+ "runtime",
+ "serde",
+ "serde_json",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
 name = "data-encoding"
 version = "2.11.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -845,6 +878,19 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "47e1ffaa40ddd1f3ed91f717a33c8c0ee23fff369e3aa8772b9605cc1d22f4c3"
 
 [[package]]
+name = "mcp"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "daemon",
+ "protocol",
+ "runtime",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "memchr"
 version = "2.8.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1234,18 +1280,14 @@ name = "simgleis"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "axum",
  "batch",
  "clap",
- "driver",
- "flate2",
- "libc",
+ "daemon",
+ "dashboard",
+ "mcp",
  "png",
- "protocol",
  "runtime",
- "serde",
  "serde_json",
- "store",
  "tokio",
  "uuid",
  "visual",

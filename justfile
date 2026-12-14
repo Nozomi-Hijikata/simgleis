@@ -21,7 +21,7 @@ web-build: bindings
 
 # Report and verify the gzip payload embedded by Cargo.
 web-size:
-    cargo test --locked --bin simgleis dashboard::assets::tests::bundle_size -- --exact --nocapture
+    cargo test --locked -p dashboard --features dashboard assets::tests::bundle_size -- --exact --nocapture
 
 # Detect stale assets without writing to the working tree.
 web-check:
@@ -110,7 +110,7 @@ check-all: check web-check e2e
 
 # Install the current checkout into Cargo's bin directory.
 install:
-    cargo install --locked --path .
+    cargo install --locked --path crates/cli
 
 # Replace the installed CLI with the latest main, leaving the checkout untouched.
 update:

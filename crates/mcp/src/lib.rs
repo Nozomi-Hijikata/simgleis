@@ -1,6 +1,7 @@
 //! Stdio tool server. Typed tools share the lane dispatcher with the CLI.
 //! Installation accepts Simulator apps under the working directory or Xcode DerivedData.
 mod guidance;
+pub mod guide;
 
 use anyhow::{Context, Result, bail, ensure};
 use runtime::{
@@ -395,9 +396,8 @@ impl Session {
             Action::Wait { .. } | Action::Observe { .. } | Action::Status | Action::Graph
         );
         let run = async {
-            if crate::daemon::enabled(&action) {
-                return crate::daemon::call(self.owner.clone(), lane, action, cancel.clone(), true)
-                    .await;
+            if daemon::enabled(&action) {
+                return daemon::call(self.owner.clone(), lane, action, cancel.clone(), true).await;
             }
             let reg = self.registry.get_or_try_init(Registry::open).await?;
             dispatch::run(
@@ -436,7 +436,7 @@ fn tool_reply(
     query: Option<&str>,
 ) -> Value {
     let failed = out.is_err();
-    let mut text = out.unwrap_or_else(|e| crate::failure(&e, input).to_string());
+    let mut text = out.unwrap_or_else(|e| runtime::failure(&e, input).to_string());
     let structured = matches!(version, "2025-06-18" | VERSION);
     let mut object = None;
     if (structured || if_state.is_some() || query.is_some())
