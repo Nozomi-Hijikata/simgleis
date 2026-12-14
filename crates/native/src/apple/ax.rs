@@ -123,10 +123,14 @@ impl Walk {
     }
 }
 
-pub(super) fn snapshot(device: &Obj, deadline: std::time::Instant) -> Result<Value> {
+pub(super) fn snapshot(
+    device: &Obj,
+    deadline: std::time::Instant,
+    cancelled: impl Fn() -> bool,
+) -> Result<Value> {
     // While an app is starting, the translator can expose a placeholder
     // without screen bounds. Only retry this read, never any preceding input.
-    let mut retries = 4;
+    let mut delay = Duration::from_millis(50);
     let (bridge, element, bounds) = loop {
         let bridge = Bridge::new(device, deadline)?;
         let translation: Option<Obj> = unsafe {
@@ -134,20 +138,23 @@ pub(super) fn snapshot(device: &Obj, deadline: std::time::Instant) -> Result<Val
         };
         if let Some(element) = translation.and_then(|t| bridge.element(&t)) {
             let bounds = bridge.frame(&element);
-            if bounds.size.width > 0. && bounds.size.height > 0. {
+            if !bridge.failed() && bounds.size.width > 0. && bounds.size.height > 0. {
                 break (bridge, element, bounds);
             }
         }
+        drop(bridge);
+        ensure!(!cancelled(), "AX cancelled");
+        let remaining = deadline.saturating_duration_since(std::time::Instant::now());
         ensure!(
-            !bridge.failed()
-                && retries > 0
-                && deadline.saturating_duration_since(std::time::Instant::now())
-                    > Duration::from_millis(100),
+            !remaining.is_zero(),
             "no frontmost application with valid AX bounds"
         );
-        retries -= 1;
-        drop(bridge);
-        std::thread::sleep(Duration::from_millis(100));
+        std::thread::sleep(delay.min(remaining));
+        ensure!(
+            remaining > delay && !cancelled(),
+            "no frontmost application with valid AX bounds"
+        );
+        delay = (delay * 2).min(Duration::from_millis(250));
     };
     let mut walk = Walk {
         bridge,
@@ -159,6 +166,9 @@ pub(super) fn snapshot(device: &Obj, deadline: std::time::Instant) -> Result<Val
     let mut root = walk.node(&element, bounds, 0).context("missing AX root")?;
     let full = std::env::var_os("SIMGLEIS_AX_MODE").is_some_and(|m| m == "exhaustive");
     let extra = crate::grid::discover(bounds.size.width, bounds.size.height, full, |x, y| {
+        if cancelled() {
+            return None;
+        }
         walk.probe(bounds.origin.x + x, bounds.origin.y + y)
     });
     root["children"].as_array_mut().unwrap().extend(extra);

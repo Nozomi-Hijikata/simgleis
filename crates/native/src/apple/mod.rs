@@ -142,7 +142,7 @@ pub(super) fn run(id: &str, rx: mpsc::Receiver<Work>, ready: oneshot::Sender<Res
         }
         let result = autoreleasepool(|_| {
             if let Op::Ax(deadline) = op {
-                return ax::snapshot(&dev, deadline);
+                return ax::snapshot(&dev, deadline, || reply.is_closed());
             }
             if client.is_none() {
                 client = Some(hid::Client::open(&dev)?);
