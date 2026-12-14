@@ -14,12 +14,15 @@ fn fingerprint(lease: &str, snapshot: &Value) -> String {
 pub(super) fn compact(lease: &str, snapshot: &Value) -> Value {
     let state = fingerprint(lease, snapshot);
     let mut items = vec![];
-    for (index, el) in snapshot["elements"]
+    let elements = snapshot["elements"]
         .as_array()
-        .into_iter()
-        .flatten()
-        .enumerate()
-    {
+        .map_or(&[][..], Vec::as_slice);
+    // tap-id checks the entire snapshot, including disabled and off-screen matches.
+    let mut counts = std::collections::HashMap::new();
+    for id in elements.iter().filter_map(|el| el["id"].as_str()) {
+        *counts.entry(id).or_insert(0usize) += 1;
+    }
+    for (index, el) in elements.iter().enumerate() {
         if crate::driver::center(snapshot, el).is_err() {
             continue;
         }
@@ -28,6 +31,9 @@ pub(super) fn compact(lease: &str, snapshot: &Value) -> Value {
         if let Some(id) = el["id"].as_str().filter(|s| !s.is_empty()) {
             if id.len() <= 4096 && !id.contains('\0') {
                 item["id"] = json!(id);
+                if counts[id] > 1 {
+                    item["idMatches"] = json!(counts[id]);
+                }
             } else {
                 item["idOmitted"] = json!(true);
             }
