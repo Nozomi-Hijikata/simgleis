@@ -83,6 +83,8 @@ All tools except `status` accept an optional `lane` override. Leaving it out use
 | `wait` | `{"condition":"enabled","id":"buyer.open"}` | Use an ID for `present`, `enabled`, `actionable` or `gone`. Omit it for `stable` or `changed`. |
 | `graph` | `{}` | Inspect grouped transitions for this lease. An edge records an observation, not proof of task completion. |
 
+To find a control on a crowded screen, call `observe` with `{"query":"cart"}`. The search matches substrings in compact IDs, labels, roles and types ignoring case. `totalElements` counts all compact elements before filtering. References and state still belong to the full snapshot. Use a separate unfiltered request for `ifState`.
+
 When you already have a compact snapshot, pass its `state` to `observe` as `{"ifState":"0123456789abcdef"}`. A match returns only `{"state":"0123456789abcdef","unchanged":true}`. Reuse your previous elements in that case. A different tree or lease returns the full current snapshot. This reduces response size while still checking AX. Omit `ifState` if you discarded the previous elements.
 
 Copy `id` exactly for `tap_id`. If `idMatches` is present, multiple elements share the identifier. Resolve the intended element and use its fresh `ref` with `tap`. If `idOmitted` is true, use `tap` with the returned `ref` instead. A shortened identifier could match another control.

@@ -338,9 +338,15 @@ mcp_observe_barrier() {
 {"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"tap_id","arguments":{"id":"buyer.open","waitFor":"buyer.cart"}}}
 {"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"observe","arguments":{"ifState":"$state"}}}
 {"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"observe","arguments":{"ifState":"bad"}}}
+{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"observe","arguments":{"query":"CART"}}}
+{"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"observe","arguments":{"query":"missing"}}}
+{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"observe","arguments":{"query":"missing","ifState":"$state"}}}
 JSON
     jq -se --arg state "$state" 'sort_by(.id) | .[2].result.structuredContent=={"state":$state,"unchanged":true} and
         (.[2].result.content[0].text|fromjson)==.[2].result.structuredContent and .[5].error.code==-32602 and .[1].result.structuredContent.elements[0].id=="buyer.open" and .[4].result.structuredContent.elements[0].id=="buyer.cart"' replies >/dev/null
+    jq -se 'sort_by(.id) | .[6].result.structuredContent.elements==.[4].result.structuredContent.elements and
+       .[7].result.structuredContent.elements==[] and .[7].result.structuredContent.totalElements==1 and
+       .[7].result.structuredContent.state==.[4].result.structuredContent.state and .[8].error.code==-32602' replies >/dev/null
     [[ $(event_order '^(ax|tap)$') == 'ax ax ax tap ax ax' ]] || fail_assertion
     sg stats | assert_json 'any(.operations[]; .origin=="mcp" and .operation=="observe" and .count==2)'
     sg release
