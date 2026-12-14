@@ -88,4 +88,37 @@ mod tests {
         });
         assert_eq!(hits, [(16, 240), (16, 272), (16, 304), (48, 304)]);
     }
+
+    // Deterministic work budgets. An empty background, a floating strip and
+    // a keyboard all expose different amounts of content outside the tree.
+    #[test]
+    fn probe_budgets_and_hit_parity() {
+        for (scenario, first, last, max) in [
+            ("empty", 27, 27, 175),
+            ("toolbar", 11, 13, 210),
+            ("keyboard", 18, 27, 240),
+            ("dense", 0, 27, 351),
+        ] {
+            let run = |full| {
+                let mut calls = 0;
+                let hits = discover(402., 874., full, |x, y| {
+                    calls += 1;
+                    let row = y as usize / 32;
+                    (first..last)
+                        .contains(&row)
+                        .then_some((row, x as usize / 32))
+                });
+                (calls, hits)
+            };
+            let (reference, expected) = run(true);
+            let (calls, hits) = run(false);
+            assert_eq!(reference, 351);
+            assert_eq!(expected, hits, "{scenario}");
+            assert!(calls <= max, "{scenario} used {calls} probes, budget {max}");
+            println!(
+                "{}",
+                serde_json::json!({"scenario":scenario,"exhaustive":reference,"adaptive":calls,"hits":hits.len(),"budget":max})
+            );
+        }
+    }
 }
