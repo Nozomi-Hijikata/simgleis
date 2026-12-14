@@ -142,14 +142,15 @@ semantic_session() {
     MODE=disabled sg observe --compact | assert_json '.elements==[]'
     result=$(sg tap "$ref" --wait-for buyer.cart --observe)
     assert_json '.changed and .graphSaved and .elements[0].id=="buyer.cart"' <<< "$result"
+    destination=$(field .state "$result")
     sg wait buyer.open --gone
     reject --json-errors tap "$ref"
     assert_json '.code=="stale_reference" and (.mayHaveApplied|not)' <error.log
     [[ $(grep -c '^tap ' events) == 1 ]] || fail_assertion
-    sg graph | assert_json ".edges[0].from==\"$state\" and .edges[0].action==\"tap\""
+    sg graph | assert_json ".edges[0].from==\"$state\" and .edges[0].to==\"$destination\" and .edges[0].action==\"tap\""
     sg swipe .5 .8 .5 .2 --observe | assert_json '.graphSaved'
     printf 'hello test\n' | sg type --stdin --observe | assert_json '.graphSaved'
-    sg resume | assert_json '.observation.elements[0].id=="buyer.cart" and (.graph.edges|length)==3'
+    sg resume | assert_json '.observation.elements[0].id=="buyer.cart" and ((.graph.edges|length)==3 ) and all(.graph.edges[]|select(.action!="tap"); .from==.to)'
     sg release
     sg up; launch_buyer
     reject --json-errors tap "$ref"

@@ -185,11 +185,20 @@ async fn input(reg: &Registry, entry: &Entry, id: &str, op: &Action) -> Result<O
         }
         if observe {
             let mut output = semantic::compact(&entry.lease, &after);
-            output["changed"] = json!(before != after);
+            let changed = before != after;
+            output["changed"] = json!(changed);
+            let destination = output["state"].as_str().context("missing compact state")?;
+            let source = changed.then(|| semantic::fingerprint(&entry.lease, &before));
             output["graphSaved"] = json!(
-                semantic::record(reg, entry, &before, op.label().unwrap_or("input"), &after)
-                    .await
-                    .is_ok()
+                semantic::record(
+                    reg,
+                    entry,
+                    source.as_deref().unwrap_or(destination),
+                    op.label().unwrap_or("input"),
+                    destination
+                )
+                .await
+                .is_ok()
             );
             return Ok(Some(output.to_string()));
         }

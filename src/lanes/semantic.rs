@@ -4,7 +4,7 @@ use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
-fn fingerprint(lease: &str, snapshot: &Value) -> String {
+pub(super) fn fingerprint(lease: &str, snapshot: &Value) -> String {
     let mut hash = Sha256::new();
     hash.update(lease);
     hash.update(snapshot.to_string());
@@ -82,9 +82,9 @@ async fn prepare(reg: &Registry) -> Result<()> {
 pub(super) async fn record(
     reg: &Registry,
     e: &Entry,
-    source: &Value,
+    source: &str,
     action: &str,
-    destination: &Value,
+    destination: &str,
 ) -> Result<()> {
     prepare(reg).await?;
     let mut tx = reg.db.begin().await?;
@@ -94,9 +94,9 @@ pub(super) async fn record(
     )
     .bind(&e.key)
     .bind(&e.lease)
-    .bind(fingerprint(&e.lease, source))
+    .bind(source)
     .bind(action)
-    .bind(fingerprint(&e.lease, destination))
+    .bind(destination)
     .execute(&mut *tx)
     .await?
     .last_insert_rowid();
