@@ -6,29 +6,19 @@ use serde_json::Value;
 use serve_sim::Helper;
 use std::{path::Path, sync::Arc, time::Duration};
 
-pub use native::Mode;
-pub fn native() -> Result<Option<Mode>> {
+pub fn native() -> Result<bool> {
     match std::env::var("SIMGLEIS_DRIVER") {
-        Ok(mode) if matches!(mode.as_str(), "native" | "native-ffi") => Ok(Some(Mode::Ffi)),
-        Ok(mode) if mode == "native-ipc" => Ok(Some(Mode::Ipc)),
-        Ok(mode) if mode == "serve-sim" => Ok(None),
-        Err(std::env::VarError::NotPresent) => Ok(None),
-        _ => bail!("SIMGLEIS_DRIVER must be serve-sim, native-ffi (native) or native-ipc"),
+        Ok(mode) if mode == "native" => Ok(true),
+        Ok(mode) if mode == "serve-sim" => Ok(false),
+        Err(std::env::VarError::NotPresent) => {
+            Ok(cfg!(all(target_os = "macos", target_arch = "aarch64")))
+        }
+        _ => bail!("SIMGLEIS_DRIVER must be native or serve-sim"),
     }
 }
 
 pub async fn prepare_input(id: &str, allow_restart: bool) -> Result<bool> {
-    if native()?.is_some() {
-        serve_sim::prepare_input(id, false).await.map_err(|err| {
-            if err.to_string().starts_with("input repair required") {
-                anyhow::anyhow!("input repair required. Repair with the default driver first")
-            } else {
-                err
-            }
-        })
-    } else {
-        serve_sim::prepare_input(id, allow_restart).await
-    }
+    serve_sim::prepare_input(id, allow_restart, native()?).await
 }
 pub enum Session {
     Serve(Box<Helper>),
@@ -36,8 +26,8 @@ pub enum Session {
 }
 impl Session {
     pub async fn start(id: &str, dir: &Path) -> Result<Self> {
-        if let Some(mode) = native()? {
-            Ok(Self::Native(Arc::new(Native::start(id, mode, None).await?)))
+        if native()? {
+            Ok(Self::Native(Arc::new(Native::start(id, None).await?)))
         } else {
             Ok(Self::Serve(Box::new(Helper::start(id, dir).await?)))
         }
@@ -52,7 +42,7 @@ impl Session {
         match self {
             Self::Serve(h) if h.video => Ok(h.frames.subscribe(h.port, id)),
             Self::Serve(_) => bail!("no stream advertised"),
-            Self::Native(h) => Ok(h.subscribe(id)),
+            Self::Native(h) => Ok(h.subscribe()),
         }
     }
 }

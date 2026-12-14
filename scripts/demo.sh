@@ -99,7 +99,7 @@ cleanup_demo() {
 }
 
 # Measure complete CLI calls, including startup and device identity checks.
-# The initial wait in stage_lane has already started the serve-sim helper.
+# The initial wait in stage_lane has already opened the driver.
 bench_lane() {
     local name=$1 samples=$2 output=$3 i
     local TIMEFORMAT='%3R' LC_ALL=C
@@ -126,7 +126,7 @@ benchmark() {
     revision=$(git -C "$root" describe --always --dirty 2>/dev/null || echo unknown)
     local backend=simulator
     if [[ $runtime == mock ]]; then backend=mock; fi
-    jq -n --arg driver "${SIMGLEIS_DRIVER:-serve-sim}" --arg hold "${SIMGLEIS_TAP_MS:-40}" --arg backend "$backend" --arg profile "${SIMGLEIS_PROFILE_BENCH:-0}" --arg revision "$revision" --arg host "$(uname -mrs)" --arg runtime "$runtime" --arg device "$device" --argjson samples "$samples" '
+    jq -n --arg driver "${SIMGLEIS_DRIVER:-native}" --arg hold "${SIMGLEIS_TAP_MS:-40}" --arg backend "$backend" --arg profile "${SIMGLEIS_PROFILE_BENCH:-0}" --arg revision "$revision" --arg host "$(uname -mrs)" --arg runtime "$runtime" --arg device "$device" --argjson samples "$samples" '
       [inputs | {name:(input_filename | split("/") | last | split(".")[0]),ms:(. * 1000 | round)}]
       | group_by(.name) | map(
           if length != $samples+1 then error("incomplete timing data") else . end
@@ -216,12 +216,10 @@ main() {
     local tools=(cargo xcrun codesign plutil jq uuidgen) tool
     if [[ $view_only == false ]]; then
         [[ $(uname -m) == arm64 ]] || die "Input requires native Apple Silicon."
-        case ${SIMGLEIS_DRIVER:-serve-sim} in
-            native|native-ffi)
-                [[ ${SIMGLEIS_NATIVE_LIB:-} == /* && -f $SIMGLEIS_NATIVE_LIB ]] || die "Set SIMGLEIS_NATIVE_LIB to an absolute library path."
-                ;;
-            native-ipc) tools+=(simgleis-native) ;;
-            *) tools+=(node serve-sim) ;;
+        case ${SIMGLEIS_DRIVER:-native} in
+            native) ;;
+            serve-sim) tools+=(node serve-sim) ;;
+            *) die "Unknown driver: $SIMGLEIS_DRIVER" ;;
         esac
     fi
     if [[ $loop_bench == true ]]; then tools+=(bun); fi

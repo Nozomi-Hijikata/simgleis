@@ -46,8 +46,7 @@ enum Request {
     Status,
     Stop,
     Run(Run),
-    NativeRun(Run),
-    FfiRun(Run),
+    RustRun(Run),
 }
 #[derive(Serialize, Deserialize)]
 struct Run {
@@ -211,10 +210,10 @@ pub async fn call(
         mcp,
         recording: env::var_os("SIMGLEIS_STATS").is_none_or(|v| v != "0"),
     };
-    let request = match native {
-        Some(runtime::backend::Mode::Ffi) => Request::FfiRun(run),
-        Some(runtime::backend::Mode::Ipc) => Request::NativeRun(run),
-        None => Request::Run(run),
+    let request = if native {
+        Request::RustRun(run)
+    } else {
+        Request::Run(run)
     };
     let text = tokio::select! {
         result = exchange(&mut s, request) => result?,
@@ -325,11 +324,7 @@ async fn serve(dir: &Path, mut abort: watch::Receiver<bool>) -> Result<()> {
 }
 async fn peer(state: Rc<Runtime>, mut s: Stream) -> Result<()> {
     let req = timeout(Duration::from_secs(5), read::<Request>(&mut s)).await??;
-    let wants_native = match &req {
-        Request::FfiRun(_) => Some(runtime::backend::Mode::Ffi),
-        Request::NativeRun(_) => Some(runtime::backend::Mode::Ipc),
-        _ => None,
-    };
+    let wants_native = matches!(&req, Request::RustRun(_));
     let reply = match req {
         Request::Status => Ok(format!(
             "running pid={} protocol={VERSION}",
@@ -339,7 +334,7 @@ async fn peer(state: Rc<Runtime>, mut s: Stream) -> Result<()> {
             state.stop.send_replace(true);
             Ok("stopping".into())
         }
-        Request::Run(run) | Request::NativeRun(run) | Request::FfiRun(run) => {
+        Request::Run(run) | Request::RustRun(run) => {
             if wants_native != runtime::backend::native()? {
                 return write(&mut s, &Reply::Err("driver mismatch. Run simgleis daemon restart with the selected SIMGLEIS_DRIVER".into())).await;
             }

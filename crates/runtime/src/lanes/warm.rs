@@ -105,8 +105,8 @@ pub(super) async fn connect(
     entry: &Entry,
     id: &str,
 ) -> Result<crate::backend::Session> {
-    if let Some(mode) = crate::backend::native()? {
-        return reg.native.connect(reg, entry, id, mode).await;
+    if crate::backend::native()? {
+        return reg.native.connect(reg, entry, id).await;
     }
     Ok(crate::backend::Session::Serve(Box::new(
         serve(reg, entry, id).await?,

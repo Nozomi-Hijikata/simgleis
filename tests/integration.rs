@@ -57,6 +57,7 @@ suite!(
     semantic_session,
     mcp_session,
     daemon_session,
+    driver_selection,
     daemon_interrupt_wait,
     daemon_start_race,
     mcp_cancel,
@@ -169,12 +170,3 @@ fn visual_diff() {
     }
     fs::remove_dir_all(dir).unwrap();
 }
-suite!(
-    native,
-    persistent_control,
-    no_replay,
-    parallel_batch,
-    ffi_control,
-    ffi_no_replay,
-    ffi_batch
-);

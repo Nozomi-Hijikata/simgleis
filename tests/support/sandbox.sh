@@ -46,7 +46,8 @@ start_case() {
     export TEST_ROOT SIMGLEIS_HOME="$TEST_ROOT/state" SIMGLEIS_AGENT=default
     export SIMGLEIS_LANE_MB=1 SIMGLEIS_MAX_LANES=4 SIMGLEIS_RESERVE_MB=0
     export SERVE_SIM_URL=https://invalid.example PATH="$TEST_ROOT:$base_path"
-    unset SIMGLEIS_DRIVER TEST_AFTER TEST_LIVE TEST_JPEG TEST_BENCH SIMGLEIS_TRACE_FILE SIMGLEIS_STATS
+    export SIMGLEIS_DRIVER=serve-sim
+    unset TEST_AFTER TEST_LIVE TEST_JPEG TEST_BENCH SIMGLEIS_TRACE_FILE SIMGLEIS_STATS
     unset MODE TEST_SCREEN GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX
     for tool in xcrun plutil serve-sim uuidgen; do ln -s "$repo/tests/support/fake.sh" "$tool"; done
     mkdir -p Fixture.app devices/untouched

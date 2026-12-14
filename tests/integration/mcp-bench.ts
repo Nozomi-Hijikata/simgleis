@@ -107,7 +107,7 @@ const report = {
   samples,
   execution: process.env.SIMGLEIS_DAEMON === "1" ? "daemon" : "direct",
   backend: native ? "simulator" : "mock",
-  driver: process.env.SIMGLEIS_DRIVER ?? "serve-sim",
+  driver: process.env.SIMGLEIS_DRIVER ?? "native",
   mockAxDelayMs: process.env.TEST_AX_DELAY_MS
     ? Number(process.env.TEST_AX_DELAY_MS)
     : undefined,

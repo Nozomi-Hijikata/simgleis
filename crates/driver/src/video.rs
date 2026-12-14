@@ -51,6 +51,23 @@ mod tests {
     use super::*;
 
     #[tokio::test(start_paused = true)]
+    async fn idle_frames_heartbeat_without_advancing_sequence() {
+        let (tx, mut rx) = watch::channel(Frame::default());
+        let mut publisher = Publisher::default();
+        let image = Bytes::from_static(b"first");
+        publisher.push(&tx, image.clone());
+        assert_eq!(rx.borrow_and_update().sequence, 1);
+        publisher.push(&tx, image.clone());
+        assert!(!rx.has_changed().unwrap());
+        tokio::time::advance(Duration::from_millis(500)).await;
+        publisher.push(&tx, Bytes::copy_from_slice(&image));
+        assert!(rx.has_changed().unwrap());
+        assert_eq!(rx.borrow_and_update().sequence, 1);
+        publisher.push(&tx, Bytes::from_static(b"next"));
+        assert_eq!(rx.borrow().sequence, 2);
+    }
+
+    #[tokio::test(start_paused = true)]
     async fn change_hints_are_coalesced_and_heartbeats_are_ignored() {
         let (tx, rx) = watch::channel(Frame::default());
         let mut changes = Changes::new(Some(rx));
@@ -138,35 +155,21 @@ impl Default for Publisher {
 }
 impl Publisher {
     pub fn push(&mut self, tx: &watch::Sender<Frame>, jpeg: Bytes) {
-        if self.next(tx, &jpeg).is_some() {
-            tx.send_replace(Frame {
-                jpeg,
-                sequence: self.sequence,
-            });
-        }
-    }
-    /// Copy changed Swift buffers once. Reuse the existing bytes on heartbeats.
-    pub fn push_borrowed(&mut self, tx: &watch::Sender<Frame>, jpeg: &[u8]) {
-        if let Some(next) = self.next(tx, jpeg) {
-            let jpeg = if next {
-                Bytes::copy_from_slice(jpeg)
-            } else {
-                tx.borrow().jpeg.clone()
-            };
-            tx.send_replace(Frame {
-                jpeg,
-                sequence: self.sequence,
-            });
-        }
-    }
-    fn next(&mut self, tx: &watch::Sender<Frame>, data: &[u8]) -> Option<bool> {
-        let changed = tx.borrow().jpeg.as_ref() != data;
+        // The native encoder reuses the same Bytes allocation for an idle
+        // surface. Keep the content comparison for freshly encoded frames.
+        let changed = {
+            let frame = tx.borrow();
+            !std::ptr::eq(frame.jpeg.as_ref(), jpeg.as_ref()) && frame.jpeg != jpeg
+        };
         if changed {
             self.sequence += 1
         } else if self.last.elapsed() < Duration::from_millis(500) {
-            return None;
+            return;
         }
         self.last = Instant::now();
-        Some(changed)
+        tx.send_replace(Frame {
+            jpeg,
+            sequence: self.sequence,
+        });
     }
 }

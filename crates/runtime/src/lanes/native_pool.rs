@@ -5,38 +5,19 @@ use crate::backend::{Native, Session};
 use anyhow::Result;
 use std::{
     collections::HashMap,
-    fs::File,
     sync::{Arc, Mutex},
 };
 
 #[derive(Default, Clone)]
-pub(super) struct Pool(Arc<Mutex<HashMap<String, Slot>>>);
-struct Slot {
-    client: Arc<Native>,
-    _guard: Arc<File>,
-}
+pub(super) struct Pool(Arc<Mutex<HashMap<String, Arc<Native>>>>);
 impl Pool {
     pub fn retire(&self, lease: &str) {
         self.0.lock().unwrap().remove(lease);
     }
-    pub async fn connect(
-        &self,
-        reg: &Registry,
-        e: &Entry,
-        id: &str,
-        mode: crate::backend::Mode,
-    ) -> Result<Session> {
-        let cached = self
-            .0
-            .lock()
-            .unwrap()
-            .get(&e.lease)
-            .map(|s| s.client.clone());
+    pub async fn connect(&self, reg: &Registry, e: &Entry, id: &str) -> Result<Session> {
+        let cached = self.0.lock().unwrap().get(&e.lease).cloned();
         if let Some(client) = cached {
-            if client.available() {
-                return Ok(Session::Native(client));
-            }
-            self.retire(&e.lease);
+            return Ok(Session::Native(client));
         }
         let dir = reg.root.join(format!("logs-{id}"));
         std::fs::create_dir_all(&dir)?;
@@ -46,15 +27,12 @@ impl Pool {
             )
         })?;
         let guard = Arc::new(guard);
-        let client = Arc::new(Native::start(id, mode, Some(guard.clone())).await?);
+        let client = Arc::new(Native::start(id, Some(guard)).await?);
         let mut events = reg.changes();
-        self.0.lock().unwrap().insert(
-            e.lease.clone(),
-            Slot {
-                client: client.clone(),
-                _guard: guard,
-            },
-        );
+        self.0
+            .lock()
+            .unwrap()
+            .insert(e.lease.clone(), client.clone());
         let weak = Arc::downgrade(&self.0);
         let current = Arc::downgrade(&client);
         let (db, key, lease) = (reg.store.clone(), e.key.clone(), e.lease.clone());
@@ -91,7 +69,7 @@ impl Pool {
                 let mut map = pool.lock().unwrap();
                 if map
                     .get(&lease)
-                    .is_some_and(|s| current.ptr_eq(&Arc::downgrade(&s.client)))
+                    .is_some_and(|s| current.ptr_eq(&Arc::downgrade(s)))
                 {
                     map.remove(&lease);
                 }
