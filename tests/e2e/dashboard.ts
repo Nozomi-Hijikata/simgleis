@@ -23,11 +23,15 @@ try {
     await page.locator('link[rel="icon"]').getAttribute("href"),
     "/favicon.svg",
   );
-  await page.evaluate(async () => {
-    const icon = new Image();
-    icon.src = "/favicon.svg";
-    await icon.decode();
-  });
+  const mark = page.locator(".brand img");
+  assert.equal(await mark.getAttribute("src"), "/favicon.svg");
+  await mark.evaluate((image: HTMLImageElement) => image.decode());
+  const selectedColors = () =>
+    page.locator("#grid").evaluate((button) => {
+      const style = getComputedStyle(button);
+      return [style.backgroundColor, style.color];
+    });
+  const lightColors = await selectedColors();
   for (const file of ["dashboard.js", "dashboard.css"]) {
     const sizes = await page.evaluate((file) => {
       const [entry] = performance.getEntriesByName(
@@ -94,6 +98,7 @@ try {
     .filter({ hasText: "Switch theme" })
     .click();
   assert.equal(await page.getAttribute("html", "data-theme"), "dark");
+  assert.notDeepEqual(await selectedColors(), lightColors);
   await page.keyboard.press("Control+k");
   await page.keyboard.press("Escape");
   await page.locator(".tile input").first().check();
