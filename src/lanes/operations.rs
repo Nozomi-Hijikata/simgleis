@@ -317,6 +317,7 @@ pub(super) async fn operate(
     );
     if let Action::Release { pool } = op {
         if pool {
+            ensure!(!e.checkpoint, "cannot pool a checkpoint");
             e.recycle(reg).await?;
         } else {
             e.delete(reg).await?;

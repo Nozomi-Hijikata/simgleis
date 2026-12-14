@@ -1,6 +1,7 @@
 //! Persistent simulators. The catalog lock covers admission and lookup, never device I/O.
 //! A separate lock per device serializes commands, recycling and lease transitions.
 mod agent;
+mod checkpoint;
 mod cli;
 mod database;
 pub(crate) mod dispatch;
@@ -170,6 +171,8 @@ enum Phase {
 }
 #[derive(Serialize, Deserialize)]
 pub struct Entry {
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    checkpoint: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     app: Option<String>,
     key: String,
@@ -218,6 +221,8 @@ impl Entry {
             owner: (self.phase != Phase::Idle).then_some(&self.owner),
             state: if self.expired() {
                 "expired"
+            } else if self.checkpoint && self.phase == Phase::Recycling {
+                "checkpoint"
             } else {
                 match self.phase {
                     Phase::Ready => "ready",

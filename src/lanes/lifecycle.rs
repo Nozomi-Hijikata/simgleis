@@ -166,6 +166,7 @@ pub(super) async fn acquire(reg: &Registry, q: Request<'_>) -> Result<Option<Str
             } else {
                 Capacity::read(reg).await?.require()?;
                 Entry {
+                    checkpoint: false,
                     app: None,
                     key: Uuid::new_v4().to_string(),
                     name: String::new(),

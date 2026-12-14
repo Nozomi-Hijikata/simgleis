@@ -174,3 +174,19 @@ The first registry access creates `state.sqlite3` in `$SIMGLEIS_HOME/registry-v1
 Stop older clients before upgrading and use one version across agents. The importer validates legacy files and commits the lane records in a single transaction before moving the original files to `legacy/`. A conflicting file blocks migration. Preserve the registry and reconcile the conflicting records before retrying. Do not start an older binary against a migrated directory. To back up the registry, stop all clients and helpers and copy the complete directory, including any SQLite sidecar files.
 
 See [performance](performance.md) for operation history, retention and the opt-out setting.
+
+## Checkpoints and forks
+
+**Creating a checkpoint shuts down the source simulator, closes its apps and boots it again.** Save work first. The source gets a new lease. Use test data only. The copy includes persistent simulator data and may include account state. In-memory state and remote services are outside the copy.
+
+```sh
+simgleis checkpoint create logged-in --lane original
+simgleis checkpoint list
+simgleis fork logged-in --lane checkout
+simgleis fork logged-in --lane refund
+simgleis checkpoint delete logged-in
+```
+
+Requires Xcode with `simctl clone`. Create from an active lane you own. Use the same worktree and agent for forks. Each fork needs a new lane name and boots privately with a fresh one-hour lease. Launch the app again on each device. Use independent backend fixtures when needed. Forks survive checkpoint deletion. Release them like ordinary lanes.
+
+Each cold checkpoint reserves one capacity slot, expires after 24 hours and can be pruned after expiry. It cannot be operated or claimed with `up`. If a copy is interrupted, check `status`, use `up` on the source to resume it, and release any incomplete destination. If device identity cannot be verified, inspect the generated name and UDID before manual recovery.
