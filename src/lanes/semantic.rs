@@ -24,7 +24,15 @@ pub(super) fn compact(lease: &str, snapshot: &Value) -> Value {
             continue;
         }
         let mut item = json!({"ref":format!("@e{}-{}",index+1,state)});
-        for key in ["id", "role", "type", "label"] {
+        // IDs are executable selectors. A shortened prefix may target a different control.
+        if let Some(id) = el["id"].as_str().filter(|s| !s.is_empty()) {
+            if id.len() <= 4096 && !id.contains('\0') {
+                item["id"] = json!(id);
+            } else {
+                item["idOmitted"] = json!(true);
+            }
+        }
+        for key in ["role", "type", "label"] {
             if let Some(value) = el[key].as_str().filter(|s| !s.is_empty()) {
                 item[key] = json!(value.chars().take(120).collect::<String>());
             }
@@ -116,6 +124,29 @@ pub(super) async fn graph(reg: &Registry, e: &Entry) -> Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn compact_ids_round_trip_even_when_the_prefix_is_another_target() {
+        let prefix = "あ".repeat(120);
+        let long = format!("{prefix}.submit");
+        let element = |id: &str, x: u32| json!({"id":id,"label":long,"enabled":true,"frame":{"x":x,"y":0,"width":20,"height":20}});
+        let tree = json!({"screen":{"width":100,"height":100},"elements":[element(&prefix,0),element(&long,40),element(&"あ".repeat(1366),60)]});
+        let compact = compact("lease", &tree);
+        let target = &compact["elements"][1];
+        assert_eq!(target["label"], prefix);
+        assert_eq!(target["id"], long);
+        assert_eq!(
+            crate::driver::element_center(&tree, target["id"].as_str().unwrap()).unwrap(),
+            [0.5, 0.1]
+        );
+        let omitted = &compact["elements"][2];
+        assert!(omitted.get("id").is_none());
+        assert_eq!(omitted["idOmitted"], true);
+        assert_eq!(
+            resolve("lease", &tree, omitted["ref"].as_str().unwrap()).unwrap(),
+            [0.7, 0.1]
+        );
+    }
+
     #[test]
     fn references_include_the_generation_and_full_snapshot() {
         let mut s = json!({"screen":{"width":100,"height":200},"elements":[{"enabled":false},{"enabled":true,"label":"Buy","value":"omitted","frame":{"x":0,"y":0,"width":100,"height":200}}]});
