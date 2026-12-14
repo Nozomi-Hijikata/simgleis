@@ -54,7 +54,12 @@ pub(super) async fn handle(
             }
             Request::Stats { name, lease } | Request::Trace { name, lease } => {
                 app.reg.check_lane(&app.owner, &name, &lease).await?;
-                return Ok(Json(app.reg.history(Some(&name), 100, trace).await?).into_response());
+                return Ok(Json(
+                    app.reg
+                        .history(Some(&name), 100, trace, None, false)
+                        .await?,
+                )
+                .into_response());
             }
             Request::Screen { name, lease } => {
                 let data = app

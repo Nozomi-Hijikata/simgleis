@@ -37,12 +37,14 @@ The daemon is enabled by default for this workload. Set `BENCH_DAEMON=0` to meas
 ```sh
 simgleis stats
 simgleis stats --lane buyer --limit 200
+simgleis stats --operation tap-id --limit 100
+simgleis trace --failed --lane buyer
 simgleis trace --lane buyer > buyer.trace.json
 ```
 
-From a checkout, `just stats` runs the same query and `just trace` writes a new file under `build/`. Both accept `--lane` and `--limit`. The default window is the last 1,000 completed operations, filtered by lane first. The maximum is 10,000.
+From a checkout, `just stats` runs the same query and `just trace` writes a new file under `build/`. Both accept `--lane`, `--operation` (exact name), `--failed` and `--limit`. Filters apply before the limit. The default window is the last 1,000 completed operations, filtered by lane first. The maximum is 10,000.
 
-Statistics group by lane name, command and origin. Reusing a name includes older leases in that group. Counts include failures. Nearest-rank p50, p95 and maximum durations use successful samples only and are null if every call failed. Durations cover the operation after CLI startup and registry initialization. A tap with a wait includes verification. Dashboard live-connect measures subscription setup through the helper response headers. The FPS badge measures JPEG decoding in the browser.
+Statistics group by lane name, command and origin. Reusing a name includes older leases in that group. Counts include failures. Nearest-rank p50, p95, p99 and maximum durations use successful samples only and are null if every call failed. Durations cover the operation after CLI startup and registry initialization. A tap with a wait includes verification. Dashboard live-connect measures subscription setup through the helper response headers. The FPS badge measures JPEG decoding in the browser.
 
 The shared registry holds the latest 10,000 operations across clients. Each row records the lane name, origin, operation, process ID, start time, duration and success flag. Screen contents, command arguments, coordinates and error messages are excluded. Anyone with access to the registry can read this history. Set `SIMGLEIS_STATS=0` on a command or dashboard to skip history writes. Batch reports remain in their run directories.
 
