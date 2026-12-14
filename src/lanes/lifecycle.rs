@@ -1,6 +1,6 @@
 use super::cli::Spec;
 use super::{Entry, Owner, Phase, Registry, warm};
-use crate::capacity::Capacity;
+use crate::capacity;
 use crate::driver::sim;
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::Value;
@@ -164,7 +164,7 @@ pub(super) async fn acquire(reg: &Registry, q: Request<'_>) -> Result<Option<Str
             let mut e = if q.warm.is_none() && !idle.is_empty() {
                 idle.pop().unwrap()
             } else {
-                Capacity::read(reg).await?.require()?;
+                capacity::read(reg).await?.require()?;
                 Entry {
                     checkpoint: false,
                     app: None,

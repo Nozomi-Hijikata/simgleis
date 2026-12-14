@@ -1,14 +1,12 @@
 //! One control channel per tab. Never queue a second gesture behind a slow one.
 use super::*;
-use crate::{
-    lanes::{Action, web_action},
-    protocol::Command,
-};
+use crate::lanes::{Action, web_action};
 use anyhow::{Context, ensure};
 use axum::extract::{
     WebSocketUpgrade,
     ws::{Message, WebSocket},
 };
+use protocol::Command;
 use serde_json::{Value, json};
 use std::collections::HashSet;
 use tokio::{

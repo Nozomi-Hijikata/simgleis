@@ -7,19 +7,7 @@ use std::{
     fs::{self, File},
 };
 
-#[cfg_attr(test, derive(ts_rs::TS))]
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Capacity {
-    pub maximum: usize,
-    pub managed: usize,
-    pub batch: usize,
-    pub available_mb: usize,
-    pub per_lane_mb: usize,
-    pub reserve_mb: usize,
-    pub free: usize,
-}
-
+pub use protocol::Capacity;
 #[derive(Clone, Copy, Serialize, serde::Deserialize)]
 pub(crate) struct Limits {
     maximum: usize,
@@ -91,60 +79,48 @@ fn available() -> Result<usize> {
         / 1024)
 }
 
-impl Capacity {
-    pub async fn read(reg: &Registry) -> Result<Self> {
-        Self::with_count(reg, reg.entries().await?.len())
-    }
+pub async fn read(reg: &Registry) -> Result<Capacity> {
+    with_count(reg, reg.entries().await?.len())
+}
 
-    pub fn with_count(reg: &Registry, managed: usize) -> Result<Self> {
-        let Limits {
-            maximum,
-            per_lane_mb,
-            reserve_mb,
-        } = match reg.limits {
-            Some(limits) => limits,
-            None => Limits::current()?,
-        };
-        ensure!(
-            maximum > 0 && per_lane_mb > 0,
-            "maximum and lane memory must be positive"
-        );
-        let available_mb = available()?;
-        let mut batch = 0;
-        for file in fs::read_dir(&reg.root)? {
-            let path = file?.path();
-            if path.extension().is_some_and(|s| s == "batch") {
-                let lock = File::options().read(true).write(true).open(&path)?;
-                match lock.try_lock() {
-                    Ok(()) => fs::remove_file(path)?,
-                    Err(std::fs::TryLockError::WouldBlock) => batch += 1,
-                    Err(e) => return Err(e.into()),
-                }
+pub fn with_count(reg: &Registry, managed: usize) -> Result<Capacity> {
+    let Limits {
+        maximum,
+        per_lane_mb,
+        reserve_mb,
+    } = match reg.limits {
+        Some(limits) => limits,
+        None => Limits::current()?,
+    };
+    ensure!(
+        maximum > 0 && per_lane_mb > 0,
+        "maximum and lane memory must be positive"
+    );
+    let available_mb = available()?;
+    let mut batch = 0;
+    for file in fs::read_dir(&reg.root)? {
+        let path = file?.path();
+        if path.extension().is_some_and(|s| s == "batch") {
+            let lock = File::options().read(true).write(true).open(&path)?;
+            match lock.try_lock() {
+                Ok(()) => fs::remove_file(path)?,
+                Err(std::fs::TryLockError::WouldBlock) => batch += 1,
+                Err(e) => return Err(e.into()),
             }
         }
-        let free = maximum
-            .saturating_sub(managed + batch)
-            .min(available_mb.saturating_sub(reserve_mb) / per_lane_mb);
-        Ok(Self {
-            maximum,
-            managed,
-            batch,
-            available_mb,
-            per_lane_mb,
-            reserve_mb,
-            free,
-        })
     }
-    pub fn require(&self) -> Result<()> {
-        ensure!(
-            self.free > 0,
-            "no free simulator capacity ({} managed, {} batch, {} MiB available). Check simgleis status or prune idle lanes",
-            self.managed,
-            self.batch,
-            self.available_mb
-        );
-        Ok(())
-    }
+    let free = maximum
+        .saturating_sub(managed + batch)
+        .min(available_mb.saturating_sub(reserve_mb) / per_lane_mb);
+    Ok(Capacity {
+        maximum,
+        managed,
+        batch,
+        available_mb,
+        per_lane_mb,
+        reserve_mb,
+        free,
+    })
 }
 
 pub struct Batch(Vec<File>);
@@ -152,7 +128,7 @@ impl Batch {
     pub async fn reserve(requested: usize) -> Result<Self> {
         let reg = Registry::open().await?;
         let _guard = reg.guard().await?;
-        let cap = Capacity::read(&reg).await?;
+        let cap = read(&reg).await?;
         cap.require()?;
         let mut slots = Self(Vec::new());
         for _ in 0..requested.min(cap.free) {

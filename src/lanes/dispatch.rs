@@ -1,5 +1,5 @@
 use super::cli::Pool;
-use super::{Action, Owner, Registry, Selector, lifecycle, operations};
+use super::{Action, Owner, OwnerExt, Registry, Selector, lifecycle, operations};
 #[cfg(feature = "dashboard")]
 use crate::dashboard;
 use anyhow::Result;
@@ -15,7 +15,7 @@ pub async fn dispatch(op: Action, sel: Selector, abort: watch::Receiver<bool>) -
         options,
     } = &op
     {
-        let report = super::visual::files(before, after, options)?;
+        let report = visual::files(before, after, options)?;
         println!("{report}");
         return Ok(report["passed"] == true);
     }

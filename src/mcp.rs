@@ -4,7 +4,7 @@ mod guidance;
 
 use crate::{
     actors::Actors,
-    lanes::{Action, Owner, Registry, Selector, dispatch},
+    lanes::{Action, Owner, OwnerExt, Registry, Selector, dispatch},
 };
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Value, json};
@@ -165,7 +165,7 @@ fn parse(params: &Value) -> Result<Action> {
     }
     let value = |key: &str| args[key].as_str().with_context(|| format!("missing {key}"));
     if let Some(lane) = args["lane"].as_str() {
-        ensure!(crate::names::valid_name(lane), "invalid lane");
+        ensure!(protocol::valid_name(lane), "invalid lane");
     }
     let expected = || args["waitFor"].as_str().map(str::to_owned);
     let wait_changed = args["waitChanged"].as_bool().unwrap_or(false);

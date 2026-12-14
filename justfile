@@ -13,7 +13,7 @@ setup:
 
 # Export shared types from the Rust protocol.
 bindings:
-    SIMGLEIS_EXPORT_TYPES=1 cargo test --locked --bin simgleis protocol::bindings
+    SIMGLEIS_EXPORT_TYPES=1 cargo test --locked -p protocol --features dashboard bindings
 
 # Rebuild the checked-in console for cargo install.
 web-build: bindings
@@ -54,8 +54,8 @@ fmt-check:
 
 # Check every Rust target and deny Clippy warnings.
 lint:
-    cargo check --locked --all-targets
-    cargo clippy --locked --all-targets -- -D warnings
+    cargo check --workspace --locked --all-targets
+    cargo clippy --workspace --locked --all-targets -- -D warnings
 
 # Type-check every TypeScript test and simulator double without emitting JS.
 typecheck:
@@ -64,7 +64,7 @@ typecheck:
 
 # Test the Rust core and React UI without a simulator.
 unit: web-test
-    cargo test --locked --bin simgleis
+    cargo test --locked --workspace --lib --bins
 
 # Exercise CLI, SQLite, transport and developer tools without a browser.
 integration:

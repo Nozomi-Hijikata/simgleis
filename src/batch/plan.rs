@@ -1,5 +1,5 @@
-use crate::names::valid_name;
 use anyhow::{Context, Result, ensure};
+use protocol::valid_name;
 use serde::Deserialize;
 use std::{
     collections::HashSet,

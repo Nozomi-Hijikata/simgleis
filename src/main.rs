@@ -9,8 +9,6 @@ mod driver;
 mod guide;
 mod lanes;
 mod mcp;
-mod names;
-mod protocol;
 
 use anyhow::Result;
 use batch::Plan;

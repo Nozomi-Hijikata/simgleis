@@ -1,7 +1,7 @@
 //! Validate a plan as an event DAG. Every arrival at the same barrier is one node.
 use super::plan::{Lane, Step};
-use crate::names::valid_name;
 use anyhow::{Context, Result, ensure};
+use protocol::valid_name;
 use std::{
     collections::{HashMap, HashSet},
     time::Duration,
