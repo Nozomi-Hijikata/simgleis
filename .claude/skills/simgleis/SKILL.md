@@ -9,7 +9,7 @@ For setup and demos, use the simgleis checkout containing Cargo.toml and bun.loc
 
 ## Operate a persistent lane
 
-1. Read docs/lanes.md in the simgleis checkout. Build with `cargo build --release --locked` and expose its target/release and node_modules/.bin directories on PATH. Use a stable, distinct `SIMGLEIS_AGENT` per agent sharing a worktree. Keep the identity consistent across shell calls.
+1. Read docs/lanes.md in the simgleis checkout. Build with `cargo build --release --locked` and expose its target/release directory on PATH. Use a stable, distinct `SIMGLEIS_AGENT` per agent sharing a worktree. Keep the identity consistent across shell calls.
 2. In the target worktree, inspect `simgleis status` before `simgleis up`. Preserve existing user lanes. Use the same `--lane NAME` on every command when targeting a named lane. Never claim a different agent's identity to work around contention.
 3. Install the prebuilt app with `simgleis install APP`, launch with `simgleis launch BUNDLE_ID`, and read `simgleis inspect`. Prefer `simgleis tap-id ID` for a unique enabled element. Verify the effect with `simgleis wait ID` and `simgleis screenshot`. Save the printed artifact path.
 4. Leave persistent lanes available for follow-ups unless disposal was requested. Release temporary devices created for a one-off check. Returning a device with `release --pool` erases its data. Avoid global prune or drain for a single-lane task.
@@ -18,7 +18,7 @@ For setup and demos, use the simgleis checkout containing Cargo.toml and bun.loc
 ## Choose the smallest useful check
 
 - **Plan review or Linux:** Run `bun run simgleis check PLAN` or `cargo run --locked -- check PLAN`. Run `cargo test --locked` for runner changes. Label these as offline checks. They cannot establish native input delivery.
-- **First live run:** Confirm native arm64 macOS, full Xcode, an available iOS runtime, Rust 1.90+, Bun, Node.js 22 or 24, and jq 1.6+. Run `bun install --frozen-lockfile` when the local tools are missing. Use `bun run demo` to build and run the fixture. Use `bun run demo --prepare-only` if only a build is requested.
+- **First live run:** Confirm native arm64 macOS, full Xcode, an available iOS runtime, Rust 1.90+, Bun and jq 1.6+. Run `bun install --frozen-lockfile` when the local tools are missing. Use `bun run demo` to build and run the fixture. Use `bun run demo --prepare-only` if only a build is requested.
 - **Reproduction:** Use `bun run demo --jobs 1` as a baseline or `bun run demo --stress` for 30 buyer and 35 seller taps. For an existing plan, use `bun run simgleis run PLAN --jobs 2 --output runs`. Preserve the exit code and exact run directory from this invocation.
 
 ## Prepare a custom scenario
@@ -40,6 +40,6 @@ Omit the flag for serial runs. Inspect each relevant PNG visually. For the demo,
 ## Recover narrowly
 
 - Exit 2 indicates a usage, preflight or coordinator problem. Check the CLI message and docs/validation.md before changing the plan.
-- For exit 1, inspect the failing lane's error, helper.log and cleanupError separately. Confirm the expected target before a new run.
+- For exit 1, inspect the failing lane's error and cleanupError separately. Confirm the expected target before a new run.
 - On exit 130 or a crash, inspect the exact run directory. If cleanup is pending, retry with `bun run simgleis cleanup RUN_DIR` only for that trusted, inactive run. Leave mismatched ownership or missing UDIDs for manual review. Never shut down all devices, delete by prefix, or target the generic booted selector.
 - Keep the original report and distinguish later recovery from the initial result. Redact secrets and personal data from shared output.

@@ -8,12 +8,11 @@
 
 Run several agents on the same Mac, give each Git worktree its own device, and watch them side by side in your browser.
 
-For Live, use [Apple Silicon with Xcode and Node.js 22 or 24](#install). For snapshots only, skip the Bun command and run `simgleis dashboard --view-only`.
+For Live, use [Apple Silicon with full Xcode](#install). For snapshots only, run `simgleis dashboard --view-only`.
 
 ```sh
 cargo install --locked --git https://github.com/Nozomi-Hijikata/simgleis.git --branch main simgleis
-bun add --global serve-sim@0.1.50
-export PATH="$HOME/.cargo/bin:$HOME/.bun/bin:$PATH"
+export PATH="$HOME/.cargo/bin:$PATH"
 simgleis up
 simgleis dashboard
 ```
@@ -45,18 +44,11 @@ Two agents working on checkout and inventory can both have a booted iPhone. A co
 
 ## Install
 
-The default driver uses serve-sim. The experimental [native driver](docs/native-driver.md) loads a Swift library in process on Apple Silicon for upright iPhone simulators. An isolated IPC mode is also available.
+The [Rust driver](docs/native-driver.md) ships inside the CLI. Live video, input and accessibility on Apple Silicon use Xcode directly. Use an upright, single-display iPhone simulator.
 
 Use a Mac with full Xcode selected, an installed iOS Simulator runtime and Rust 1.90 or newer. Open Xcode once to install its components. Check `xcrun simctl list runtimes` before starting a lane.
 
-The Cargo command above installs the CLI and embedded dashboard. For an agent that only uses the CLI, add `--no-default-features` to the install command. This excludes the dashboard server and web assets. Reinstall with the default features and `--force` to restore them. For live video, taps, accessibility queries and waits, install Node.js 22 or 24 and the pinned input helper on Apple Silicon.
-
-```sh
-bun add --global serve-sim@0.1.50
-export PATH="$HOME/.cargo/bin:$HOME/.bun/bin:$PATH"
-simgleis --version
-serve-sim --version
-```
+The Cargo command above installs the CLI and embedded dashboard. For an agent that only uses the CLI, add `--no-default-features` to the install command. This excludes the dashboard server and web assets. Reinstall with the default features and `--force` to restore them.
 
 ### Update
 
@@ -69,7 +61,7 @@ Stop older dashboards and agents before upgrading. If your installed version sup
 
 ## Try two simulators
 
-The [demo](scripts/demo.sh) builds and signs a [UIKit fixture](fixture/LaneFixture.swift) for an installed iOS 16+ runtime. It needs Bash 3.2+, jq 1.6+ (`brew install jq`) and Bun 1.3+ for the interactive workflow. The checkout uses its local copy of serve-sim.
+The [demo](scripts/demo.sh) builds and signs a [UIKit fixture](fixture/LaneFixture.swift) for an installed iOS 16+ runtime. It needs Bash 3.2+, jq 1.6+ (`brew install jq`) and Bun 1.3+ for the interactive workflow. You can also run `bash scripts/demo.sh --interactive` directly.
 
 ```sh
 git clone https://github.com/Nozomi-Hijikata/simgleis.git
@@ -119,7 +111,7 @@ Run the buyer flow from the checkout. The fixture build also generates `build/de
 
 ```sh
 bun run demo --prepare-only
-export PATH="$PWD/target/release:$PWD/node_modules/.bin:$PATH"
+export PATH="$PWD/target/release:$PATH"
 simgleis up
 simgleis install build/LaneFixture.app
 simgleis launch dev.simgleis.LaneFixture -- --scenario buyer
@@ -161,7 +153,7 @@ bun run demo --jobs 1  # sequential baseline
 bun run demo --stress  # verify 30 buyer and 35 seller taps
 ```
 
-Check the printed run directory for `report.json`, `buyer/cart.png`, `seller/inventory.png` and each lane's `helper.log`. After an interruption, run `simgleis cleanup runs/<run-id>` with the recorded UUID. See the [batch CLI reference](docs/cli.md) and [troubleshooting guide](docs/validation.md).
+Check the printed run directory for `report.json`, `buyer/cart.png` and `seller/inventory.png`. After an interruption, run `simgleis cleanup runs/<run-id>` with the recorded UUID. See the [batch CLI reference](docs/cli.md) and [troubleshooting guide](docs/validation.md).
 
 ## Connectors
 
@@ -197,7 +189,7 @@ bash .claude/skills/simgleis/scripts/report.sh "$REPORT" --require-overlap
 
 ## How it works
 
-The Rust CLI uses `xcrun simctl` for device lifecycle and PNG capture. A per-lane lock serializes input. By default, the first live video, input or accessibility request starts a local serve-sim helper. Live forwards JPEG frames and drops outdated ones while the browser decodes. Snapshot mode skips unchanged PNGs. See [architecture and recovery](docs/architecture.md).
+The Rust CLI uses `xcrun simctl` for device lifecycle and PNG capture. A per-lane lock serializes input. The daemon opens a Rust driver session on demand for each active lease. Live forwards JPEG frames and drops outdated ones while the browser decodes. Snapshot mode skips unchanged PNGs. See [architecture and recovery](docs/architecture.md).
 
 **Experimental.** Linux tests use simulator doubles. Verify UIKit input, performance and desktop focus on your Mac and Xcode version.
 
@@ -217,10 +209,10 @@ Run `just unit`, `just integration` or `just e2e` to select a layer. Use `just c
 
 The embedded React console includes [third-party notices](crates/dashboard/src/dist/licenses.md) and the [Tailwind CSS license](crates/dashboard/src/tailwind.LICENSE). The running dashboard serves these at `/licenses`.
 
-The original simgleis code is [MIT licensed](LICENSE). The repository contains dependency manifests and lockfiles. Users install the tools below separately. Their licenses still apply. Review the [Xcode and Apple SDKs Agreement](https://www.apple.com/legal/sla/docs/xcode.pdf) for your use of Apple software. The input helper in serve-sim 0.1.50 loads private Apple frameworks. The view-only dashboard uses simctl directly.
+The original simgleis code is [MIT licensed](LICENSE). The repository contains dependency manifests and lockfiles. Users install the tools below separately. Their licenses still apply. Review the [Xcode and Apple SDKs Agreement](https://www.apple.com/legal/sla/docs/xcode.pdf) for your use of Apple software. The native driver loads private Apple frameworks. See its [source acknowledgements](docs/native-driver.md#acknowledgements). The view-only dashboard uses simctl directly.
 
 | Tool | Use | License |
 | --- | --- | --- |
 | Xcode and simctl | Device lifecycle, app installation, launch and screenshots | Apple terms |
-| [serve-sim](https://github.com/EvanBacon/serve-sim) | Live video, taps and accessibility on Apple Silicon | [Apache-2.0](https://github.com/EvanBacon/serve-sim/blob/main/LICENSE) |
+| [serve-sim](https://github.com/EvanBacon/serve-sim) | Optional compatibility driver | [Apache-2.0](https://github.com/EvanBacon/serve-sim/blob/main/LICENSE) |
 | [simslim](https://github.com/MobAI-App/simslim) | Optional, only for plans with a slim profile | [MIT](https://github.com/MobAI-App/simslim/blob/main/LICENSE) |

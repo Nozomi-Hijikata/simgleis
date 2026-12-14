@@ -22,7 +22,7 @@ Expect four JSON lines in order. The first includes instructions and capabilitie
 
 ## Configure one client
 
-Run `command -v simgleis` in the app worktree. Substitute that absolute path if a GUI cannot find the executable. Ensure its environment also finds `node` and `serve-sim` for live control. Use the same worktree, OS account, `SIMGLEIS_HOME` if set, and agent name as the shell that prepared the lane. Use a separate agent name for each independent worker.
+Run `command -v simgleis` in the app worktree. Substitute that absolute path if a GUI cannot find the executable. On Apple Silicon the [Rust driver](native-driver.md) is built in. Use the same worktree, OS account, `SIMGLEIS_HOME` if set, and agent name as the shell that prepared the lane. Use a separate agent name for each independent worker.
 
 ### Codex
 

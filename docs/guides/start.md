@@ -1,6 +1,6 @@
 # First lane
 
-Run `simgleis guide` offline to list topics. For live control use an Apple Silicon Mac with full Xcode, an installed iOS Simulator runtime, Node.js 22 or 24 and serve-sim 0.1.50 on PATH. Run `xcrun simctl list runtimes` and `serve-sim --version` before allocating a device.
+Run `simgleis guide` offline to list topics. For live control use an Apple Silicon Mac with full Xcode and an installed iOS Simulator runtime for a single-display iPhone in portrait. Run `xcrun simctl list runtimes` before allocating a device.
 
 ## Start from your app worktree
 

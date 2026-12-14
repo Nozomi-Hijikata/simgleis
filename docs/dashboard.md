@@ -48,7 +48,7 @@ Use the JSON-RPC 2.0 envelope with one request per text frame and increasing pos
 {"jsonrpc":"2.0","id":1,"result":{"dispatchMs":52.4}}
 ```
 
-Use normalized coordinates in [0, 1]. Set `raw` for native portrait coordinates on live frames. Snapshot taps use orientation mapping. `input.swipe` accepts `lane`, `lease`, `raw`, `from` and `to` with point pairs. `input.type` accepts `lane`, `lease` and `text` with 1–1024 printable ASCII characters. The supervisor reuses the tap connection. Swipes and typing invoke serve-sim gesture and type commands against the active helper. Text travels through stdin.
+Use normalized coordinates in [0, 1]. Set `raw` for native portrait coordinates on live frames. The Rust driver supports upright portrait input. `input.swipe` accepts `lane`, `lease`, `raw`, `from` and `to` with point pairs. `input.type` accepts `lane`, `lease` and `text` with 1–1024 printable ASCII characters. The Rust driver reuses the HID client for taps, swipes and typing. Text is sent as key events.
 
 The server accepts up to 16 concurrent operations per tab and one in-flight operation per lane. Match replies by ID. A busy lane returns `-32002`. View-only input returns `-32001`. Device errors use `-32000`. An invalid ID or envelope returns `-32600`. The client reserves a separate heartbeat slot and sends `session.ping` every 15 seconds and reconnects with capped backoff. A disconnect or missed input acknowledgement leaves the outcome uncertain. Inspect the device before retrying. The client never automatically retries input. A user may confirm a new tap or swipe from an acknowledged entry in the current Detail session.
 

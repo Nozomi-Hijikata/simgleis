@@ -6,7 +6,7 @@ Build a single Rust CLI with Cargo. Use Tokio for asynchronous child processes, 
 
 ## Cargo workspace
 
-The CLI package and installed binary are both named `simgleis`. All libraries are private workspace members. The CLI routes commands to batch, MCP, daemon and interactive handlers. The daemon owns the socket protocol shared by CLI and MCP. The runtime owns lane actors and never imports those front ends. The driver crate contains the device contract, AX processing and frame notifications. Runtime supervision and batch startup still use concrete serve-sim handles.
+The CLI package and installed binary are both named `simgleis`. All libraries are private workspace members. The CLI routes commands to batch, MCP, daemon and interactive handlers. The daemon owns the socket protocol shared by CLI and MCP. The runtime owns lane actors and never imports those front ends. The driver crate contains the device contract, AX processing and frame notifications. Runtime and batch use the same backend selection.
 
 Run `cargo test --workspace --locked` for all members, `cargo test -p driver --locked` for the device contract or `cargo build -p simgleis --no-default-features --locked` for the CLI without the console. Install a checkout with `cargo install --path crates/cli --locked`.
 
@@ -19,6 +19,7 @@ Run `cargo test --workspace --locked` for all members, `cargo test -p driver --l
 | [mcp](../crates/mcp/src/lib.rs) | Validate JSON-RPC tools, correlate concurrent requests and map typed actions to results. |
 | [batch](../crates/batch/) | Validate plans, schedule disposable workers and recover interrupted runs from journals. |
 | [lanes](../crates/runtime/src/lanes/) | Own persistent devices and leases. The CLI schema and dispatch, lifecycle transitions, device operations, SQLx storage, metrics, snapshots and helper supervision each have their own module. |
+| [native](../crates/native/) | Drive HID, accessibility and live capture in Rust on Apple Silicon. |
 | [driver](../crates/driver/) and [serve-sim](../crates/serve-sim/) | Manage external processes, serve-sim helpers, accessibility targeting and input transport. |
 | [protocol](../crates/protocol/src/lib.rs) | Define dashboard requests, input commands and catalog types shared with TypeScript. |
 | [dashboard](../crates/dashboard/src/) | Serve the console, route API calls and relay video. |
@@ -30,7 +31,7 @@ Run `cargo test --workspace --locked` for all members, `cargo test -p driver --l
 
 CLI and MCP share typed Rust actions. MCP caches its worktree identity and schemas per process. Discovery works offline. On macOS the runtime checks the Unix peer UID and accepts one versioned, length-prefixed JSON request per connection (8 MiB limit). A startup lock coordinates clients and a lifetime lock protects socket replacement. Only connection setup retries. Linux simulator doubles use a loopback listener with two random proofs in the private registry.
 
-One runtime owns a SQLx pool and per-lane FIFO workers. Workers retire when their callers finish. The dashboard joins the same FIFO as CLI and MCP commands for lane operations. A standalone wait reserves one turn per probe. Screenshot reads take a short turn to check the lane, then revalidate after capture. Video only needs a turn at startup. Independent processes coordinate through device locks. Each active helper keeps its input channel in a supervisor task. Direct clients can attach to the same endpoint or start a separate supervisor when needed.
+One runtime owns a SQLx pool and per-lane FIFO workers. Workers retire when their callers finish. The dashboard joins the same FIFO as CLI and MCP commands for lane operations. A standalone wait reserves one turn per probe. Screenshot reads take a short turn to check the lane, then revalidate after capture. Video only needs a turn at startup. Independent processes coordinate through device locks. The daemon retains native driver sessions across client requests. The optional serve-sim backend keeps each helper's input channel in a supervisor task.
 
 Overlapping device inventories share one lookup. Adjacent overlapping MCP observations of the same lane can share one response. Any intervening command on that lane breaks sharing. Completed reads expire immediately. A verified tap uses the matching accessibility tree for its response and graph. The graph reuses the response fingerprint for the destination and for both endpoints of an unchanged transition. A later input always resolves its target against a fresh observation.
 
@@ -79,7 +80,7 @@ Optional signals, waits and barriers create a dependency graph. Each barrier is 
 | Plan loader | Decode and validate the complete plan, resolve paths and check tool capabilities before allocating devices. |
 | Run coordinator | Allocate a unique run ID, acquire an exclusive run lock, schedule workers and aggregate results in plan order. |
 | Device driver | Wrap `xcrun simctl` for create, boot, readiness, install, launch, capture, shutdown and deletion. |
-| Input driver | Start or attach to the lane's local helper, verify its target, send taps and read accessibility snapshots. |
+| Input driver | Open a session for the lane's exact UDID, dispatch input and read accessibility snapshots. |
 | Process runner | Pass argument arrays without a shell, drain both pipes concurrently, enforce deadlines and reap owned children. |
 | Run store | Persist ownership records, step outcomes, artifacts and the final report using atomic file replacement. |
 
@@ -94,6 +95,10 @@ The integration tests replace executables on PATH, exercising the same argument 
 5. On success, failure or cancellation, stop owned helper processes, shut down and delete the recorded device, and record the cleanup outcome. Release the worker slot after cleanup. Keep screenshots and logs.
 
 ### Input routing
+
+The [native driver](native-driver.md) opens the booted device by UDID. Its worker serializes control operations and keeps the device lock through late completions. An independent encoder shares the latest frame among readers. Each AX operation uses its own delegate token to route requests across concurrent devices.
+
+### Optional serve-sim transport
 
 Use the [serve-sim CLI](https://github.com/EvanBacon/serve-sim#readme). Each worker starts a foreground helper with `--no-preview --quiet` and a candidate port. Its single-device readiness JSON must contain the expected UDID and a valid port. The worker uses the reported port on loopback. For helpers with WebSocket support, Rust sends a fresh HTTP GET to `/helper/<UDID>/ax` and reuses the connection within the helper lifetime. The driver normalizes the native tree to the serve-sim CLI schema, retaining the original paths, up to 500 elements and an 8 MiB response limit. A stale connection can be replaced once for a read. Older helpers use `serve-sim ax` with `--url` and `-d`. Capture the actual endpoint, verify the target and pass the UDID explicitly on every input and query. Clear inherited remote endpoint overrides. Reject ambiguous discovery or a mismatched device. Never kill an unrelated helper or send global keyboard or mouse events.
 
@@ -119,7 +124,7 @@ Before distributing a release, review the locked Rust dependency graph and appli
 
 ## Accessibility waits
 
-After a missed AX check, [the video driver](../crates/serve-sim/src/video.rs) subscribes to the helper's local MJPEG stream when available. Within one daemon, waits and dashboard viewers for the same helper and lease share the upstream connection. Separate processes may open separate connections. The last reader leaving cancels the stream. No frames are written to disk.
+The native driver only watches frames from an already running Live feed. After a missed AX check, [the optional serve-sim driver](../crates/serve-sim/src/video.rs) subscribes to the helper's local MJPEG stream when available. Within one daemon, waits and dashboard viewers for the same helper and lease share the upstream connection. Separate processes may open separate connections. The last reader leaving cancels the stream. No frames are written to disk.
 
 The initial frame and subsequent byte changes advance a sequence number. Identical heartbeats keep the dashboard alive without triggering extra AX reads. A wait coalesces frame bursts for a minimum interval of 50 ms after a miss. Standalone waits and change verification retry after 120 ms at most, identifier waits after 250 ms, plus the time needed for each probe. A stream failure leaves the timer active for the rest of that wait. Only AX samples count toward the 400 ms stability window.
 

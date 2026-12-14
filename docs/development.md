@@ -10,7 +10,7 @@ just --list
 
 The root `bunfig.toml` sets a seven-day minimum release age (604800 seconds) for new dependency resolutions. Keep using `bun install --frozen-lockfile` to reproduce the checked-in graph.
 
-Bun executes the TypeScript tests and Linux benchmark helper directly. Install Node.js 22 or 24 for the native serve-sim helper on macOS. Setup adds rustfmt and Clippy to the active Rust toolchain, installs locked Bun dependencies and registers hooks in this checkout. Linux contributors can install the same tools from their upstream releases. No Xcode installation is needed to run the local checks.
+Bun executes the TypeScript tests and Linux benchmark helper directly. The [Rust driver](native-driver.md) builds with Cargo on Apple Silicon. Setup adds rustfmt and Clippy to the active Rust toolchain, installs locked Bun dependencies and registers hooks in this checkout. Linux contributors can install the same tools from their upstream releases. No Xcode installation is needed to run the local checks.
 
 | Recipe | Behavior |
 | --- | --- |
