@@ -49,7 +49,23 @@ try {
   }
   const images = page.locator(".tile img");
   await images.nth(7).waitFor();
+  await page.waitForFunction(
+    () =>
+      document.querySelectorAll(".tile time").length === 8 &&
+      [...document.querySelectorAll(".tile time")].every(
+        (t) => t.textContent === "Live",
+      ),
+  );
+  assert.equal(await page.getAttribute("#live", "aria-pressed"), "true");
+  assert.equal(await page.locator("#rate").count(), 0);
+  await page.click("#live");
+  assert.equal(await page.inputValue("#rate"), "3000");
   await page.selectOption("#rate", "0");
+  await page.waitForFunction(() =>
+    [...document.querySelectorAll(".tile time")].every(
+      (t) => t.textContent && t.textContent !== "Live",
+    ),
+  );
   const original = await images.first().getAttribute("src");
   await Promise.all([
     page.waitForResponse((r) => r.status() === 204),
@@ -222,10 +238,10 @@ try {
   assert.equal(await page.locator(".tile input:checked").count(), 0);
   await page.keyboard.press("Escape");
   await page.keyboard.press("l");
-  assert.equal(await page.inputValue("#rate"), "-1");
+  assert.equal(await page.getAttribute("#live", "aria-pressed"), "true");
   await page.keyboard.press("l");
   assert.equal(await page.inputValue("#rate"), "0");
-  await page.selectOption("#rate", "-1");
+  await page.click("#live");
   await page.waitForFunction(
     () =>
       document.querySelectorAll(".tile time").length === 8 &&
@@ -327,7 +343,8 @@ try {
   await page.waitForSelector("#screen");
   assert.equal(await page.getAttribute("#live", "aria-pressed"), "false");
   await page.click("#grid");
-  await page.selectOption("#rate", "-1");
+  assert.equal(await page.inputValue("#rate"), "0");
+  await page.click("#live");
   await images.nth(7).waitFor();
   for (const i of [0, 1]) await page.locator(".tile input").nth(i).check();
   await page.click("#gridTap");

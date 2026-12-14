@@ -25,7 +25,6 @@ export function useDetailKeys(
         else back();
       } else if (e.key === "ArrowRight") move(1);
       else if (e.key === "ArrowLeft") move(-1);
-      else if (e.key === "l") document.getElementById("live")?.click();
       else if (e.key === "t") document.getElementById("tap")?.click();
       else if (e.key === "T") document.getElementById("repeat")?.click();
     };

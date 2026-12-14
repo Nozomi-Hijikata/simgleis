@@ -56,7 +56,7 @@ test("preserve rejected input and any newer draft when a reply arrives", async (
       lanes={[lane]}
       open={vi.fn()}
       refresh={0}
-      initialLive={false}
+      live={false}
       viewOnly={false}
       online
       busy={false}

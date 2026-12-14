@@ -95,26 +95,16 @@ try {
   }
   const start = performance.now();
   await page.goto(readFileSync("server.log", "utf8").trim());
-  if (count === 1) await page.click("#grid");
+  if (count === 1) {
+    await page.waitForSelector("#screen");
+    assert.equal(await page.getAttribute("#live", "aria-pressed"), "true");
+    await page.click("#grid");
+  }
   await page
-    .locator(".tile img")
+    .locator(".tile")
     .nth(count - 1)
     .waitFor();
   const startupMs = performance.now() - start;
-  await page.selectOption("#rate", "0");
-  await page.waitForTimeout(500);
-  const idleStart = switches();
-  await page.waitForTimeout(1000);
-  const idleEnd = switches();
-  const idle = {
-    ...metrics(),
-    voluntarySwitches:
-      idleStart === null || idleEnd === null || idleEnd < idleStart
-        ? null
-        : idleEnd - idleStart,
-  };
-  const live = performance.now();
-  await page.selectOption("#rate", "-1");
   const ready = () =>
     page.waitForFunction(
       (count) =>
@@ -128,9 +118,9 @@ try {
     .filter({ hasText: "Live" })
     .first()
     .waitFor();
-  const firstFrameMs = performance.now() - live;
+  const firstFrameMs = performance.now() - start;
   await ready();
-  const allFramesMs = performance.now() - live;
+  const allFramesMs = performance.now() - start;
   const initial = opened;
   const streamStart = await sample();
   const at = performance.now(),
@@ -222,6 +212,19 @@ try {
   unlinkSync("disconnect");
   await ready();
   const recoveryMs = performance.now() - recoveryStart;
+  await page.click("#live");
+  await page.selectOption("#rate", "0");
+  await page.waitForTimeout(2000);
+  const idleStart = switches();
+  await page.waitForTimeout(1000);
+  const idleEnd = switches();
+  const idle = {
+    ...metrics(),
+    voluntarySwitches:
+      idleStart === null || idleEnd === null || idleEnd < idleStart
+        ? null
+        : idleEnd - idleStart,
+  };
   const report = {
     backend: "mock",
     revision: process.env.BENCH_REVISION,
