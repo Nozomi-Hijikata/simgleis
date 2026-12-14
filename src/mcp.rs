@@ -58,7 +58,7 @@ fn build_tools() -> Vec<Value> {
         (
             "observe",
             "Return a compact list of enabled, on-screen elements.",
-            json!({}),
+            json!({"ifState":{"type":"string","pattern":"^[0-9a-f]{16}$","description":"Pass a previous state to receive only state and unchanged=true on a match."}}),
             vec![],
         ),
         (
@@ -204,10 +204,21 @@ fn parse(params: &Value) -> Result<Action> {
             private: false,
         },
         "resume" => Action::Resume,
-        "observe" => Action::Observe {
-            since: None,
-            compact: true,
-        },
+        "observe" => {
+            if let Some(state) = args["ifState"].as_str() {
+                ensure!(
+                    state.len() == 16
+                        && state
+                            .bytes()
+                            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)),
+                    "invalid ifState"
+                );
+            }
+            Action::Observe {
+                since: None,
+                compact: true,
+            }
+        }
         "tap_id" => Action::TapId {
             identifier: value("id")?.into(),
             wait_for: expected(),
@@ -370,14 +381,33 @@ impl Session {
     }
 }
 
-fn tool_reply(id: Value, version: &str, input: bool, out: Result<String>) -> Value {
+fn tool_reply(
+    id: Value,
+    version: &str,
+    input: bool,
+    out: Result<String>,
+    if_state: Option<&str>,
+) -> Value {
     let failed = out.is_err();
-    let text = out.unwrap_or_else(|e| crate::failure(&e, input).to_string());
-    let mut result = json!({"isError":failed,"content":[{"type":"text","text":text}]});
-    if matches!(version, "2025-06-18" | VERSION)
-        && let Ok(object @ Value::Object(_)) = serde_json::from_str(&text)
+    let mut text = out.unwrap_or_else(|e| crate::failure(&e, input).to_string());
+    let structured = matches!(version, "2025-06-18" | VERSION);
+    let mut object = None;
+    if (structured || if_state.is_some())
+        && let Ok(mut value @ Value::Object(_)) = serde_json::from_str(&text)
     {
-        result["structuredContent"] = object;
+        // Shape each reply after coalescing. Other callers may need the full list.
+        if !failed
+            && let Some(state) = if_state
+            && value["state"] == state
+        {
+            value = json!({"state":state,"unchanged":true});
+            text = value.to_string();
+        }
+        object = Some(value);
+    }
+    let mut result = json!({"isError":failed,"content":[{"type":"text","text":text}]});
+    if structured && let Some(value) = object {
+        result["structuredContent"] = value;
     }
     json!({"jsonrpc":"2.0","id":id,"result":result})
 }
@@ -505,6 +535,7 @@ pub async fn serve(sel: Selector, mut abort: watch::Receiver<bool>) -> Result<()
                 None => call.await,
             }
         });
+        let if_state = p["arguments"]["ifState"].as_str().map(str::to_owned);
         let protocol = version.unwrap();
         pending.insert(id.clone(), tx);
         tasks.spawn_local(async move {
@@ -512,7 +543,7 @@ pub async fn serve(sel: Selector, mut abort: watch::Receiver<bool>) -> Result<()
                 Ok(response) => response.await,
                 Err(e) => Err(e),
             };
-            let body = tool_reply(id.clone(), protocol, input, out);
+            let body = tool_reply(id.clone(), protocol, input, out, if_state.as_deref());
             (id, body)
         });
     }
