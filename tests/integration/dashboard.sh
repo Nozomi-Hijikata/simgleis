@@ -12,7 +12,7 @@ api() {
 }
 
 view_only_dashboard() {
-    rm serve-sim
+    export MODE=no_driver
     a=$(sg up --lane buyer)
     b=$(sg up --lane seller)
     MODE=inventory "$binary" dashboard --view-only >server.log &
@@ -60,7 +60,7 @@ dashboard() {
     api inspect 200 tree "$lane"; grep -q buyer.open tree
     api tap 200 sent "$lane"
     api inspect 200 tree "$lane"; grep -q buyer.cart tree
-    [[ $(grep -c '^helper ' events) == 1 ]] || fail_assertion
+    [[ $(grep -c '^open ' events) == 2 ]] || fail_assertion
     sg up --private
     api screen 409 stale "$lane"
     sg release --pool; sg up --share

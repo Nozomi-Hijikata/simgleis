@@ -11,8 +11,7 @@ fn rect(node: &Value) -> Result<[f64; 4]> {
     ])
 }
 
-// Match the public serve-sim ax output. Keep original child indices even
-// when a full-screen container is absent from the flattened result.
+// Preserve child indices when flattening skips a full-screen container.
 pub fn normalize(roots: Vec<Value>) -> Result<Value> {
     normalize_ref(&roots)
 }

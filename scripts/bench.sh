@@ -15,12 +15,16 @@ device_pattern='^([1-9]|1[0-6])$'
 echo "Linux benchmark using simulator doubles. Timings include simulated input." >&2
 # shellcheck source=scripts/demo.sh
 source scripts/demo.sh
-build_cli
+if [[ ${SIMGLEIS_PROFILE_BENCH:-0} == 1 ]]; then
+    build_cli
+else
+    cargo build --release --locked --features simgleis/test-driver --target-dir "$root/target"
+fi
 mkdir -p "$build"
 # shellcheck source=tests/support/sandbox.sh
 source tests/support/sandbox.sh "$bin"
 start_case
-export TEST_LIVE="$repo/tests/support/transport.ts" TEST_BENCH=1 SIMGLEIS_STATS=0 SIMGLEIS_MAX_LANES="$devices"
+export TEST_BENCH=1 SIMGLEIS_STATS=0 SIMGLEIS_MAX_LANES="$devices"
 runtime=mock device=mock
 suffix=$(uuidgen | cut -c1-10)
 export BENCH_REPORT="$build/bench-$suffix"

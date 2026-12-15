@@ -17,7 +17,7 @@ parallel() {
 }
 
 bounded_screenshot_only() {
-    rm serve-sim
+    export MODE=no_driver
     save_plan '.lanes+=[{name:"third"}] | .lanes[].steps=[{screenshot:"test"}]'
     sg run plan.json -j 1
     bash "$checker" runs/*/report.json
@@ -86,7 +86,7 @@ cancel() {
 }
 
 synchronized() {
-    rm serve-sim
+    export MODE=no_driver
     save_plan '.lanes[0].steps=[{"await":"ready"},{"screenshot":"buyer"},{"signal":"done"},{"barrier":"end"}]
         | .lanes[1].steps=[{"screenshot":"seller"},{"signal":"ready"},{"await":"done"},{"barrier":"end"}]
         | .lanes=[{"name":"extra","steps":[{"screenshot":"later"}]}]+.lanes'

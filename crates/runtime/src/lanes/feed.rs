@@ -1,5 +1,5 @@
 //! One in-flight AX sample per lease. No completed sample is used for new reads.
-use super::{Entry, Owner, Registry, agent, warm};
+use super::{Entry, Owner, Registry, agent};
 use anyhow::Result;
 use driver::{DeviceDriver, video::Changes};
 use serde_json::Value;
@@ -72,7 +72,7 @@ impl Feed {
                 let _turn = reg.actors.enter(name).await?;
                 let (e, _lock) = agent::owned(reg, owner, name, lease).await?;
                 let id = e.ready_id().await?;
-                let mut h = warm::connect(reg, &e, id).await?;
+                let mut h = reg.native.connect(reg, &e, id).await?;
                 let frames = self.frames.get_or_init(|| h.changes()).clone();
                 let tree = Arc::new(agent::tree(&mut h).await?);
                 Ok(Sample { tree, frames })

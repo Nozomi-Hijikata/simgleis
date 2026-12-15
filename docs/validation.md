@@ -12,7 +12,7 @@ Run [the portable suites](development.md#test-pyramid) with `just check-all`. Us
 | --- | --- |
 | Cannot find simctl or the SDK | Check `xcode-select -p` and `xcrun --sdk iphonesimulator --show-sdk-path`. Select a complete Xcode installation. |
 | No matching simulator | Inspect `xcrun simctl list runtimes` and `xcrun simctl list devicetypes`. Install an iOS runtime or override the IDs. |
-| Driver startup failed | Check native arm64 execution, the selected Xcode, the device type and `simgleis daemon logs`. For optional serve-sim, check Node and `helper.log`. |
+| Driver startup failed | Check native arm64 execution, the selected Xcode, the device type and `simgleis daemon logs`. |
 | First wait times out | Verify that the app launched and its accessibility identifier is present. Try the sequential baseline and another installed runtime. |
 | Wait after a tap fails | An acknowledged tap may have had no effect. Compare headless operation with Simulator.app already open in the background. |
 | Cleanup failed | Retry `simgleis cleanup` with the full run directory. Inspect the journal and `xcrun simctl list devices` manually if the recorded identity is incomplete. |
@@ -25,16 +25,16 @@ Run `bun run demo --interactive` with two free slots. Open the printed URL, capt
 
 The [UIKit fixture](../fixture/LaneFixture.swift) displays the role and a counter. Its accessibility ID changes after each tap. The stress demo asserts every intermediate count. Keep another application in focus while testing and note any focus changes.
 
-For the optional serve-sim driver, run the following experiment directly with the external tools. Record macOS, Xcode, runtime, device type, serve-sim version and helper mode.
+Record the macOS, Xcode and runtime versions and the device type.
 
 1. Create two disposable devices of the same type. Leave an unrelated simulator running. Install the fixture on both test devices and launch distinct scenarios.
-2. Start helpers as described in the [input driver design](architecture.md). Check that each target returns its own identifier. Keep a text editor in the foreground and record focus changes.
+2. Run `simgleis inspect --lane NAME` for each lane and check that it returns its own identifier. Keep a text editor in the foreground and record focus changes.
 3. Tap only the buyer ten times. Require counters of 10 and 0. Tap only the seller five times. Require 10 and 5. Check both identifiers and screenshots after each phase.
 4. Start two concurrent loops with 20 buyer taps and 30 seller taps. Record monotonic start and end times to prove overlap. Require final counts of 30 and 35, no editor input or focus change, and no change to the unrelated device.
-5. Stop one helper during a query. Require a bounded failure for that lane and continued progress on the other. Verify that an ambiguous target fails without a fallback tap.
-6. Repeat with Simulator.app open in the background and with no UI host attached. Record each configuration independently. Clean up only the test devices and owned helpers.
+5. Shut down one disposable simulator during a query. Require a bounded failure for that lane and continued progress on the other. Verify that an ambiguous target fails without a fallback tap.
+6. Repeat with Simulator.app open in the background and with no UI host attached. Record each configuration independently. Clean up only the test devices.
 
-A zero exit code alone cannot establish that input reached the app. [Upstream issue #153](https://github.com/EvanBacon/serve-sim/issues/153) describes a headless case worth testing. If a configuration drops input, exclude it from the supported matrix until the fixture passes.
+A zero exit code alone cannot establish that input reached the app. If a configuration drops input, exclude it from the supported matrix until the fixture passes.
 
 ## Runner acceptance criteria
 

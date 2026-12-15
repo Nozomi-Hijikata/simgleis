@@ -1,5 +1,5 @@
-//! One authenticated video subscription per visible lane. Neither the
-//! dashboard token nor the helper endpoint is exposed in the stream URL.
+//! One authenticated video subscription per visible lane. The stream
+//! URL never includes the dashboard token.
 use super::*;
 use anyhow::{Context, ensure};
 use axum::{
@@ -90,7 +90,7 @@ async fn subscribe(app: &App, socket: &mut WebSocket, lane: Option<String>) -> R
 }
 
 // Only connected subscribers retain a slot. Concurrent opens for one lease
-// share startup without serializing unrelated devices behind the helper.
+// share startup without serializing unrelated devices behind driver startup.
 type Slot = tokio::sync::OnceCell<Feed>;
 type Slots = std::collections::HashMap<(String, String), std::sync::Weak<Slot>>;
 

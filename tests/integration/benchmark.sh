@@ -2,7 +2,6 @@
 # shellcheck source=tests/support/sandbox.sh
 source "$(dirname "$0")/../support/sandbox.sh"
 start_case
-export TEST_LIVE="$repo/tests/support/transport.ts"
 export TEST_BENCH=1
 names=(buyer-fixture seller-fixture)
 for lane in "${names[@]}"; do

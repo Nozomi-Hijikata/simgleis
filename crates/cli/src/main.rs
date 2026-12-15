@@ -34,8 +34,6 @@ enum Action {
     },
     /// Read embedded setup, verification and recovery guides offline.
     Guide { topic: Option<guide::Guide> },
-    #[command(hide = true, name = "__helper")]
-    Supervisor { key: String, lease: String },
     #[command(flatten)]
     Interactive(lanes::Action),
     /// Validate a plan without requiring Xcode or an app build.
@@ -67,7 +65,6 @@ async fn dispatch(
             mcp::serve(selector, abort).await?;
             Ok(true)
         }
-        Action::Supervisor { key, lease } => lanes::warm::supervise(key, lease, abort).await,
         Action::Interactive(action) => interactive::dispatch(action, selector, abort).await,
         Action::Check { plan } => {
             let plan = Plan::load(&plan)?;
@@ -92,7 +89,7 @@ fn main() -> ExitCode {
         error.exit()
     });
     // Parallel batches, the daemon and HTTP servers use a worker pool. Single
-    // commands and per-device supervisors drive one lane at a time.
+    // commands and per-device workers drive one lane at a time.
     let mut builder = match cli.command {
         Action::Run { .. }
         | Action::Daemon {

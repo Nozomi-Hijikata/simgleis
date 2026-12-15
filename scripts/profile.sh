@@ -21,7 +21,11 @@ esac
 
 hz=${SIMGLEIS_PROFILE_HZ:-997}
 [[ $hz =~ ^[1-9][0-9]{0,3}$ ]] || die 'SIMGLEIS_PROFILE_HZ must be between 1 and 9999'
-cargo build --locked --profile profiling --target-dir target
+if [[ $tool == perf && $1 == bench ]]; then
+    cargo build --locked --profile profiling --target-dir target --features simgleis/test-driver
+else
+    cargo build --locked --profile profiling --target-dir target
+fi
 mkdir -p build
 dir=$(mktemp -d build/profile.XXXXXXXX)
 path=$dir/$file

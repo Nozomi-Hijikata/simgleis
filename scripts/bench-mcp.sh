@@ -8,7 +8,7 @@ if [[ $mode == loop && $(uname -s) == Darwin ]]; then
     exec bash scripts/demo.sh --bench-loop "$samples" --devices "$lanes" --jobs "${BENCH_SETUP_JOBS:-1}"
 fi
 if [[ -z ${BENCH_BINARY:-} ]]; then
-    cargo build --release --locked
+    cargo build --release --locked --features simgleis/test-driver
     BENCH_BINARY="${CARGO_TARGET_DIR:-target}/release/simgleis"
 fi
 mkdir -p build
@@ -22,7 +22,6 @@ if [[ $mode == loop ]]; then
     [[ $TEST_AX_DELAY_MS =~ ^[0-9]{1,4}$ ]] || exit 2
     printf '\377\330\377\331' >"$TEST_JPEG"
 fi
-if [[ $mode == observe || $mode == loop ]]; then export TEST_LIVE="$repo/tests/support/transport.ts"; fi
 export SIMGLEIS_DAEMON=${BENCH_DAEMON:-0} TEST_COUNT_TOOLS=1 SIMGLEIS_STATS=0 SIMGLEIS_MAX_LANES=$lanes
 for ((i=0;i<lanes;i++)); do
     "$binary" up --lane "bench-$i" >/dev/null

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Exercise observation payloads against an isolated synthetic accessibility list.
 set -euo pipefail
-cargo build --release --locked
+cargo build --release --locked --features simgleis/test-driver
 # shellcheck source=tests/support/sandbox.sh
 source tests/support/sandbox.sh "${CARGO_TARGET_DIR:-target}/release/simgleis"
 start_case

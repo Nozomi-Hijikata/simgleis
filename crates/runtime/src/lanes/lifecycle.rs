@@ -1,9 +1,9 @@
 use super::cli::Spec;
-use super::{Entry, Owner, Phase, Registry, warm};
+use super::{Entry, Owner, Phase, Registry, native_pool};
 use crate::capacity;
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::Value;
-use serve_sim::sim;
+use simulator::simctl;
 use std::fs;
 use std::num::NonZeroU64;
 use uuid::Uuid;
@@ -12,7 +12,7 @@ impl Entry {
     pub(super) async fn prepare(&mut self, reg: &Registry) -> Result<()> {
         if self.udid.is_none() {
             ensure!(self.verify().await?.is_none(), "ambiguous device");
-            let id = sim(&["create", &self.sim_name(), &self.device, &self.runtime]).await?;
+            let id = simctl(&["create", &self.sim_name(), &self.device, &self.runtime]).await?;
             Uuid::parse_str(&id)?;
             self.udid = Some(id);
             self.save(reg).await?;
@@ -28,11 +28,11 @@ impl Entry {
             self.save(reg).await?;
         }
         if state == "Shutdown" {
-            sim(&["boot", id]).await?;
+            simctl(&["boot", id]).await?;
         }
         // Monitoring an already booted device can stall on some Xcode versions.
         if state != "Booted" {
-            sim(&["bootstatus", id]).await?;
+            simctl(&["bootstatus", id]).await?;
         }
         self.ready_id().await?;
         Ok(())
@@ -41,12 +41,12 @@ impl Entry {
         let state = self.verify().await?;
         self.phase = Phase::Deleting;
         self.save(reg).await?;
-        warm::drain(reg, self).await?;
+        native_pool::drain(reg, self).await?;
         if let (Some(state), Some(id)) = (state, &self.udid) {
             if state != "Shutdown" {
-                sim(&["shutdown", id]).await?;
+                simctl(&["shutdown", id]).await?;
             }
-            sim(&["delete", id]).await?;
+            simctl(&["delete", id]).await?;
         }
         let _guard = reg.guard().await?;
         self.remove(reg).await?;
@@ -57,12 +57,12 @@ impl Entry {
         let state = self.verify().await?.context("device missing")?;
         self.phase = Phase::Recycling;
         self.save(reg).await?;
-        warm::drain(reg, self).await?;
+        native_pool::drain(reg, self).await?;
         let id = self.udid.as_deref().context("no device")?;
         if state != "Shutdown" {
-            sim(&["shutdown", id]).await?;
+            simctl(&["shutdown", id]).await?;
         }
-        sim(&["erase", id]).await?;
+        simctl(&["erase", id]).await?;
         self.prepare(reg).await?;
         self.idle(reg).await
     }
@@ -77,7 +77,7 @@ impl Entry {
 }
 
 async fn resolve(spec: &Spec) -> Result<(String, String)> {
-    let catalog: Value = serde_json::from_str(&sim(&["list", "--json"]).await?)?;
+    let catalog: Value = serde_json::from_str(&simctl(&["list", "--json"]).await?)?;
     let types = catalog["devicetypes"]
         .as_array()
         .context("missing device types")?;

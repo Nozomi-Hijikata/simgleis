@@ -16,8 +16,6 @@ mod screens;
 mod semantic;
 pub mod sequence;
 
-pub mod warm;
-
 pub use cli::{Action, Selector, Spec};
 pub use history::Summary;
 #[cfg(feature = "dashboard")]
@@ -95,12 +93,10 @@ pub struct Registry {
     store: store::Database<Entry>,
     pub limits: Option<crate::capacity::Limits>,
     pub recording: bool,
-    pub shutdown: Option<tokio::sync::watch::Receiver<bool>>,
 
     feeds: feed::Feeds,
     graph_ready: std::sync::Arc<tokio::sync::OnceCell<()>>,
 
-    local: warm::Sessions,
     native: native_pool::Pool,
     pub actors: crate::actors::Actors,
 }

@@ -1,11 +1,11 @@
 #[cfg(feature = "dashboard")]
 use super::Screens;
-use super::{Action, Entry, Owner, Phase, Registry, agent, screens, semantic, warm};
+use super::{Action, Entry, Owner, Phase, Registry, agent, screens, semantic};
 use anyhow::{Context, Result, bail, ensure};
 use driver::DeviceDriver;
 use driver::NORMAL;
 use serde_json::json;
-use serve_sim::sim;
+use simulator::simctl;
 use std::fs::File;
 use std::io::Write;
 use std::path::PathBuf;
@@ -17,7 +17,7 @@ async fn install(id: &str, app: &std::path::Path) -> Result<()> {
         app.is_dir() && app.extension().is_some_and(|s| s == "app"),
         "expected a Simulator .app"
     );
-    sim(&["install", id, app.to_str().context("invalid path")?]).await?;
+    simctl(&["install", id, app.to_str().context("invalid path")?]).await?;
     Ok(())
 }
 
@@ -35,7 +35,11 @@ async fn input(reg: &Registry, entry: &Entry, id: &str, op: &Action) -> Result<O
             | Action::Type { observe: true, .. }
     );
     let mut h = reg
-        .stage(&entry.name, "connect-helper", warm::connect(reg, entry, id))
+        .stage(
+            &entry.name,
+            "connect-driver",
+            reg.native.connect(reg, entry, id),
+        )
         .await?;
     let recording = agent::Recording::open(op)?;
     let verify_change = matches!(
@@ -246,10 +250,10 @@ pub async fn live_source(
         "simulator unavailable. Resume with up"
     );
     let id = entry.udid.clone().context("missing device")?;
-    let helper = warm::connect(reg, &entry, &id).await?;
+    let session = reg.native.connect(reg, &entry, &id).await?;
 
     Ok(LiveSource {
-        frames: helper.subscribe(&id)?,
+        frames: session.0.subscribe(),
         entry,
     })
 }
@@ -351,8 +355,8 @@ async fn device(
     match &op {
         Action::Renew { .. } => {}
         Action::Resume => {
-            let mut helper = warm::connect(reg, e, id).await?;
-            let current = semantic::compact(&e.lease, &agent::tree(&mut helper).await?);
+            let mut session = reg.native.connect(reg, e, id).await?;
+            let current = semantic::compact(&e.lease, &agent::tree(&mut session).await?);
             e.renew(reg).await?;
             return Ok(json!({"lane":e.view(owner),"observation":current,"graph":semantic::graph(reg,e).await?}).to_string());
         }
@@ -364,8 +368,8 @@ async fn device(
                 visual::capture(before, &screens::capture(reg, id).await?, options)?.to_string()
         }
         Action::Sequence { steps } => {
-            let mut helper = warm::connect(reg, e, id).await?;
-            let outcome = steps.execute(&mut helper, e, &abort).await;
+            let mut session = reg.native.connect(reg, e, id).await?;
+            let outcome = steps.execute(&mut session, e, &abort).await;
             reg.feeds.notify(e);
             output = outcome?;
         }
@@ -393,17 +397,17 @@ async fn device(
             no_repair_input,
         } => {
             if !no_repair_input {
-                crate::backend::prepare_input(id, e.app.is_none() || *repair_input).await?;
+                simulator::prepare_input(id, e.app.is_none() || *repair_input).await?;
             }
             let mut command = vec!["launch", id, bundle];
             command.extend(args.iter().map(String::as_str));
-            output = sim(&command).await?;
+            output = simctl(&command).await?;
             e.app = Some(bundle.clone());
             e.touch(reg).await?;
             return Ok(output);
         }
         Action::Terminate { bundle } => {
-            sim(&["terminate", id, bundle]).await?;
+            simctl(&["terminate", id, bundle]).await?;
             if e.app.as_ref() == Some(bundle) {
                 e.app = None;
                 e.touch(reg).await?;

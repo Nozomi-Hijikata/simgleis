@@ -6,7 +6,7 @@ cd "$root"
 [[ $(uname -sm) == "Darwin arm64" ]] || die "Apple Silicon with Xcode required"
 export BENCH_SAMPLES=${BENCH_SAMPLES:-10}
 [[ $BENCH_SAMPLES =~ ^([5-9]|[1-9][0-9]|100)$ ]] || die "Expected 5 to 100 pairs"
-export SIMGLEIS_DAEMON=0 SIMGLEIS_DRIVER=native SIMGLEIS_STATS=0
+export SIMGLEIS_DAEMON=0 SIMGLEIS_STATS=0
 unset SIMGLEIS_AX_MODE
 cargo build --locked --release --target-dir "$root/target" -p simgleis
 cargo build --locked --release --target-dir "$root/target" -p native --example native_bench

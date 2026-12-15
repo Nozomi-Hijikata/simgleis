@@ -14,7 +14,7 @@ just bench-daemon 3
 BENCH_DAEMON=1 BENCH_SAMPLES=100 just bench-observe 3
 ```
 
-These commands use isolated simulator doubles on every platform. They time a persistent stdio connection after three warm-up rounds. The parallel cases send one request per lane and wait for all replies. The default is 30 measured rounds. The MCP and observe recipes run directly by default. The daemon recipe measures renewals through the local runtime. Set `BENCH_BINARY` to compare an existing release executable.
+These commands use isolated simulator doubles on every platform. They time a persistent stdio connection after three warm-up rounds. The parallel cases send one request per lane and wait for all replies. The default is 30 measured rounds. The MCP and observe recipes run directly by default. The daemon recipe measures renewals through the local runtime. Set `BENCH_BINARY` to compare a release executable built with `--features simgleis/test-driver`.
 
 Each run writes raw round times, p50/p95/p99 in milliseconds, mean response bytes and the number of external tool double invocations during measured rounds to `build/mcp.*/report.json`. Bun reports CPU microseconds and peak RSS for the MCP child over its lifetime, including warm-up. A separately started daemon is outside those resource counters. Compare wall times on the same host. Use native input benchmarks to assess Simulator latency.
 
@@ -71,7 +71,7 @@ Use `--origin` for an exact client name, `--pid` for the recording process (ofte
 
 For `stats`, use `--all-lanes` to pool the selected samples across lanes (`lane: null`). Use `--sort p95|total|count|failures` for descending order, missing values last. Each group reports a fractional `failureRate`, `failedP95Ms` for failures alone and `totalMs` summed over both outcomes. Overlapping calls contribute independently.
 
-Statistics group by lane name, command and origin. Reusing a name includes older leases in that group. Counts include failures. Nearest-rank p50, p95, p99 and maximum durations use successful samples only and are null if every call failed. Durations cover the operation after CLI startup and registry initialization. A tap with a wait includes verification. Dashboard live-connect measures subscription setup through the helper response headers. The FPS badge measures JPEG decoding in the browser.
+Statistics group by lane name, command and origin. Reusing a name includes older leases in that group. Counts include failures. Nearest-rank p50, p95, p99 and maximum durations use successful samples only and are null if every call failed. Durations cover the operation after CLI startup and registry initialization. A tap with a wait includes verification. Dashboard live-connect measures subscription setup until the feed is ready, excluding the wait for a decoded frame. The FPS badge measures JPEG decoding in the browser.
 
 The shared registry holds the latest 10,000 operations across clients. Each row records the lane name, origin, operation, process ID, start time, duration and success flag. Screen contents, command arguments, coordinates and error messages are excluded. Anyone with access to the registry can read this history. Set `SIMGLEIS_STATS=0` on a command or dashboard to skip history writes. Batch reports remain in their run directories.
 
@@ -85,12 +85,12 @@ just bench 2 20
 just bench-compare build/bench-FIRST/report.json build/bench-SECOND/report.json
 ```
 
-On macOS the benchmark runs the UIKit fixture on real iOS Simulators. Linux runs the release CLI, SQLx registry, supervisor and WebSocket transport against isolated process doubles. It requires Bash, jq, Git, Rust and Bun with the locked dependencies. Bun runs the TypeScript helper directly. The helper double includes a synthetic input response. Linux results measure the local orchestration path and cannot establish native Simulator latency. The Linux harness supports 1 to 16 devices.
+On macOS the benchmark runs the UIKit fixture on real iOS Simulators. Linux runs the release CLI and SQLx registry against isolated simulator doubles. It requires Bash, jq, Git, Rust and Bun with the locked dependencies. The Rust worker simulates touch latency. Linux results measure the local orchestration path and cannot establish native Simulator latency. The Linux harness supports 1 to 16 devices.
 
-Replace FIRST and SECOND with the printed directory suffixes. The default is two lanes and 20 warm samples each. Use 1 to 999 samples. The demo builds the release binary and fixture, creates temporary lanes, waits for the initial counter and issues CLI taps concurrently across lanes. Each lane has a separate first tap with the helper already started. Subsequent taps reuse the input connection. The final counter must equal one plus the requested sample count. The exit handler releases the demo lanes.
+Replace FIRST and SECOND with the printed directory suffixes. The default is two lanes and 20 warm samples each. Use 1 to 999 samples. The demo builds the release binary and fixture, creates temporary lanes, waits for the initial counter and issues CLI taps concurrently across lanes. Each lane has a separate first tap with a driver session already open. Subsequent taps reuse the session. The final counter must equal one plus the requested sample count. The exit handler releases the demo lanes.
 
 - `report.json` contains wall-clock milliseconds for full CLI invocations, including startup, device checks, acknowledgements and trace writes. It includes revision, host OS and architecture, device type, runtime and individual warm samples.
-- `trace.json` contains Chrome Trace Event spans in microseconds. Open it locally with a compatible viewer such as Perfetto. Expand a tap to separate device verification, helper connection and dispatch. The benchmark writes temporary per-lane JSONL and timing files alongside the report. Its measurements bypass the SQLite operation history.
+- `trace.json` contains Chrome Trace Event spans in microseconds. Open it locally with a compatible viewer such as Perfetto. Expand a tap to separate device verification, driver startup and dispatch. The benchmark writes temporary per-lane JSONL and timing files alongside the report. Its measurements bypass the SQLite operation history.
 - `bench-compare` checks backend, profiling mode, device type, runtime, sample count and lane count. It compares the median first tap across lanes and the pooled warm p50 and p95. Negative deltas mean lower latency. A zero baseline has no percentage delta.
 
 Keep both revisions on the same hardware. Alternate runs to check variance and inspect failed runs separately. Tap timings stop before a visible UI change may appear. Verify the fixture on screen before drawing conclusions about perceived latency.
@@ -111,7 +111,7 @@ just profile-report build/profile.EXAMPLE
 | macOS | Samply writes `profile.json.gz` | `samply load` |
 | Linux | perf records user CPU time with DWARF call stacks in `perf.data` | `perf report --stdio` |
 
-The profiling build retains debug information and symbols with release optimizations. Set `SIMGLEIS_PROFILE_HZ` to override the default 997 Hz. Pass a CLI command to record that invocation, or use `bench` to profile the benchmark harness including setup and cleanup. The command runs normally, including any simulator changes it requests. Stop the dashboard with Ctrl-C after reproducing the issue. Existing supervisors and browser processes are outside that recording.
+The profiling build retains debug information and symbols with release optimizations. Set `SIMGLEIS_PROFILE_HZ` to override the default 997 Hz. Pass a CLI command to record that invocation, or use `bench` to profile the benchmark harness including setup and cleanup. The command runs normally, including any simulator changes it requests. Stop the dashboard with Ctrl-C after reproducing the issue. Existing daemons and browser processes are outside that recording.
 
 A restricted Linux kernel may return an empty recording even if perf exits successfully. The recipe checks for samples and fails in this case. Use a host with profiling permissions or continue with `just bench` and the JSON traces. Compare profiled runs separately because sampling changes the workload.
 
@@ -143,7 +143,7 @@ Run `just bench-dashboard 8` from the checkout. Set `CHROMIUM` to an installed C
 - Five synchronized center taps alternate the screens between white and black. Set BENCH_SAMPLES to choose 1–999 taps. The report includes raw samples and nearest-rank p50, p95 and p99. Use at least 100 samples to study the tail. ACK time ends when all replies appear in the UI. Change time ends when every image yields the changed pixel in a canvas read. Both include browser automation overhead. These are synthetic results and do not measure native display presentation.
 - CPU and RSS sample the server via ps. CPU averaging depends on the OS. Linux also reports voluntary context switches across server threads during a one-second idle window when procfs is available. This is a scheduling proxy, not a hardware wakeup count.
 
-Run `just bench-input 2 12` to exercise 40, 25, 16 and 8 ms touch durations with fresh driver sessions. `SIMGLEIS_TAP_MS` accepts integer values from 8 to 100 for the direct touch transport. The driver host inherits this setting on startup. Restart the daemon after changing it. The default remains 40 ms. Compare recognition rates on native apps before shortening it. Each CLI report includes the hold duration. Failed mock benchmarks retain helper logs alongside the report directory.
+Run `just bench-input 2 12` to exercise 40, 25, 16 and 8 ms touch durations with fresh driver sessions. `SIMGLEIS_TAP_MS` accepts integer values from 8 to 100 for the direct touch transport. The driver host inherits this setting on startup. Restart the daemon after changing it. The default remains 40 ms. Compare recognition rates on native apps before shortening it. Each CLI report includes the hold duration.
 
 Run `just bench-size` to compare release executables for the same target. The last build uses the default dashboard feature. Run `cargo test --locked --no-default-features` to exercise the CLI-only configuration.
 

@@ -1,9 +1,9 @@
 //! Cold simulator copies. A pending clone is never a pool candidate or resumable lane.
-use super::{Entry, Owner, Phase, Registry, warm};
+use super::{Entry, Owner, Phase, Registry, native_pool};
 use crate::capacity;
 use anyhow::{Context, Result, ensure};
 use protocol::valid_name;
-use serve_sim::sim;
+use simulator::simctl;
 use uuid::Uuid;
 
 #[derive(clap::Subcommand, serde::Serialize, serde::Deserialize)]
@@ -74,7 +74,7 @@ pub(super) async fn copy(
         src.verify().await?.as_deref() == Some(expected),
         "expected source to be {expected}"
     );
-    sim(&["help", "clone"])
+    simctl(&["help", "clone"])
         .await
         .context("simctl clone unavailable")?;
     let mut dst = Entry {
@@ -113,15 +113,15 @@ pub(super) async fn copy(
             src.app = None;
             src.lease = Uuid::new_v4().to_string();
             src.touch(reg).await?;
-            warm::drain(reg, &src).await?;
-            sim(&["shutdown", src.ready_id().await?]).await?;
+            native_pool::drain(reg, &src).await?;
+            simctl(&["shutdown", src.ready_id().await?]).await?;
         }
         ensure!(
             src.verify().await?.as_deref() == Some("Shutdown"),
             "source must be shut down"
         );
         let id = src.udid.as_deref().context("missing source device")?;
-        let cloned = sim(&["clone", id, &dst.sim_name()]).await?;
+        let cloned = simctl(&["clone", id, &dst.sim_name()]).await?;
         Uuid::parse_str(&cloned).context("invalid clone identifier")?;
         ensure!(cloned != id, "clone returned source identifier");
         dst.udid = Some(cloned);

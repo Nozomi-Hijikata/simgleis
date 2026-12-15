@@ -10,7 +10,7 @@ just --list
 
 The root `bunfig.toml` sets a seven-day minimum release age (604800 seconds) for new dependency resolutions. Keep using `bun install --frozen-lockfile` to reproduce the checked-in graph.
 
-Bun executes the TypeScript tests and Linux benchmark helper directly. The [Rust driver](native-driver.md) builds with Cargo on Apple Silicon. Setup adds rustfmt and Clippy to the active Rust toolchain, installs locked Bun dependencies and registers hooks in this checkout. Linux contributors can install the same tools from their upstream releases. No Xcode installation is needed to run the local checks.
+Bun executes the TypeScript tests and benchmarks directly. The [Rust driver](native-driver.md) builds with Cargo on Apple Silicon. Setup adds rustfmt and Clippy to the active Rust toolchain, installs locked Bun dependencies and registers hooks in this checkout. Linux contributors can install the same tools from their upstream releases. No Xcode installation is needed to run the local checks.
 
 | Recipe | Behavior |
 | --- | --- |
@@ -77,11 +77,11 @@ Run `just docs-check` to check local Markdown links, client configuration syntax
 cargo test --locked -p batch plan
 cargo test --locked --test integration registry::migrate_registry
 cargo test --locked --test integration input::
-cargo build --locked
+cargo build --locked --features simgleis/test-driver
 bash tests/integration/transport.sh target/debug/simgleis
 bash tests/integration/benchmark.sh target/debug/simgleis
 ```
 
 Each process case gets a temporary working directory, registry and tool path from [tests/support](../tests/support/). Add a Bash function to the relevant suite and register its name in [integration.rs](../tests/integration.rs). Rust runs the cases independently and prints captured output on failure. Use explicit `|| fail_assertion` for Bash conditions so macOS Bash 3.2 reports failures reliably.
 
-Keep browser interactions in [dashboard.ts](../tests/e2e/dashboard.ts). Exercise transport behavior in [control.ts](../tests/integration/control.ts) and [live.ts](../tests/integration/live.ts) with the shared [TypeScript helper](../tests/support/transport.ts). The Bash launchers prepare the fixture and server before invoking Bun. No TypeScript build step is required.
+Keep browser interactions in [dashboard.ts](../tests/e2e/dashboard.ts). Exercise transport behavior in [control.ts](../tests/integration/control.ts) and [live.ts](../tests/integration/live.ts) with the [Rust device double](../crates/native/src/double.rs). It runs inside the worker when the test binary has the `test-driver` feature and the sandbox sets `SIMGLEIS_TEST_DEVICE`. The Bash launchers prepare the fixture and server before invoking Bun. No TypeScript build step is required.

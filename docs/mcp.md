@@ -145,7 +145,7 @@ Clients with prompt support can call `prompts/get`. Each prompt returns a user m
 | --- | --- |
 | No tools appear | Run the offline check with the configured absolute executable. Remove shell banners from stdout and restart the client. |
 | CLI works but MCP sees another lane | Compare working directories, agent names, registry paths and any explicit lane. Stop before calling `up`. |
-| Discovery works but observe fails | Check the client PATH, app launch and active lease. Read [helper diagnostics](validation.md). |
+| Discovery works but observe fails | Check the client PATH, app launch and active lease. Read [driver diagnostics](validation.md). |
 | A button is missing | Check `simgleis inspect` locally for disabled or off-screen elements. Compact output filters these out. |
 | A request timed out | Check the visible state. A client timeout does not cancel an already dispatched tap. |
 
