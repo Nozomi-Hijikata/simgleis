@@ -19,12 +19,14 @@ view_only_dashboard() {
     child=$!
     read_url
     api list 200 listing
-    assert_json '.viewOnly' <listing
+    assert_json '.viewOnly and .lanes[0].diskBytes==2147483648' <listing
+    local before
+    before=$(grep -c "^inventory$" events)
     api resources 403 denied
     api screen 200 buyer "$a" & one=$!
     api screen 200 seller "$b" & two=$!
     wait "$one"; wait "$two"
-    [[ $(grep -c '^inventory$' events) == 1 ]] || fail_assertion
+    [[ $(grep -c '^inventory$' events) == $((before+1)) ]] || fail_assertion
     for lane in "$a" "$b"; do
         name=$(field .name "$lane")
         [[ $(tail -c 36 "$name") == "$(field .udid "$lane")" ]] || fail_assertion
@@ -100,7 +102,7 @@ daemon_dashboard() {
     api list 403 denied
     token=${url##*#}
     api list 200 listing
-    assert_json '.viewOnly' <listing
+    assert_json '.viewOnly and .lanes[0].diskBytes==2147483648' <listing
     sg release
     sg daemon stop
 }

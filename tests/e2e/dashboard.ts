@@ -420,10 +420,12 @@ try {
     execFileSync(process.argv[2], ["up", "--lane", lane, "--ttl", "1"]);
   expire("seller-demo-8ce0b6-6");
   expire("seller-demo-8ce0b6-7");
+  await page.locator(".tile footer").first().getByText("2.0 GiB").waitFor();
   const review = page.getByRole("button", { name: /2 expired/ });
   await review.click();
   const dialog = page.getByRole("dialog");
   await dialog.getByText(/seller-demo-8ce0b6-6/).waitFor();
+  assert.equal(await dialog.getByText(/Delete after/).count(), 2);
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await review.click();
   await dialog.getByRole("button", { name: "Delete 2 expired" }).click();

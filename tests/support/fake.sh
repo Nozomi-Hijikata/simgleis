@@ -16,7 +16,7 @@ snapshot() {
         {devicetypes:[{identifier:$plan[0].deviceType}],
          runtimes:[{identifier:$plan[0].runtime,isAvailable:($mode!="missing")}],
          devices:{ios:[inputs|split("\n")[]|select(length>0)|split("\t")|
-            {udid:(.[0]|split("/")[1]),name:.[1],state:.[2]}]}}'
+            {udid:(.[0]|split("/")[1]),name:.[1],state:.[2],dataPathSize:2147483648}]}}'
 }
 case ${0##*/} in
     uuidgen)

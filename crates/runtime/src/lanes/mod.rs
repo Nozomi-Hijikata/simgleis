@@ -8,6 +8,7 @@ pub mod dispatch;
 mod feed;
 mod history;
 mod lifecycle;
+mod maintenance;
 mod metrics;
 
 mod native_pool;
@@ -140,11 +141,22 @@ impl Registry {
         )?)
     }
     pub async fn status(&self, owner: &Owner) -> Result<Value> {
-        let _guard = self.guard().await?;
+        let host = capacity::Host::scan().await?;
         let entries = self.entries().await?;
-        let lanes = entries.iter().map(|e| e.lane(owner)).collect::<Vec<_>>();
+        let lanes = entries
+            .iter()
+            .map(|e| {
+                let mut lane = e.lane(owner);
+                lane.disk_bytes = e
+                    .verified_device(&host.catalog)
+                    .ok()
+                    .flatten()
+                    .and_then(|device| device["dataPathSize"].as_u64());
+                lane
+            })
+            .collect::<Vec<_>>();
         Ok(serde_json::to_value(Catalog {
-            capacity: capacity::with_count(self, lanes.len())?,
+            capacity: host.capacity(self, &entries)?,
             lanes,
             now: now(),
         })?)
@@ -167,13 +179,33 @@ enum Phase {
     Idle,
     Deleting,
 }
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Retention {
+    Ephemeral,
+    Standard,
+    #[default]
+    Persistent,
+}
+
 #[derive(Serialize, Deserialize)]
 pub struct Entry {
+    // A missing policy predates automatic deletion. Never infer consent from age.
+    #[serde(default)]
+    retention: Retention,
+    #[serde(default)]
+    suspended: bool,
+    // Old records and in-flight checkpoint clones can also be "deleting" or
+    // "recycling". Only replay an explicitly journaled cleanup.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    cleanup_pending: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    idle_since: Option<u64>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     checkpoint: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     app: Option<String>,
-    key: String,
+    pub(crate) key: String,
     name: String,
     udid: Option<String>,
     device: String,
@@ -214,6 +246,10 @@ impl Entry {
     }
     fn lane(&self, owner: &Owner) -> Lane<'_> {
         Lane {
+            retention: self.policy(),
+            reclaim_at: self.reclaim_at(),
+            suspended: self.suspended,
+            disk_bytes: None,
             app: self.allowed(owner).then_some(self.app.as_deref()).flatten(),
             name: &self.name,
             udid: self.udid.as_deref(),
@@ -262,6 +298,16 @@ impl Entry {
         self.verify_in(screens::inventory().await?.as_ref())
     }
     fn verify_in(&self, all: &Value) -> Result<Option<String>> {
+        self.verified_device(all)?
+            .map(|device| {
+                device["state"]
+                    .as_str()
+                    .context("missing simulator state")
+                    .map(str::to_owned)
+            })
+            .transpose()
+    }
+    fn verified_device<'a>(&self, all: &'a Value) -> Result<Option<&'a Value>> {
         let mut state = None;
         let expected = self.sim_name();
         for group in all["devices"]
@@ -279,12 +325,7 @@ impl Entry {
                         "device identity mismatch. Inspect {} manually",
                         self.sim_name()
                     );
-                    state = Some(
-                        d["state"]
-                            .as_str()
-                            .context("missing simulator state")?
-                            .into(),
-                    );
+                    state = Some(d);
                 }
             }
         }

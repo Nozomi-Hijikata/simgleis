@@ -47,6 +47,11 @@ async fn execute(
         Action::Pool {
             action: Pool::Warm { count, spec },
         } => {
+            anyhow::ensure!(
+                count <= super::maintenance::POOL_LIMIT,
+                "pool limit is {} devices",
+                super::maintenance::POOL_LIMIT
+            );
             for _ in 0..count {
                 if *abort.borrow() {
                     break;
@@ -60,6 +65,7 @@ async fn execute(
                         spec: &spec,
                         ttl: None,
                         share: None,
+                        retention: None,
                         warm: Some(count),
                     },
                 )
@@ -69,13 +75,15 @@ async fn execute(
                     break;
                 }
             }
-            println!("{}", reg.status(&owner).await?);
+            return Ok(reg.status(&owner).await?.to_string());
         }
         Action::Up {
             spec,
             ttl,
             share,
             private,
+            ephemeral,
+            persistent,
         } => {
             return Ok(acquire(
                 &reg,
@@ -86,6 +94,13 @@ async fn execute(
                     spec: &spec,
                     ttl,
                     share: (share || private).then_some(share),
+                    retention: if ephemeral {
+                        Some(super::Retention::Ephemeral)
+                    } else if persistent {
+                        Some(super::Retention::Persistent)
+                    } else {
+                        None
+                    },
                     warm: None,
                 },
             )

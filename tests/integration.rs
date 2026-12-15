@@ -44,6 +44,12 @@ suite!(
     resource_admission,
     expiry_and_identity,
     tracked_app_lifetime,
+    automatic_cleanup,
+    cleanup_guards,
+    ephemeral_reuse,
+    periodic_expiry,
+    host_admission,
+    ephemeral_mcp,
 );
 
 suite!(

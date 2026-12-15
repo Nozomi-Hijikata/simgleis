@@ -1,5 +1,5 @@
 use super::cli::Spec;
-use super::{Entry, Owner, Phase, Registry, native_pool};
+use super::{Entry, Owner, Phase, Registry, Retention, native_pool};
 use crate::capacity;
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::Value;
@@ -35,12 +35,16 @@ impl Entry {
             simctl(&["bootstatus", id]).await?;
         }
         self.ready_id().await?;
+        self.suspended = false;
         Ok(())
     }
     pub(super) async fn delete(&mut self, reg: &Registry) -> Result<()> {
         let state = self.verify().await?;
-        self.phase = Phase::Deleting;
-        self.save(reg).await?;
+        if self.phase != Phase::Deleting || !self.cleanup_pending {
+            self.phase = Phase::Deleting;
+            self.cleanup_pending = true;
+            self.save(reg).await?;
+        }
         native_pool::drain(reg, self).await?;
         if let (Some(state), Some(id)) = (state, &self.udid) {
             if state != "Shutdown" {
@@ -53,10 +57,30 @@ impl Entry {
         let _ = fs::remove_file(reg.root.join(format!("{}.lock", self.key)));
         Ok(())
     }
+    pub(super) async fn release(&mut self, reg: &Registry, pool: bool) -> Result<()> {
+        if pool || (self.retention == Retention::Ephemeral && self.phase == Phase::Ready) {
+            ensure!(!self.checkpoint, "cannot pool a checkpoint");
+            // Serialize the reservation, never the expensive erase/boot sequence.
+            {
+                let _guard = reg.guard().await?;
+                if super::maintenance::pool_size(&reg.entries().await?)
+                    < super::maintenance::POOL_LIMIT
+                {
+                    self.phase = Phase::Recycling;
+                    self.cleanup_pending = true;
+                    self.save(reg).await?;
+                } else {
+                    drop(_guard);
+                    return self.delete(reg).await;
+                }
+            }
+            return self.recycle(reg).await;
+        }
+        self.delete(reg).await
+    }
     pub(super) async fn recycle(&mut self, reg: &Registry) -> Result<()> {
         let state = self.verify().await?.context("device missing")?;
-        self.phase = Phase::Recycling;
-        self.save(reg).await?;
+
         native_pool::drain(reg, self).await?;
         let id = self.udid.as_deref().context("no device")?;
         if state != "Shutdown" {
@@ -67,17 +91,20 @@ impl Entry {
         self.idle(reg).await
     }
     pub(super) async fn idle(&mut self, reg: &Registry) -> Result<()> {
-        self.name = format!("idle-{}", self.key);
+        self.name = format!("idle-{}", self.key.to_ascii_lowercase());
         self.app = None;
         self.phase = Phase::Idle;
+        self.cleanup_pending = false;
+        self.idle_since = Some(super::now());
+        self.retention = Retention::Standard;
+        self.lease = Uuid::new_v4().to_string();
         self.expires = 0;
         self.shared = false;
         self.save(reg).await
     }
 }
 
-async fn resolve(spec: &Spec) -> Result<(String, String)> {
-    let catalog: Value = serde_json::from_str(&simctl(&["list", "--json"]).await?)?;
+fn resolve(spec: &Spec, catalog: &Value) -> Result<(String, String)> {
     let types = catalog["devicetypes"]
         .as_array()
         .context("missing device types")?;
@@ -126,11 +153,14 @@ pub(super) struct Request<'a> {
     pub(super) ttl: Option<NonZeroU64>,
     pub(super) share: Option<bool>,
     pub(super) warm: Option<usize>,
+    pub(super) retention: Option<Retention>,
     pub(super) create_only: bool,
 }
 pub(super) async fn acquire(reg: &Registry, q: Request<'_>) -> Result<Option<String>> {
-    let choice = resolve(q.spec).await;
-    let (mut e, _lock) = {
+    reg.collect_due().await?;
+    let host = capacity::Host::scan().await?;
+    let choice = resolve(q.spec, &host.catalog);
+    let (mut e, _lock, _reservation) = {
         let _guard = reg.guard().await?;
         let mut entries = reg.entries().await?;
         let existing = entries
@@ -154,12 +184,21 @@ pub(super) async fn acquire(reg: &Registry, q: Request<'_>) -> Result<Option<Str
                     && q.spec.runtime.as_ref().is_none_or(|s| *s == e.runtime),
                 "lane configuration differs. Release it first"
             );
+            if e.udid.is_none() {
+                // An earlier create failed before recording a device. A different
+                // registry may have claimed the last slot in the meantime.
+                host.capacity(reg, &entries)?.require()?;
+            }
             (e, f)
         } else {
             let (device, runtime) = choice?;
             let mut idle = entries
-                .into_iter()
-                .filter(|e| e.phase == Phase::Idle && e.device == device && e.runtime == runtime)
+                .iter()
+                .enumerate()
+                .filter_map(|(i, e)| {
+                    (e.phase == Phase::Idle && e.device == device && e.runtime == runtime)
+                        .then_some(i)
+                })
                 .collect::<Vec<_>>();
             if let Some(n) = q.warm
                 && idle.len() >= n
@@ -167,10 +206,20 @@ pub(super) async fn acquire(reg: &Registry, q: Request<'_>) -> Result<Option<Str
                 return Ok(None);
             }
             let mut e = if q.warm.is_none() && !idle.is_empty() {
-                idle.pop().unwrap()
+                entries.swap_remove(idle.pop().unwrap())
             } else {
-                capacity::read(reg).await?.require()?;
+                if q.warm.is_some() {
+                    ensure!(
+                        super::maintenance::pool_size(&entries) < super::maintenance::POOL_LIMIT,
+                        "pool is full"
+                    );
+                }
+                host.capacity(reg, &entries)?.require()?;
                 Entry {
+                    retention: Retention::Standard,
+                    idle_since: None,
+                    suspended: false,
+                    cleanup_pending: false,
                     checkpoint: false,
                     app: None,
                     key: Uuid::new_v4().to_string(),
@@ -191,9 +240,19 @@ pub(super) async fn acquire(reg: &Registry, q: Request<'_>) -> Result<Option<Str
             e.owner = q.owner.clone();
             e.expires = 0;
             e.ttl = 3600;
+            e.retention = Retention::Standard;
+            e.idle_since = None;
             (e, f)
         };
+        if let Some(policy) = q.retention {
+            ensure!(
+                policy != Retention::Ephemeral || existing.is_none() || e.retention == policy,
+                "cannot convert an existing lane into a disposable lane. Choose a new name"
+            );
+            e.retention = policy;
+        }
         if e.phase == Phase::Idle
+            || e.retention == Retention::Ephemeral
             || e.expired()
             || q.share.is_some_and(|visible| visible != e.shared)
         {
@@ -206,10 +265,21 @@ pub(super) async fn acquire(reg: &Registry, q: Request<'_>) -> Result<Option<Str
         if let Some(share) = q.share {
             e.shared = share;
         }
-        e.phase = Phase::Preparing;
+        e.cleanup_pending = q.warm.is_some();
+        e.phase = if q.warm.is_some() {
+            Phase::Recycling
+        } else {
+            Phase::Preparing
+        };
         e.touch(reg).await?;
-        (e, file)
+        let slot = e
+            .udid
+            .is_none()
+            .then(|| host.creating(&e.key))
+            .transpose()?;
+        (e, file, slot)
     };
+    drop(host);
     e.prepare(reg).await.with_context(|| {
         format!(
             "could not prepare {}. Retry up or release --lane {}",

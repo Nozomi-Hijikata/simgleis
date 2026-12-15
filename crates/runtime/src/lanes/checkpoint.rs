@@ -56,6 +56,7 @@ pub(super) async fn copy(
         valid_name(source) && valid_name(name) && source != name,
         "invalid source or target name"
     );
+    reg.collect_due().await?;
     let (mut src, _source_lock) = reg.find(source).await?;
     ensure!(
         src.owner == *owner && src.name == source && !src.expired(),
@@ -88,12 +89,17 @@ pub(super) async fn copy(
         runtime: src.runtime.clone(),
         udid: None,
         checkpoint: freeze,
+        retention: super::Retention::Persistent,
+        idle_since: None,
+        suspended: false,
+        cleanup_pending: false,
         ttl: if freeze { 86400 } else { 3600 },
         expires: 0,
         // Recover interrupted copies via release/prune, never by creating a blank device.
         phase: Phase::Deleting,
     };
-    let _target_lock = {
+    let host = capacity::Host::scan().await?;
+    let (_target_lock, _reservation) = {
         let _guard = reg.guard().await?;
         let entries = reg.entries().await?;
         ensure!(
@@ -102,11 +108,12 @@ pub(super) async fn copy(
                 .any(|e| e.phase != Phase::Idle && e.name == name),
             "target name already exists"
         );
-        capacity::with_count(reg, entries.len())?.require()?;
+        host.capacity(reg, &entries)?.require()?;
         let lock = dst.lock(reg)?;
         dst.touch(reg).await?;
-        lock
+        (lock, host.creating(&dst.key)?)
     };
+    drop(host);
     let result = async {
         if freeze {
             src.phase = Phase::Preparing;

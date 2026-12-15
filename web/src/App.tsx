@@ -17,6 +17,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { cleanup, diskSize } from "@/lib/lifecycle";
 import { Button } from "./components/ui/button";
 import { type Action, Actions } from "./features/Actions";
 import { Detail } from "./features/Detail";
@@ -164,9 +165,9 @@ export function App() {
                 <div className="metrics">
                   <span>
                     <b>
-                      {cap.managed} / {cap.maximum}
+                      {cap.hostManaged} / {cap.maximum}
                     </b>{" "}
-                    managed
+                    on host · {cap.managed} here
                   </span>
                   <span>
                     <b>{cap.free}</b> free slots
@@ -382,7 +383,7 @@ export function App() {
             .filter((l) => !l.controllable && l.state !== "expired")
             .map((l) => (
               <p className="inactive" key={l.lease}>
-                {l.name} · {l.state} · {l.owner?.agent ?? "pool"}
+                {l.name} · {l.state} · {l.owner?.agent ?? "pool"} · {diskSize(l)} · {cleanup(l)}
               </p>
             ))}
       </main>

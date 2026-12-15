@@ -55,13 +55,13 @@ The first supported request for a registry starts the [daemon](../crates/daemon/
 
 The daemon accepts up to 128 simultaneous connections. Losing the client signals cancellation. Only connection establishment can retry. If a connection breaks after a tap was sent, check the lane with `resume` or `inspect` before issuing another tap.
 
-With no clients or dashboard the daemon exits after five idle minutes. `daemon stop` closes the listener and dashboard, allows bounded time for active requests to finish and stops driver sessions. `release` deletes a persistent device. See [local runtime management](lanes.md#local-runtime).
+The daemon exits after five idle minutes when it has no clients, dashboard or pending maintenance deadlines. `daemon stop` closes the listener and dashboard, allows bounded time for active requests to finish and stops driver sessions. `release` deletes a persistent device. See [local runtime management](lanes.md#local-runtime).
 
 ### Direct execution
 
 `SIMGLEIS_DAEMON=0` runs the lane runtime inside the calling process. The same SQLite records and advisory locks coordinate independent processes. Queues and native sessions stay local to each process. A second process can therefore find the driver busy on an already active device.
 
-The daemon's [action list](../crates/daemon/src/lib.rs) determines which commands it accepts. Pool management, checkpoints, lease watches, file recordings, replay and explicit trace files run locally. A direct dashboard serves in the foreground. Batch commands always run in the caller.
+The daemon's [action list](../crates/daemon/src/lib.rs) determines which commands it accepts. Checkpoints, lease watches, file recordings, replay and explicit trace files run locally. A direct dashboard serves in the foreground. Batch commands always run in the caller.
 
 ### Following a verified tap
 
@@ -84,17 +84,20 @@ A **lane name** selects a logical workspace. Its default derives from the canoni
 stateDiagram-v2
     [*] --> Preparing: reserve slot
     Preparing --> Ready: up
-    Preparing --> Idle: pool warm
+    [*] --> Recycling: pool warm
     Ready --> Preparing: resume
-    Ready --> Recycling: release --pool
+    Ready --> Recycling: temporary return or release --pool
+    Ready --> Suspended: lease expires
+    Suspended --> Preparing: owner resumes
+    Suspended --> Deleting: standard grace ends
     Recycling --> Idle: erase and boot
     Idle --> Preparing: claim matching device
     Ready --> Deleting: release or prune
-    Idle --> Deleting: drain
+    Idle --> Deleting: drain or idle timeout
     Deleting --> [*]: remove record
 ```
 
-[Acquisition](../crates/runtime/src/lanes/lifecycle.rs) first looks for the owner's named lane, then an idle device matching the device type and runtime. A new allocation needs a free slot. The runtime saves its intent before creation and the UDID before boot. A failed transition leaves a recovery record. Expiry is a deadline on the record. Expired devices retain their slot and data until resumed or removed.
+[Acquisition](../crates/runtime/src/lanes/lifecycle.rs) first looks for the owner's named lane, then an idle device matching the device type and runtime. A new allocation needs a free slot. The runtime saves its intent before creation and the UDID before boot. A failed transition leaves a recovery record. The [maintenance task](../crates/runtime/src/lanes/maintenance.rs) reads the current record under the device lock before acting on a deadline. A changed lease or a renewal invalidates stale work. It drains driver sessions and checks the recorded UDID and generated name before Simulator operations. Suspension is a flag on the ready record. The daemon records cleanup intent before erase or deletion so it can finish interrupted returns without treating a pending checkpoint as disposable. See [retention policies](lanes.md#retention-and-automatic-cleanup).
 
 [Checkpoints](../crates/runtime/src/lanes/checkpoint.rs) are separate cold clones. Each consumes a slot and stays out of the warm pool. A fork gets its own UDID and private lease. See [capacity and recovery](lanes.md#capacity-and-recovery).
 
@@ -107,7 +110,7 @@ The default registry is `~/.simgleis/registry-v1`. Set `SIMGLEIS_HOME` to change
 | [SQLite store](../crates/store/src/lib.rs) | SQLx opens `state.sqlite3` in WAL mode with full synchronization. The [schema](../crates/store/src/schema.sql) derives indexed fields from one serialized lane record. It also stores operation history. Transition edges are scoped to a device key and lease. |
 | Registry lock | Protects short lookup, migration and admission decisions. Booting and operating a simulator happen outside it. |
 | Device lock | Serializes operations across processes. A separate driver lock prevents competing sessions for a UDID. |
-| [Capacity](../crates/runtime/src/capacity.rs) | Counts persistent entries and locked batch reservations against the lane and memory budgets. Later admission scans reclaim abandoned reservations. |
+| [Capacity](../crates/runtime/src/capacity.rs) | A per-user lock serializes admission across registries. Snapshot locked reservations before listing devices, then count each device key once and use the larger of observed and reserved workers per batch run. Release the admission lock before boot. Inventory names inform capacity only. |
 
 Local writes publish a device key. While subscribers are active, one monitor per store checks SQLite `data_version` every 250 ms for independent writers. The dashboard uses one catalog read to update both the browser inventory and video permissions on changes or expiry. A failed read invalidates feeds.
 

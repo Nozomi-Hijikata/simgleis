@@ -252,7 +252,8 @@ pub async fn schedule(
     output: &Path,
     abort: watch::Receiver<bool>,
 ) -> Result<bool> {
-    let reservation = runtime::capacity::Batch::reserve(jobs.min(p.lanes.len())).await?;
+    let run = Uuid::new_v4();
+    let reservation = runtime::capacity::Batch::reserve(jobs.min(p.lanes.len()), &run).await?;
     let jobs = reservation.slots();
     let participants = p.lanes.iter().filter(|l| l.synchronized()).count();
     ensure!(
@@ -264,7 +265,7 @@ pub async fn schedule(
     order.sort_by_key(|&i| !p.lanes[i].synchronized());
     eprintln!("Admitted {jobs} worker(s)");
     let p = Arc::new(p);
-    let r = Arc::new(Run::create(output)?);
+    let r = Arc::new(Run::create(output, run)?);
     eprintln!("Run {}", r.root.display());
     let mut results: Vec<_> = p.lanes.iter().map(Outcome::queued).collect();
     let mut pending = JoinSet::new();
