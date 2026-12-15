@@ -19,6 +19,7 @@ struct Transfer(Obj);
 unsafe impl Send for Transfer {}
 struct Route {
     device: Transfer,
+    requests: usize,
     failed: Arc<AtomicBool>,
     deadline: std::time::Instant,
 }
@@ -31,8 +32,9 @@ fn reply(token: &str, request: Raw) -> Option<Obj> {
         return None;
     }
     let (device, failed, deadline) = {
-        let map = ACTIVE.lock().ok()?;
-        let route = map.get(token)?;
+        let mut map = ACTIVE.lock().ok()?;
+        let route = map.get_mut(token)?;
+        route.requests += 1;
         (route.device.0.clone(), route.failed.clone(), route.deadline)
     };
     if failed.load(Ordering::Relaxed) {
@@ -144,6 +146,10 @@ pub(super) struct Bridge {
     failed: Arc<AtomicBool>,
 }
 impl Bridge {
+    // Hold the route lock only to sample this walk's own request count.
+    pub fn requests(&self) -> usize {
+        ACTIVE.lock().unwrap()[&self.key].requests
+    }
     pub fn failed(&self) -> bool {
         self.failed.load(Ordering::Relaxed)
     }
@@ -161,6 +167,7 @@ impl Bridge {
             key.clone(),
             Route {
                 device: Transfer(device.clone()),
+                requests: 0,
                 deadline,
                 failed: Arc::clone(&failed),
             },

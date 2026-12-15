@@ -52,6 +52,10 @@ impl Query {
 pub struct Sample {
     pub snapshot: Value,
     pub probes: usize,
+    /// Translator requests for the successful tree walk, before hit testing.
+    pub walk_requests: usize,
+    /// Translator requests for this walk and any subsequent hit testing.
+    pub requests: usize,
     pub walk: Duration,
     pub grid: Duration,
 }

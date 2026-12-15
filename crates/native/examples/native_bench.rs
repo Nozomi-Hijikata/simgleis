@@ -43,6 +43,7 @@ async fn read(dev: &Device, mode: &str) -> Result<(Value, Value)> {
     Ok((
         stable(sample.snapshot),
         json!({"mode":mode,"ms":total,"walkMs":ms(sample.walk),
+        "walkRequests":sample.walk_requests,"requests":sample.requests,
         "gridMs":ms(sample.grid),"probes":sample.probes,"elements":count}),
     ))
 }
