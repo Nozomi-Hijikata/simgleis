@@ -58,7 +58,7 @@ export function Detail({
     later = useRef<number>(undefined);
   const pan = usePan(stage, zoom, armed);
   const panel = useLayout((s) => s.panel);
-  const canInput = online && ready && !busy && !viewOnly;
+  const canInput = online && ready && !viewOnly;
   const invalidText = /[^ -~]/.test(text);
   const disarm = useCallback(() => {
     arm(false);
@@ -103,7 +103,7 @@ export function Detail({
   useDetailKeys(busy, armed, disarm, back, move);
   const base = { lane: lane.name, lease: lane.lease };
   async function send(command: Command) {
-    if (!canInput) return;
+    if (busy || !canInput) return;
     if (live && !hasVideo(lane.lease)) {
       arm(false);
       note("Waiting for a fresh frame. Nothing sent.");
@@ -159,7 +159,7 @@ export function Detail({
             size="icon"
             variant="ghost"
             aria-label="Previous device"
-            disabled={busy}
+            busy={busy}
             onClick={() => move(-1)}
           >
             <ArrowLeft />
@@ -171,7 +171,7 @@ export function Detail({
             size="icon"
             variant="ghost"
             aria-label="Next device"
-            disabled={busy}
+            busy={busy}
             onClick={() => move(1)}
           >
             <ArrowRight />
@@ -194,7 +194,7 @@ export function Detail({
             <>
               <Button
                 id="follow"
-                disabled={busy}
+                busy={busy}
                 aria-pressed={follow}
                 onClick={() => {
                   disarm();
@@ -206,7 +206,7 @@ export function Detail({
                 Follow
               </Button>
               <Button
-                disabled={busy}
+                busy={busy}
                 onClick={() => {
                   disarm();
                   screen.current?.capture().catch((e) => note(String(e)));
@@ -221,6 +221,7 @@ export function Detail({
             <Button
               id="tap"
               aria-pressed={armed}
+              busy={busy}
               disabled={!canInput}
               onClick={() => {
                 clearTimeout(later.current);
@@ -305,7 +306,7 @@ export function Detail({
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                if (!canInput || !text || invalidText) return;
+                if (busy || !canInput || !text || invalidText) return;
                 disarm();
                 send({ method: "input.type", params: { ...base, text } });
               }}
@@ -323,6 +324,7 @@ export function Detail({
                 type="submit"
                 size="icon"
                 aria-label="Send text"
+                busy={busy}
                 disabled={!canInput || !text || invalidText}
               >
                 <Keyboard />
@@ -337,6 +339,7 @@ export function Detail({
               {[1, -1].map((dir) => (
                 <Button
                   key={dir}
+                  busy={busy}
                   disabled={!canInput}
                   onClick={() => {
                     disarm();
@@ -374,6 +377,7 @@ export function Detail({
                       item.command.params.raw === live && (
                         <Button
                           size="sm"
+                          busy={busy}
                           disabled={!canInput}
                           onClick={() => {
                             if (

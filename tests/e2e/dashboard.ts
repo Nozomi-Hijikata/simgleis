@@ -6,6 +6,43 @@ import { chromium } from "playwright";
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
 try {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  async function tapInDetail() {
+    // The busy render can last less than one Playwright round trip.
+    const probe = await page.evaluateHandle(() => {
+      const image = document.querySelector<HTMLImageElement>("#screen")!;
+      const tap = document.querySelector<HTMLButtonElement>("#tap")!;
+      const read = () => ({
+        frame: getComputedStyle(image).boxShadow,
+        cursor: getComputedStyle(image).cursor,
+        opacity: [
+          tap,
+          document.querySelector("#grid")!,
+          document.querySelector("#inspect")!,
+        ].map((button) => getComputedStyle(button).opacity),
+        bounds: image.getBoundingClientRect().toJSON(),
+      });
+      const before = read();
+      let pending: typeof before | undefined;
+      const observer = new MutationObserver(() => {
+        if (tap.disabled) pending = read();
+      });
+      observer.observe(tap, {
+        attributes: true,
+        attributeFilter: ["disabled"],
+      });
+      return () => {
+        observer.disconnect();
+        return { before, pending, after: read() };
+      };
+    });
+    await page.click("#screen");
+    await page.locator("#message").filter({ hasText: "Tap sent" }).waitFor();
+    const { before, pending, after } = await probe.evaluate((finish) =>
+      finish(),
+    );
+    await probe.dispose();
+    assert.deepEqual({ pending, after }, { pending: before, after: before });
+  }
   const errors: string[] = [];
   let subscriptions = 0;
   page.on("websocket", (ws) => {
@@ -193,8 +230,7 @@ try {
     ),
   );
   await page.click("#tap");
-  await page.click("#screen");
-  await page.locator("#message").filter({ hasText: "Tap sent" }).waitFor();
+  await tapInDetail();
   await page.waitForSelector("#timing");
   assert.match(
     (await page.textContent("#timing")) ?? "",
@@ -266,8 +302,7 @@ try {
   await page.waitForSelector("#screen");
   assert.equal(await page.getAttribute("#live", "aria-pressed"), "true");
   await page.click("#tap");
-  await page.click("#screen");
-  await page.locator("#message").filter({ hasText: "Tap sent" }).waitFor();
+  await tapInDetail();
   assert.match(
     (await page.textContent("#timing")) ?? "",
     /Dispatch [0-9]+ ms$/,
@@ -346,10 +381,7 @@ try {
   );
   assert.equal(await page.locator("#repeat").count(), 0);
   assert.equal(await page.getAttribute("#tap", "aria-pressed"), "true");
-  for (let i = 0; i < 2; i++) {
-    await page.click("#screen");
-    await page.locator("#message").filter({ hasText: "Tap sent" }).waitFor();
-  }
+  for (let i = 0; i < 2; i++) await tapInDetail();
   await page.keyboard.press("Escape");
   assert.equal(await page.getAttribute("#tap", "aria-pressed"), "false");
   assert(await page.isVisible("#screen"));

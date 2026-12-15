@@ -140,7 +140,7 @@ export function App() {
             size="icon"
             title="Commands (⌘K)"
             aria-label="Commands"
-            disabled={busy}
+            busy={busy}
             onClick={() => prompt("commands")}
           >
             <Command />
@@ -179,7 +179,7 @@ export function App() {
                   </span>
                   {expired.length > 0 && (
                     <Button
-                      disabled={busy}
+                      busy={busy}
                       onClick={() => {
                         setReview(expired);
                         prompt("prune");
@@ -193,20 +193,15 @@ export function App() {
               )}
               <div className="toolbar">
                 <div className="segment">
-                  <Button
-                    variant="ghost"
-                    id="grid"
-                    disabled={busy}
-                    aria-pressed={grid}
-                    onClick={back}
-                  >
+                  <Button variant="ghost" id="grid" busy={busy} aria-pressed={grid} onClick={back}>
                     <LayoutGrid />
                     Grid
                   </Button>
                   <Button
                     variant="ghost"
                     id="detail"
-                    disabled={busy || !lanes.length}
+                    busy={busy}
+                    disabled={!lanes.length}
                     aria-pressed={!grid}
                     onClick={() => open(selectedLane ?? lanes[0])}
                   >
@@ -219,7 +214,7 @@ export function App() {
                     id="live"
                     title={live ? "Switch to snapshots (L)" : "Stream live video (L)"}
                     aria-pressed={live}
-                    disabled={busy}
+                    busy={busy}
                     onClick={toggle}
                   >
                     <Radio />
@@ -248,7 +243,7 @@ export function App() {
                   id="refresh"
                   aria-label="Refresh"
                   title="Refresh (R)"
-                  disabled={busy}
+                  busy={busy}
                   onClick={refresh}
                   size="icon"
                 >
