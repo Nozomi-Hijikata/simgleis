@@ -54,6 +54,7 @@ pub struct Lane<'a> {
     pub expires: u64,
     pub shared: bool,
     pub controllable: bool,
+    pub prunable: bool,
     pub lease: &'a str,
 }
 
@@ -99,6 +100,10 @@ pub enum Request {
     },
     Create {
         name: String,
+    },
+    Prune {
+        name: String,
+        lease: String,
     },
     Release {
         name: String,

@@ -75,7 +75,7 @@ pub async fn serve(
     port: u16,
     view_only: bool,
     mut abort: watch::Receiver<bool>,
-    ready: Option<tokio::sync::oneshot::Sender<String>>,
+    ready: Option<tokio::sync::oneshot::Sender<(u16, String)>>,
 ) -> Result<()> {
     let listener = TcpListener::bind(("127.0.0.1", port)).await?;
     let port = listener.local_addr()?.port();
@@ -126,7 +126,7 @@ pub async fn serve(
             view_only,
         });
     if let Some(tx) = ready {
-        let _ = tx.send(url.to_string());
+        let _ = tx.send((port, url));
     } else {
         println!("{url}");
     }

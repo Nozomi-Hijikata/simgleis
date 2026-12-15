@@ -36,6 +36,7 @@ export function App() {
     [revision, bump] = useState(0);
   const [marked, mark] = useState<string[]>([]),
     [action, choose] = useState<Action>("commands");
+  const [review, setReview] = useState<Lane[]>([]);
   const [problem, error] = useState("");
   const dialog = useRef<HTMLDialogElement>(null);
   const { columns, order, theme } = useLayout();
@@ -44,6 +45,7 @@ export function App() {
     document.documentElement.dataset.theme = theme;
   }, [theme]);
   const all = data?.lanes ?? [],
+    expired = all.filter((l) => l.state === "expired"),
     lanes = visible(all, query, order);
   const viewOnly = data?.viewOnly ?? true;
   const live = streaming && !viewOnly;
@@ -175,6 +177,17 @@ export function App() {
                   <span>
                     <b>{(cap.availableMb / 1024).toFixed(1)} GiB</b> available
                   </span>
+                  {expired.length > 0 && (
+                    <Button
+                      disabled={busy}
+                      onClick={() => {
+                        setReview(expired);
+                        prompt("prune");
+                      }}
+                    >
+                      {expired.length} expired · Review
+                    </Button>
+                  )}
                   {viewOnly && <b>View only</b>}
                 </div>
               )}
@@ -371,7 +384,7 @@ export function App() {
         {grid &&
           !focus &&
           all
-            .filter((l) => !l.controllable)
+            .filter((l) => !l.controllable && l.state !== "expired")
             .map((l) => (
               <p className="inactive" key={l.lease}>
                 {l.name} · {l.state} · {l.owner?.agent ?? "pool"}
@@ -381,7 +394,8 @@ export function App() {
       <Actions
         dialog={dialog}
         action={action}
-        group={group}
+        group={action === "prune" ? review : group}
+        viewOnly={viewOnly}
         items={commands}
         setBusy={setBusy}
         error={error}

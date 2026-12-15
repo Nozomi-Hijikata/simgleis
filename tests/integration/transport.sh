@@ -10,9 +10,7 @@ for name in primary secondary; do
     "$binary" up --lane "$name" >/dev/null
     "$binary" launch --lane "$name" app -- buyer >/dev/null
 done
-"$binary" dashboard >server.log &
-child=$!
-read_url
+start_dashboard
 tap() { "$binary" tap --lane "$lane" .5 .5; }
 observe(){ "$binary" observe --compact --lane "$lane"; }
 observe | jq -e '.elements[0].id=="buyer.open"' >/dev/null
@@ -62,11 +60,7 @@ rm disconnect
 [[ $(grep -c '^stream ' events) == 1 ]] || fail_assertion
 bun "$repo/tests/integration/control.ts"
 bun "$repo/tests/integration/live.ts" "$binary" "$lane"
-kill -TERM "$child"
-wait "$child" || :
-: >server.log
-"$binary" dashboard --view-only >server.log &
-child=$!
-read_url
+stop_dashboard
+start_dashboard --view-only
 bun "$repo/tests/integration/live.ts" "$binary" secondary view-only
 bun "$repo/tests/integration/control.ts" view-only

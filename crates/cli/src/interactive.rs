@@ -53,7 +53,13 @@ pub async fn dispatch(op: Action, sel: Selector, abort: watch::Receiver<bool>) -
         daemon::call(owner, &name, op, abort, false).await?
     } else {
         #[cfg(feature = "dashboard")]
-        if let Action::Dashboard { port, view_only } = op {
+        if let Action::Dashboard {
+            port,
+            view_only,
+            stop,
+        } = op
+        {
+            anyhow::ensure!(!stop, "dashboard --stop requires daemon mode");
             let reg = Registry::open().await?;
             reg.measure(
                 &name,

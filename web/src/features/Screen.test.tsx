@@ -14,6 +14,7 @@ const lane: Lane = {
   state: "ready",
   shared: false,
   controllable: true,
+  prunable: false,
   expires: 0,
   owner: null,
   udid: null,

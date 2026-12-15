@@ -54,7 +54,7 @@ The filter should print `true`. The transition should appear in the graph if `gr
 
 ## End or continue
 
-Stop the dashboard with Ctrl-C. To keep working, run `simgleis resume` in the original shell. To delete the disposable device and its data, run the following in that shell.
+If you started a dashboard, stop it with `simgleis dashboard --stop`. To keep working, run `simgleis resume` in the original shell. To delete the disposable device and its data, run the following in that shell.
 
 ```sh
 simgleis release
