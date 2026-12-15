@@ -4,9 +4,10 @@ use super::{
 };
 use anyhow::{Context, Result, bail, ensure};
 use driver::{DeviceDriver, NORMAL};
+use runtime::backend::Session;
 use serde::Serialize;
 use serde_json::{Value, json};
-use serve_sim::{Helper, run, sim};
+use serve_sim::{run, sim};
 use std::{fs, path::Path, sync::Arc, time::Instant};
 use store::atomic;
 use tokio::{sync::watch, task::JoinSet};
@@ -53,9 +54,13 @@ pub async fn preflight(p: &Plan) -> Result<()> {
             .context("install simslim or omit slimProfile")?;
     }
     if p.lanes.iter().any(Lane::input) {
-        run("serve-sim", &["--version"], NORMAL)
-            .await
-            .context("install serve-sim for tap and waitFor")?;
+        if runtime::backend::native()? {
+            native::check()?;
+        } else {
+            run("serve-sim", &["--version"], NORMAL)
+                .await
+                .context("install serve-sim for tap and waitFor")?;
+        }
     }
     Ok(())
 }
@@ -97,7 +102,7 @@ async fn execute(
     l: &Lane,
     dir: &Path,
     out: &mut Outcome,
-    helper: &mut Option<Helper>,
+    helper: &mut Option<Session>,
 ) -> Result<()> {
     let id = out.udid.as_deref().context("missing UDID")?;
     sim(&["boot", id]).await?;
@@ -122,13 +127,13 @@ async fn execute(
     }
     sim(&["install", id, p.app.to_str().context("invalid app path")?]).await?;
     if l.input() {
-        serve_sim::prepare_input(id, true).await?;
+        runtime::backend::prepare_input(id, true).await?;
     }
     let mut launch = vec!["launch", id, &p.bundle_id];
     launch.extend(l.launch_args.iter().map(String::as_str));
     sim(&launch).await?;
     if l.input() {
-        *helper = Some(Helper::start(id, dir).await?);
+        *helper = Some(Session::start(id, dir).await?);
     }
     for (i, step) in l.steps.iter().enumerate() {
         out.step = Some(i + 1);
@@ -141,7 +146,7 @@ async fn execute(
                 helper
                     .as_mut()
                     .context("missing helper")?
-                    .wait_for(s)
+                    .wait_present(s)
                     .await?;
             }
             Step::Tap(xy) => helper.as_mut().context("missing helper")?.tap(*xy).await?,

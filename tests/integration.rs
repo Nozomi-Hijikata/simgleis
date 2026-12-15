@@ -57,6 +57,7 @@ suite!(
     semantic_session,
     mcp_session,
     daemon_session,
+    driver_selection,
     daemon_interrupt_wait,
     daemon_start_race,
     mcp_cancel,
@@ -72,7 +73,13 @@ suite!(
 suite!(registry, migrate_registry, telemetry);
 
 #[cfg(feature = "dashboard")]
-suite!(dashboard, view_only_dashboard, dashboard, daemon_dashboard);
+suite!(
+    dashboard,
+    view_only_dashboard,
+    dashboard,
+    daemon_dashboard,
+    expired_dashboard
+);
 
 suite!(
     batch,

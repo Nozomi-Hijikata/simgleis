@@ -146,11 +146,12 @@ async fn input(reg: &Registry, entry: &Entry, id: &str, op: &Action) -> Result<O
         None
     };
     if let Some(identifier) = expected {
-        changed = Some(
-            h.wait_for(identifier)
-                .await
-                .context("tap sent, verification failed. Inspect before retrying")?,
-        );
+        let failure = "tap sent, verification failed. Inspect before retrying";
+        if recording.is_some() || observe {
+            changed = Some(h.wait_for(identifier).await.context(failure)?);
+        } else {
+            h.wait_present(identifier).await.context(failure)?;
+        }
     }
     if (recording.is_some() || observe)
         && let Some(before) = before
@@ -199,9 +200,7 @@ async fn input(reg: &Registry, entry: &Entry, id: &str, op: &Action) -> Result<O
 
 #[cfg(feature = "dashboard")]
 pub struct LiveSource {
-    pub frames: serve_sim::video::Video,
-    pub port: u16,
-    pub id: String,
+    pub frames: tokio::sync::watch::Receiver<driver::video::Frame>,
     entry: Entry,
 }
 
@@ -248,11 +247,9 @@ pub async fn live_source(
     );
     let id = entry.udid.clone().context("missing device")?;
     let helper = warm::connect(reg, &entry, &id).await?;
-    ensure!(helper.video, "no stream advertised");
+
     Ok(LiveSource {
-        frames: helper.frames,
-        port: helper.port,
-        id,
+        frames: helper.subscribe(&id)?,
         entry,
     })
 }
@@ -396,7 +393,7 @@ async fn device(
             no_repair_input,
         } => {
             if !no_repair_input {
-                serve_sim::prepare_input(id, e.app.is_none() || *repair_input).await?;
+                crate::backend::prepare_input(id, e.app.is_none() || *repair_input).await?;
             }
             let mut command = vec!["launch", id, bundle];
             command.extend(args.iter().map(String::as_str));
@@ -451,6 +448,16 @@ impl Registry {
         );
         Ok(())
     }
+    pub async fn prune_lane(&self, owner: &Owner, name: &str, lease: &str) -> Result<()> {
+        let _turn = self.actors.enter(name).await?;
+        let (mut entry, _lock) = self.find(name).await?;
+        ensure!(
+            entry.name == name && entry.lease == lease && entry.prunable(owner),
+            "expected an expired lane owned by this dashboard"
+        );
+        entry.delete(self).await
+    }
+
     pub async fn create_lane(&self, owner: &Owner, name: &str) -> Result<()> {
         use super::{
             cli::Spec,

@@ -14,6 +14,9 @@ fn rect(node: &Value) -> Result<[f64; 4]> {
 // Match the public serve-sim ax output. Keep original child indices even
 // when a full-screen container is absent from the flattened result.
 pub fn normalize(roots: Vec<Value>) -> Result<Value> {
+    normalize_ref(&roots)
+}
+pub fn normalize_ref(roots: &[Value]) -> Result<Value> {
     let first = roots.first().context("empty AX tree")?;
     let screen = rect(first)?;
     ensure!(screen[2] > 0. && screen[3] > 0., "invalid AX screen");

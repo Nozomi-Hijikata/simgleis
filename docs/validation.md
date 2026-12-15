@@ -12,7 +12,7 @@ Run [the portable suites](development.md#test-pyramid) with `just check-all`. Us
 | --- | --- |
 | Cannot find simctl or the SDK | Check `xcode-select -p` and `xcrun --sdk iphonesimulator --show-sdk-path`. Select a complete Xcode installation. |
 | No matching simulator | Inspect `xcrun simctl list runtimes` and `xcrun simctl list devicetypes`. Install an iOS runtime or override the IDs. |
-| Helper startup failed | Read the lane's `helper.log`. Check Node, the serve-sim version and native arm64 execution. |
+| Driver startup failed | Check native arm64 execution, the selected Xcode, the device type and `simgleis daemon logs`. For optional serve-sim, check Node and `helper.log`. |
 | First wait times out | Verify that the app launched and its accessibility identifier is present. Try the sequential baseline and another installed runtime. |
 | Wait after a tap fails | An acknowledged tap may have had no effect. Compare headless operation with Simulator.app already open in the background. |
 | Cleanup failed | Retry `simgleis cleanup` with the full run directory. Inspect the journal and `xcrun simctl list devices` manually if the recorded identity is incomplete. |
@@ -25,7 +25,7 @@ Run `bun run demo --interactive` with two free slots. Open the printed URL, capt
 
 The [UIKit fixture](../fixture/LaneFixture.swift) displays the role and a counter. Its accessibility ID changes after each tap. The stress demo asserts every intermediate count. Keep another application in focus while testing and note any focus changes.
 
-For a deeper check, run the following experiment directly with the external tools. Record macOS, Xcode, runtime, device type, serve-sim version and helper mode.
+For the optional serve-sim driver, run the following experiment directly with the external tools. Record macOS, Xcode, runtime, device type, serve-sim version and helper mode.
 
 1. Create two disposable devices of the same type. Leave an unrelated simulator running. Install the fixture on both test devices and launch distinct scenarios.
 2. Start helpers as described in the [input driver design](architecture.md). Check that each target returns its own identifier. Keep a text editor in the foreground and record focus changes.

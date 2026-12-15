@@ -1,0 +1,25 @@
+[package]
+name = "native"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "In-process Rust driver for Apple Silicon iOS Simulators"
+publish = false
+
+[dependencies]
+libc.workspace = true
+driver.workspace = true
+bytes.workspace = true
+anyhow.workspace = true
+serde_json.workspace = true
+tokio = { workspace = true, features = ["rt","sync","time"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros","rt"] }
+
+[target.'cfg(all(target_os = "macos", target_arch = "aarch64"))'.dependencies]
+objc2 = "0.6.3"
+block2 = "0.6.2"
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std","NSString","NSGeometry","NSObjCRuntime","NSObject","objc2-core-foundation"] }

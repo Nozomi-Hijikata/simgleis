@@ -9,9 +9,8 @@ Use the included buyer app to prove that one action reached the intended simulat
 Use a fresh checkout on an Apple Silicon Mac with the [demo prerequisites](../README.md#try-two-simulators). Run the commands from the repository root. Keep this shell open and start the client in the same checkout.
 
 ```sh
-bun install --frozen-lockfile
 bash scripts/demo.sh --prepare-only
-export PATH="$PWD/target/release:$PWD/node_modules/.bin:$PATH"
+export PATH="$PWD/target/release:$PATH"
 export SIMGLEIS_AGENT=buyer
 simgleis status
 ```
@@ -38,7 +37,7 @@ simgleis --json-errors tap-id buyer.open --wait-for buyer.cart --observe
 
 ### From an agent
 
-[Configure the client](mcp.md#configure-one-client) with the absolute path printed by `command -v simgleis` and agent `buyer`. Keep the checkout's `node_modules/.bin` on its PATH. Use this request instead of the shell tap.
+[Configure the client](mcp.md#configure-one-client) with the absolute path printed by `command -v simgleis` and agent `buyer`. Use this request instead of the shell tap.
 
 > Resume my active buyer lane. Stop unless buyer.count.0 and exactly one buyer.open are visible and buyer.cart is absent. Call tap_id once with id buyer.open and waitFor buyer.cart. Report whether buyer.count.1 and buyer.cart appeared. If anything fails, observe and report without tapping again.
 
@@ -55,7 +54,7 @@ The filter should print `true`. The transition should appear in the graph if `gr
 
 ## End or continue
 
-Stop the dashboard with Ctrl-C. To keep working, run `simgleis resume` in the original shell. To delete the disposable device and its data, run the following in that shell.
+If you started a dashboard, stop it with `simgleis dashboard --stop`. To keep working, run `simgleis resume` in the original shell. To delete the disposable device and its data, run the following in that shell.
 
 ```sh
 simgleis release

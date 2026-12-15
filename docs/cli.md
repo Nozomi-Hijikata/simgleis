@@ -59,7 +59,7 @@ The runner applies the profile to each freshly booted simulator with `simslim on
 | `{"tap":[0.5,0.5]}` | Dispatch one tap at normalized coordinates in the current screen orientation. The origin is top left. Both values must be in [0, 1]. |
 | `{"screenshot":"cart"}` | Write a nonempty PNG to `<run>/buyer/cart.png` for the buyer lane. Use the lane naming rules and require unique screenshot names within a lane. |
 
-Give boot readiness and profile application 120 seconds each and other individual subprocesses 30 seconds by default. A shorter enclosing deadline always wins. On the first failure, skip remaining steps in that lane and begin cleanup. Never retry a tap after an uncertain result.
+Give boot readiness, app installation and profile application 120 seconds each and other individual subprocesses 30 seconds by default. A shorter enclosing deadline always wins. On the first failure, skip remaining steps in that lane and begin cleanup. Never retry a tap after an uncertain result.
 
 ## Synchronize lanes
 

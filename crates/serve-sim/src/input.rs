@@ -117,11 +117,7 @@ impl Channel {
         self.sequence = ids[1];
         for (kind, ack) in [("begin", ids[0]), ("end", ids[1])] {
             if kind == "end" {
-                let hold = std::env::var("SIMGLEIS_TAP_MS")
-                    .ok()
-                    .and_then(|s| s.parse::<u64>().ok())
-                    .filter(|ms| (8..=100).contains(ms))
-                    .unwrap_or(40);
+                let hold = driver::hold_ms();
                 sleep(Duration::from_millis(hold)).await;
             }
             let mut frame = vec![TOUCH];

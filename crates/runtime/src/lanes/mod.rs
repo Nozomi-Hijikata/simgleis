@@ -10,6 +10,7 @@ mod history;
 mod lifecycle;
 mod metrics;
 
+mod native_pool;
 mod operations;
 mod screens;
 mod semantic;
@@ -100,6 +101,7 @@ pub struct Registry {
     graph_ready: std::sync::Arc<tokio::sync::OnceCell<()>>,
 
     local: warm::Sessions,
+    native: native_pool::Pool,
     pub actors: crate::actors::Actors,
 }
 fn lock(path: &Path) -> Result<File> {
@@ -208,6 +210,9 @@ impl Entry {
     fn expired(&self) -> bool {
         self.phase != Phase::Idle && self.expires <= now()
     }
+    fn prunable(&self, owner: &Owner) -> bool {
+        self.expired() && !self.checkpoint && &self.owner == owner
+    }
     fn allowed(&self, owner: &Owner) -> bool {
         self.phase == Phase::Ready && !self.expired() && (&self.owner == owner || self.shared)
     }
@@ -235,6 +240,7 @@ impl Entry {
             expires: self.expires,
             shared: self.shared,
             controllable: self.allowed(owner),
+            prunable: self.prunable(owner),
             lease: &self.lease,
         }
     }

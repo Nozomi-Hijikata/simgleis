@@ -1,5 +1,6 @@
 //! Lane lifetime, concurrency, resource admission and operation execution.
 pub mod actors;
+pub mod backend;
 pub mod capacity;
 pub mod lanes;
 

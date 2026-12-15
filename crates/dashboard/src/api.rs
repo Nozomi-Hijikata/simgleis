@@ -48,6 +48,10 @@ pub(super) async fn handle(
                 app.reg.create_lane(&app.owner, &name).await?;
                 return Ok(Json(serde_json::json!({})).into_response());
             }
+            Request::Prune { name, lease } => {
+                app.reg.prune_lane(&app.owner, &name, &lease).await?;
+                return Ok(Json(serde_json::json!({})).into_response());
+            }
             Request::Release { name, lease } => (name, lease, Action::Release { pool: false }),
             Request::Install { name, lease, app } => {
                 (name, lease, Action::Install { app: app.into() })

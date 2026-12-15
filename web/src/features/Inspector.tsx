@@ -50,17 +50,17 @@ export function Inspector({
     <>
       {" "}
       <div className="toolbar">
-        <Button id="inspect" disabled={busy} onClick={() => inspect("inspect")}>
+        <Button id="inspect" busy={busy} onClick={() => inspect("inspect")}>
           <Scan />
           Inspect UI
         </Button>
-        <Button disabled={busy} onClick={() => inspect("resources")}>
+        <Button busy={busy} onClick={() => inspect("resources")}>
           Resources
         </Button>
-        <Button disabled={busy} onClick={() => inspect("stats")}>
+        <Button busy={busy} onClick={() => inspect("stats")}>
           Stats
         </Button>
-        <Button disabled={busy} onClick={() => inspect("trace")}>
+        <Button busy={busy} onClick={() => inspect("trace")}>
           <FileDown />
           Trace
         </Button>

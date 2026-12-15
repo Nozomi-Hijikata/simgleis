@@ -18,13 +18,34 @@ These commands use isolated simulator doubles on every platform. They time a per
 
 Each run writes raw round times, p50/p95/p99 in milliseconds, mean response bytes and the number of external tool double invocations during measured rounds to `build/mcp.*/report.json`. Bun reports CPU microseconds and peak RSS for the MCP child over its lifetime, including warm-up. A separately started daemon is outside those resource counters. Compare wall times on the same host. Use native input benchmarks to assess Simulator latency.
 
+## Native driver regression checks
+
+```sh
+just bench-native-grid
+BENCH_SAMPLES=20 just bench-native
+just bench-native-compare build/native.OLD/report.json build/native.NEW/report.json
+```
+
+**Every host.** `just test` runs the same grid budgets as `just bench-native-grid`. These synthetic layouts count visited points on a 402 × 874 point screen and compare ordered hits against all 351 points. Empty, toolbar, keyboard and dense layouts allow at most 145, 180, 225 and 351 probes. The first pass must cover at least 78% of all integer placements of an isolated [44 × 44 point control](https://developer.apple.com/design/human-interface-guidelines/buttons) on that screen. Tests also verify backward expansion, duplicate suppression and coverage of the far edge on large screens within 585 points. The portable benchmark tests inject invalid reports and regressions into the [comparison script](../scripts/native-check.jq).
+
+**Apple Silicon.** `just bench-native` builds the release binary and a disposable buyer app with Xcode. It needs one free lane and jq. The script uses direct execution to keep other daemon sessions out of the measurement. It releases its own lane on exit. Use `BENCH_DEVICE` and `BENCH_RUNTIME` to pin identifiers. The default is 10 samples, with a supported range of 5–100. Use at least 20 for p95 comparisons.
+
+1. Warm the Rust worker once per mode. Check that a missing ID still triggers hit testing.
+2. Alternate adaptive and exhaustive reads on the same unchanged app. Check the exact normalized result, masking only clock labels in the status bar. Record tree walk time, grid time, total wall time and actual hit tests. Grid time includes final normalization. Check a fresh presence-only read for the existing button with zero hit tests.
+3. Open two subscribers to one Live feed. Measure first JPEG time separately. For each 40 ms tap, record dispatch completion, the first changed JPEG observed after dispatch and verification of the exact next counter. A frame can show a pressed state before the app updates. Counter verification establishes the effect. The benchmark never repeats a failed tap.
+4. Inspect `build/native.*/report.json` and `load.txt`. No screen contents are saved in the report. Each pair must agree, all taps must be verified and adaptive probes must stay within 65% of exhaustive probes on this fixture. The process exits nonzero on failure.
+
+**Comparison.** Use clean revisions on the same Mac under comparable load. The comparator requires matching OS and architecture, Xcode, device type, runtime and sample count. It recomputes nearest-rank p50 and p95 from the raw samples. Any increase in either probe percentile fails. A timing percentile fails above 1.2 times its baseline plus 5 ms. These are review thresholds for this benchmark. Repeat a failing comparison with alternating revisions to distinguish host contention from a persistent change. The first Live frame is a single cold measurement outside the percentile gate.
+
+For the complete agent path, also run [the MCP loop](#end-to-end-agent-loop). It includes command scheduling, lease checks, AX targeting and the returned observation. A presence-only sample cannot substitute for this measurement.
+
 ## End-to-end agent loop
 
 ```sh
 BENCH_SAMPLES=40 just bench-agent-loop 3
 ```
 
-On Apple Silicon with Xcode, run this from a checkout after `just setup`. The command builds the UIKit fixture and stages temporary buyer and seller lanes. It uses the current registry and capacity limits, then releases only the staged lanes. Stop an older daemon before switching builds. Stopping it disconnects its dashboards. Linux runs the same MCP workload against isolated test doubles.
+On Apple Silicon with Xcode, run this from a checkout after `just setup`. The command builds the UIKit fixture and stages temporary buyer and seller lanes one at a time. Set `BENCH_SETUP_JOBS=2` to stress parallel cold starts. Each lane waits up to 60 seconds for an actionable button. Setup concurrency never changes the number of simultaneous requests in measured rounds. It uses the current registry and capacity limits, then releases only the staged lanes. Stop an older daemon before switching builds. Stopping it disconnects its dashboards. Linux runs the same MCP workload against isolated test doubles.
 
 On Linux, use `BENCH_AX_DELAY_MS=75 BENCH_SAMPLES=30 just bench-agent-loop 3` to delay the visible counter after each tap. The fixture emits frames every 60 ms. Compare with the default zero delay to separate waiting time from immediate checks. The report records `mockAxDelayMs`. This setting does not affect native Simulator runs.
 
@@ -122,7 +143,7 @@ Run `just bench-dashboard 8` from the checkout. Set `CHROMIUM` to an installed C
 - Five synchronized center taps alternate the screens between white and black. Set BENCH_SAMPLES to choose 1–999 taps. The report includes raw samples and nearest-rank p50, p95 and p99. Use at least 100 samples to study the tail. ACK time ends when all replies appear in the UI. Change time ends when every image yields the changed pixel in a canvas read. Both include browser automation overhead. These are synthetic results and do not measure native display presentation.
 - CPU and RSS sample the server via ps. CPU averaging depends on the OS. Linux also reports voluntary context switches across server threads during a one-second idle window when procfs is available. This is a scheduling proxy, not a hardware wakeup count.
 
-Run `just bench-input 2 12` to exercise 40, 25, 16 and 8 ms touch durations with fresh helpers. `SIMGLEIS_TAP_MS` accepts integer values from 8 to 100 for the direct touch transport. The helper inherits this setting on startup. The default remains 40 ms. Compare recognition rates on native apps before shortening it. Each CLI report includes the hold duration. Failed mock benchmarks retain helper logs alongside the report directory.
+Run `just bench-input 2 12` to exercise 40, 25, 16 and 8 ms touch durations with fresh driver sessions. `SIMGLEIS_TAP_MS` accepts integer values from 8 to 100 for the direct touch transport. The driver host inherits this setting on startup. Restart the daemon after changing it. The default remains 40 ms. Compare recognition rates on native apps before shortening it. Each CLI report includes the hold duration. Failed mock benchmarks retain helper logs alongside the report directory.
 
 Run `just bench-size` to compare release executables for the same target. The last build uses the default dashboard feature. Run `cargo test --locked --no-default-features` to exercise the CLI-only configuration.
 

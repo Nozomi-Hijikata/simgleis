@@ -298,9 +298,14 @@ pub enum Action {
         #[arg(long)]
         idle: bool,
     },
-    /// Serve the local dashboard without opening a window.
+    /// Start or reuse the local dashboard and print its private URL.
     #[cfg(feature = "dashboard")]
+    // A foreground-only daemon would return a URL that dies on CLI exit.
+    #[serde(rename = "DashboardService")]
     Dashboard {
+        /// Stop the daemon dashboard without releasing any lanes.
+        #[arg(long, conflicts_with_all = ["view_only", "port"])]
+        stop: bool,
         /// Allow only device listing and simctl screenshots.
         #[arg(long)]
         view_only: bool,

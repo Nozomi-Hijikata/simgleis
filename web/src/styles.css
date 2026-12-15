@@ -361,6 +361,7 @@ footer {
   margin-top: 18px;
 }
 .workspace {
+  container-type: inline-size;
   display: grid;
   grid-template-rows: auto auto minmax(0, 1fr) auto;
   height: max(620px, calc(100dvh - 188px));
@@ -372,6 +373,14 @@ nav,
 }
 .feedback {
   padding: 10px 16px;
+}
+/* Leave room for timing without resizing the simulator after each input. */
+@container (max-width: 640px) {
+  .feedback {
+    display: grid;
+    grid-template-rows: auto 1lh;
+    gap: 4px;
+  }
 }
 aside {
   padding: 18px;

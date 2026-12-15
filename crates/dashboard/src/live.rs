@@ -120,7 +120,7 @@ impl Feed {
     async fn start(app: &App, sub: Subscription) -> Result<Self> {
         let source =
             Arc::new(live_source(&app.reg, &app.owner, &sub.name, &sub.lease, &app.screens).await?);
-        let mut body = source.frames.subscribe(source.port, &source.id);
+        let mut body = source.frames.clone();
         let (tx, frames) = watch::channel(body.borrow_and_update().jpeg.clone());
         tokio::spawn(publish(
             app.leases.subscribe(),

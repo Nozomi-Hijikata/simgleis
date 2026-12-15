@@ -5,56 +5,31 @@ use bytes::{Buf, Bytes, BytesMut};
 use http_body_util::{BodyExt, Empty};
 use hyper::{StatusCode, client::conn::http1, header};
 use hyper_util::rt::TokioIo;
-use std::sync::{Arc, Mutex, Weak};
+
 use tokio::{
     net::TcpStream,
     sync::watch,
-    time::{Duration, Instant, timeout},
+    time::{Duration, timeout},
 };
 
 #[derive(Clone, Default)]
-pub struct Video(Arc<Mutex<Weak<watch::Sender<Frame>>>>);
+pub struct Video(driver::video::Feed);
 impl Video {
     pub fn subscribe(&self, port: u16, id: &str) -> watch::Receiver<Frame> {
-        let mut slot = self.0.lock().unwrap();
-        if let Some(tx) = slot.upgrade() {
-            // Subscribe before checking. A sender with no other readers may already be shutting down.
-            let rx = tx.subscribe();
-            if tx.receiver_count() > 1 {
-                return rx;
-            }
-        }
-        let (tx, rx) = watch::channel(Frame::default());
-        let tx = Arc::new(tx);
-        *slot = Arc::downgrade(&tx);
         let id = id.to_owned();
-        tokio::spawn(async move {
-            tokio::select! {
-                _ = tx.closed() => {},
-                _ = pump(&tx, port, &id) => {},
-            }
-        });
-        rx
+        self.0
+            .subscribe(move |tx| async move { pump(&tx, port, &id).await })
     }
 }
-
 async fn pump(tx: &watch::Sender<Frame>, port: u16, id: &str) -> Result<()> {
     let mut body = timeout(Duration::from_secs(5), stream(port, id)).await??;
     let mut buffer = Frames::default();
-    let mut last = Instant::now();
-    let mut sequence = 0;
+    let mut publisher = driver::video::Publisher::default();
     while let Some(chunk) = body.frame().await {
         if let Ok(data) = chunk?.into_data() {
             buffer.data.extend_from_slice(&data);
             while let Some(jpeg) = buffer.pop()? {
-                if tx.borrow().jpeg != jpeg {
-                    sequence += 1;
-                } else if last.elapsed() < Duration::from_millis(500) {
-                    continue;
-                }
-                // Keep idle dashboards alive without waking AX on heartbeats.
-                tx.send_replace(Frame { jpeg, sequence });
-                last = Instant::now();
+                publisher.push(tx, jpeg);
             }
         }
     }

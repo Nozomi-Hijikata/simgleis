@@ -212,3 +212,15 @@ bench-daemon lanes="3":
 # Measure concurrent MCP observe and verified taps on disposable fixtures.
 bench-agent-loop lanes="3":
     bash scripts/bench-mcp.sh loop {{quote(lanes)}}
+
+# Measure real AX reads, verified input and shared Live on a disposable iPhone.
+bench-native:
+    bash scripts/bench-native.sh
+
+# Fail on incomplete reports, mismatched hosts, excess work or timing regressions.
+bench-native-compare baseline candidate:
+    jq -s -f scripts/native-check.jq {{quote(baseline)}} {{quote(candidate)}}
+
+# Count grid work against deterministic layouts on any host. Also runs in just test.
+bench-native-grid:
+    cargo test --locked -p native --lib grid::tests:: -- --nocapture --test-threads=1

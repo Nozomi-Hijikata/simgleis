@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { useState } from "react";
 import { afterEach, expect, test, vi } from "vitest";
 import type { Lane } from "@/generated/protocol";
 import { control } from "@/transport/control";
@@ -14,6 +15,7 @@ const lane: Lane = {
   state: "ready",
   shared: false,
   controllable: true,
+  prunable: false,
   expires: 0,
   owner: null,
   udid: null,
@@ -38,19 +40,9 @@ test("a snapshot dispatches normalized coordinates only when armed", async () =>
   expect(onTap).toHaveBeenCalledWith(0.25, 0.5);
 });
 
-test("preserve rejected input and any newer draft when a reply arrives", async () => {
-  vi.stubGlobal(
-    "fetch",
-    vi.fn().mockImplementation(async () => new Response("frame")),
-  );
-  vi.stubGlobal("URL", { createObjectURL: () => "blob:frame", revokeObjectURL: vi.fn() });
-  const pending = Promise.withResolvers<{ dispatchMs: number }>();
-  const send = vi
-    .spyOn(control, "send")
-    .mockRejectedValueOnce(Error("Unconfirmed"))
-    .mockReturnValueOnce(pending.promise)
-    .mockResolvedValue({ dispatchMs: 1 });
-  render(
+function DetailHarness() {
+  const [busy, setBusy] = useState(false);
+  return (
     <Detail
       lane={lane}
       lanes={[lane]}
@@ -59,12 +51,48 @@ test("preserve rejected input and any newer draft when a reply arrives", async (
       live={false}
       viewOnly={false}
       online
-      busy={false}
-      setBusy={vi.fn()}
+      busy={busy}
+      setBusy={setBusy}
       back={vi.fn()}
-    />,
+    />
   );
-  await screen.findByRole("img");
+}
+
+async function renderDetail() {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn().mockImplementation(async () => new Response("frame")),
+  );
+  vi.stubGlobal("URL", { createObjectURL: () => "blob:frame", revokeObjectURL: vi.fn() });
+  render(<DetailHarness />);
+  return screen.findByRole("img");
+}
+
+test("tap mode ignores further input until acknowledgement and disarms on failure", async () => {
+  const pending = Promise.withResolvers<{ dispatchMs: number }>();
+  const send = vi.spyOn(control, "send").mockReturnValue(pending.promise);
+  const image = await renderDetail();
+  const tap = screen.getByRole("button", { name: "Tap" });
+  fireEvent.click(tap);
+  fireEvent.click(image);
+  expect(tap.getAttribute("aria-pressed")).toBe("true");
+  fireEvent.click(image);
+  fireEvent.keyDown(image, { key: "Enter" });
+  expect(send).toHaveBeenCalledTimes(1);
+  await act(async () => pending.reject(Error("Unconfirmed")));
+  expect(tap.getAttribute("aria-pressed")).toBe("false");
+  fireEvent.click(image);
+  expect(send).toHaveBeenCalledTimes(1);
+});
+
+test("preserve rejected input and any newer draft when a reply arrives", async () => {
+  const pending = Promise.withResolvers<{ dispatchMs: number }>();
+  const send = vi
+    .spyOn(control, "send")
+    .mockRejectedValueOnce(Error("Unconfirmed"))
+    .mockReturnValueOnce(pending.promise)
+    .mockResolvedValue({ dispatchMs: 1 });
+  await renderDetail();
   const input = screen.getByLabelText<HTMLInputElement>("Keyboard input");
   const button = screen.getByLabelText("Send text");
   fireEvent.change(input, { target: { value: "first" } });

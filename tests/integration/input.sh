@@ -422,3 +422,17 @@ JSON
     jq -se 'sort_by(.id) | .[1].result.structuredContent.completed==2 and .[2].error.code==-32602' replies || fail_assertion
     sg release
 }
+
+driver_selection() {
+    export SIMGLEIS_DAEMON=1
+    sg up
+    for mode in native-ipc native-ffi invalid; do
+        SIMGLEIS_DRIVER=$mode reject tap 0.5 0.5
+        grep -q SIMGLEIS_DRIVER error.log
+    done
+    SIMGLEIS_DRIVER=native reject tap 0.5 0.5
+    grep -q 'driver mismatch' error.log
+    ! grep -q '^tap ' events || fail_assertion
+    sg release
+    sg daemon stop
+}

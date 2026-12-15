@@ -16,7 +16,7 @@ simgleis daemon restart
 simgleis daemon stop
 ```
 
-Status and logs work without starting the runtime. The runtime exits after five minutes without clients or requests. Closing the dashboard CLI closes its web server. Stopping the runtime disconnects all its dashboards and stops its helpers. SQLite retains leases and Simulator state remains on the host. Use `release` to remove a device. After a disconnect, inspect state with `resume` before repeating an input.
+Status and logs work without starting the runtime. The runtime exits after five minutes without requests or clients unless it hosts a dashboard. Stopping the runtime disconnects its dashboard and closes its driver sessions. SQLite retains leases and Simulator state remains on the host. Use `release` to remove a device. After a disconnect, inspect state with `resume` before repeating an input.
 
 The macOS socket lives inside the private `registry-v1` directory under `SIMGLEIS_HOME` (default `~/.simgleis`). Use a short absolute path. Keep this directory owner-only. For troubleshooting, set `SIMGLEIS_DAEMON=0` in the CLI or MCP client environment. This runs the same operations directly with the same registry and file locks. Batch commands, file-based recordings and diagnostics, explicit trace files, pool management and lease watches also run directly.
 
@@ -25,9 +25,8 @@ The macOS socket lives inside the private `registry-v1` directory under `SIMGLEI
 From the simgleis checkout, run these commands in the shell that will launch your agent. Keep the absolute PATH entries when switching projects.
 
 ```sh
-bun install --frozen-lockfile
 cargo build --locked --release
-export PATH="$PWD/target/release:$PWD/node_modules/.bin:$PATH"
+export PATH="$PWD/target/release:$PATH"
 ```
 
 In the app's worktree, build a Simulator .app with the project's own build command. Then use the example below with real values for the app, bundle and accessibility IDs.
@@ -53,7 +52,7 @@ The launch arguments in this example belong to the included fixture. Omit the se
 - Use `--lane NAME` on every command for an explicitly named lane. Lane names are unique across the registry. Names and agent labels start with a lowercase letter and contain up to 48 lowercase ASCII letters, digits, hyphens or underscores.
 - A lease coordinates cooperating clients under the same OS account. It provides no isolation against another process that can edit the registry or operate simctl directly. A per-device lock rejects simultaneous operations on the same device. Other devices remain usable.
 - The default lease lasts 3,600 seconds. Set `up --ttl 7200` to change it. Successful owner operations, explicit `renew` and dashboard taps extend the lease. Dashboard captures, inspections and status polling leave it unchanged. Times in status are Unix seconds.
-- Expired devices stay allocated until the owner resumes them with `up`, releases them, or someone runs `prune`. Resume clears expired sharing permissions. Check `status` before pruning. Pruning applies to all expired owners in the registry and deletes their data.
+- Expired devices keep their slots and data. The owner can resume them with `up`, release them, or use **Expired · Review** in the dashboard to delete owned expired lanes together. The dialog lists the devices before confirmation. It skips other owners and checkpoints. The server checks each lease again before deleting the device. Resume clears expired sharing permissions. Check `status` before pruning. Pruning applies to all expired owners in the registry and deletes their data.
 
 ```sh
 # In the login agent's shell
@@ -66,7 +65,7 @@ simgleis release --lane login-flow --pool
 
 ## Input repair
 
-Before launch, simgleis checks the selected simulator for Device Hub interference. If the flag is set and the lane has no tracked app, simgleis runs `serve-sim repair-input -d UDID` once and checks the flag again before launch. Batch lanes with input also check before launch. A missing or unreadable flag skips repair. A failed repair stops the launch. A later tap is never retried automatically.
+Before launch, simgleis checks the selected simulator for Device Hub interference. If the flag is set and the lane has no tracked app, the Rust driver clears the flag, restarts backboardd through simctl, waits for boot readiness and checks the flag again before launch. Batch lanes with input also check before launch. A missing or unreadable flag skips repair. A failed repair stops the launch. A later tap is never retried automatically.
 
 **Repair restarts SpringBoard and closes running apps on that simulator.** Apps started outside simgleis may be untracked. Use `simgleis launch --no-repair-input BUNDLE_ID` to preserve them or to use Xcode alone. If the lane already has a tracked app, the default launch stops on a blocked flag. After saving any work, use `simgleis launch --repair-input BUNDLE_ID` with the original arguments to allow repair and relaunch.
 
@@ -112,7 +111,9 @@ simgleis observe --since before.json
 
 ## Dashboard and background behavior
 
-Run `simgleis dashboard` and open the printed loopback URL including its fragment. Use `--port 8484` for a fixed port. Keep this URL private. Each server generates a new random access token. Ctrl-C stops the server and leaves persistent devices in place. The interactive demo additionally releases its own temporary lanes on exit.
+Run `simgleis dashboard` and open the printed loopback URL including its fragment. Keep this URL private. The command returns immediately and the daemon hosts one dashboard per registry. Run it again from the same worktree and agent to retrieve the same URL. Other owners can share lanes with that dashboard using `up --share`. They cannot retrieve its token. Use `--port 8484` at startup for a fixed port.
+
+Run `simgleis dashboard --stop` as the original owner to stop only the dashboard. Stop it before changing the port or switching between interactive and view-only modes. A new server generates a new token. Direct mode (`SIMGLEIS_DAEMON=0`) runs an independent foreground server until Ctrl-C. The interactive demo uses direct mode for its server and releases its own temporary lanes on exit.
 
 The [control channel](dashboard.md) notifies the browser when the device list changes. Active tabs also reconcile every 15 seconds and fall back to five-second polling when disconnected. **Grid** opens by default when at least two ready lanes are accessible. Grid uses the full window width and chooses the column count from the available width and height. Screens keep their aspect ratio. Narrow tiles move the agent name to the hover tooltip and keep the device and capture time below the screen. On smaller displays, scroll vertically to see additional rows. Only your own and explicitly shared ready devices appear. Interactive dashboards start in **Live**. Switch it off to show the snapshot menu. Grid then requests independent screenshots every three seconds initially. Choose an auto-refresh interval of 1, 3 or 5 seconds or select **Manual**. This setting applies only to Grid. **Refresh** requests another set of images even while paused. Hidden tabs suspend automatic captures.
 
@@ -129,19 +130,19 @@ The [control channel](dashboard.md) notifies the browser when the device list ch
 | `T` | Toggle Tap in Detail. Each click sends one tap. Clicks during dispatch are ignored. |
 | `Esc` | Cancel an armed tap first, then return to Grid or exit Focus. |
 
-Live uses serve-sim 0.1.50. Opening a live tile carries video into Detail. Tap **Live** again to return to snapshots. Offscreen tiles briefly retain their last frame and connection for fast navigation. Unused feeds close after 1.5 seconds. Hiding the tab closes subscriptions immediately. Refresh keeps healthy streams connected. Watching a stream does not renew the lease. Helpers stay warm until lease retirement, so use snapshots if you want to minimize resource use. Grid normally requests up to 12 frames per second per tile. After a confirmed tap, Grid requests the next frame immediately and favors that tile for half a second, up to 30 fps within the shared budget. Live input requires a frame decoded within the last two seconds. Detail requests a new frame after each decode and displays the measured decode rate. Losing focus, switching devices or losing video disarms taps. Video retries three times with increasing delays, then keeps retrying about every 15 seconds with jitter. Input is never automatically replayed. If video stays offline, press **Refresh** in Grid or retry **Live** in Detail. After upgrading, a lane with an old helper may need a new lease. Save any app state before releasing a device.
+Live uses the [Rust driver](native-driver.md) on Apple Silicon. Opening a live tile carries video into Detail. Tap **Live** again to return to snapshots. Offscreen tiles briefly retain their last frame and connection for fast navigation. Unused feeds close after 1.5 seconds. Hiding the tab closes subscriptions immediately. Refresh keeps healthy streams connected. Watching a stream does not renew the lease. Control sessions stay warm until lease retirement, so use snapshots if you want to minimize resource use. Grid normally requests up to 12 frames per second per tile. After a confirmed tap, Grid requests the next frame immediately and favors that tile for half a second, up to 30 fps within the shared budget. Live input requires a frame decoded within the last two seconds. Detail requests a new frame after each decode and displays the measured decode rate. Losing focus, switching devices or losing video disarms taps. Video retries three times with increasing delays, then keeps retrying about every 15 seconds with jitter. Input is never automatically replayed. If video stays offline, press **Refresh** in Grid or retry **Live** in Detail. After upgrading, a lane with an old helper may need a new lease. Save any app state before releasing a device.
 
 In snapshot mode, Grid loads a tile when it becomes visible. Filtered and offscreen tiles skip periodic work. Each visible refresh still captures a new PNG. When its bytes are identical, the browser keeps the decoded image and updates the capture time.
 
 Select a card to open **Detail**. The selection itself sends no input. Use **Capture** for a fresh still or **Inspect UI** for accessibility data. **Tap** stays on after successful taps and swipes. Press **Esc** or click **Tap** again to stop. Live keeps video flowing during the tap. In snapshot mode the dashboard starts a capture immediately after dispatch. A second still around 450 ms after the first capture helps show completed animations. You can act on the first image immediately. Switching devices or starting another action discards any pending update. A still can become stale if the app moves. Check the result before issuing another tap.
 
-After a tap, **Dispatch** measures the browser request through the input response, including helper startup when needed. In snapshot mode, **First capture** measures the next screenshot request through assignment of the image URL. These timings exclude the follow-up capture and browser paint. A fast response does not prove that the app changed. Verify the resulting screen or accessibility identifier.
+After a tap, **Dispatch** measures the browser request through the input response, including driver startup when needed. In snapshot mode, **First capture** measures the next screenshot request through assignment of the image URL. These timings exclude the follow-up capture and browser paint. A fast response does not prove that the app changed. Verify the resulting screen or accessibility identifier.
 
-Use `simgleis dashboard --view-only` to restrict this server to listing and screenshots. The server rejects live streams, taps and accessibility queries even if requested directly. The demo equivalent is `bash scripts/demo.sh --view-only`. Both skip serve-sim. Other clients with the same owner can still issue CLI commands.
+Use `simgleis dashboard --view-only` to restrict this server to listing and screenshots. The server rejects live streams, taps and accessibility queries even if requested directly. The demo equivalent is `bash scripts/demo.sh --view-only`. Both skip the input and video driver. Other clients with the same owner can still issue CLI commands.
 
 Other worktrees see metadata only by default. From each owner, use `simgleis up --share` to grant local dashboards capture, inspection, input and lane history access. Use `up --private` to revoke access. CLI ownership stays with the original agent. Changing sharing or reassigning a device rotates the lease ID so a stale page cannot tap its replacement.
 
-simgleis sends input to the UDID through a lease-specific serve-sim helper and takes screenshots via simctl. It never drives the Mac pointer or keyboard. The helper can start Simulator.app in the background. Desktop focus and headless support still need verification on the specific Xcode and runtime pair.
+simgleis sends input to the UDID through a lease-specific driver session and takes screenshots via simctl. It never drives the Mac pointer or keyboard. The optional serve-sim helper can start Simulator.app in the background. Desktop focus and headless support still need verification on the specific Xcode and runtime pair.
 
 ### Managing devices
 
@@ -165,7 +166,7 @@ The registry lives under `~/.simgleis/registry-v1`. Set `SIMGLEIS_HOME` to an ab
 
 At admission the runner estimates available memory from free, inactive and speculative pages on macOS. It uses the lower of remaining slots and the estimated number of additional devices that fit. Batch jobs can be reduced below `--jobs`. No available slot fails admission. This estimate cannot predict simultaneous allocations by other applications. There is no automatic eviction. Existing devices and matching idle reserves can be reused at the limit. Idle reserves count against capacity and are available only to persistent lanes.
 
-If a process stops during setup, retry `up` with the same identity. For a failed recycle or deletion, retry `release`. Inspect `simgleis status` and `xcrun simctl list devices` before intervening manually. The runner checks the exact generated name and recorded UDID before lifecycle operations and refuses ambiguous ownership. The first live stream, tap, inspection or wait starts the helper. Subsequent CLI and dashboard commands reuse it for that lease. Release, recycling, expiry and lease rotation retire it. The supervisor reuses one input WebSocket across CLI and dashboard taps. Accessibility queries use fresh HTTP snapshots on the helper's persistent connection. Helpers without WebSocket support keep the CLI fallback. A tap with an uncertain outcome is never retried automatically. Check the result with `inspect` or `wait`. Helper diagnostics for persistent devices live in `registry-v1/logs-UDID/helper.log`. Use [batch cleanup](cli.md) for a disposable run directory.
+If a process stops during setup, retry `up` with the same identity. For a failed recycle or deletion, retry `release`. Inspect `simgleis status` and `xcrun simctl list devices` before intervening manually. The runner checks the exact generated name and recorded UDID before lifecycle operations and refuses ambiguous ownership. The first live stream, tap, inspection or wait opens the driver session. Subsequent CLI and dashboard commands reuse it for that lease. Release, recycling, expiry and lease rotation retire it. The Rust worker reuses its HID client and takes a fresh accessibility snapshot for each query. A tap with an uncertain outcome is never retried automatically. Check the result with `inspect` or `wait`. Use `simgleis daemon logs` for runtime diagnostics. The optional serve-sim backend writes helper diagnostics to `registry-v1/logs-UDID/helper.log`. Use [batch cleanup](cli.md) for a disposable run directory.
 
 ## Registry migration
 

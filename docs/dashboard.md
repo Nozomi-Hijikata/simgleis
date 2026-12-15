@@ -1,6 +1,6 @@
 # Dashboard protocol v1
 
-The [React console](../web/src/) and the CLI use the same Rust lane registry and simulator drivers. The dashboard prints `http://localhost:PORT/#TOKEN` and binds to IPv4 loopback. The numeric `127.0.0.1` address remains available on the same port. Use the same hostname throughout a session. Every startup prints a new private URL. Open it with the fragment intact. The browser keeps the access token in session storage and clears the fragment. Do not publish the URL.
+The [React console](../web/src/) and the CLI use the same Rust lane registry and simulator drivers. The dashboard prints `http://localhost:PORT/#TOKEN` and binds to IPv4 loopback. The numeric `127.0.0.1` address remains available on the same port. Use the same hostname throughout a session. The daemon reuses the private URL for the same owner and mode until the server stops. Open it with the fragment intact. The browser keeps the access token in session storage and clears the fragment. Do not publish the URL.
 
 ## Channels
 
@@ -27,10 +27,11 @@ Send `{"op":"list"}` to obtain capacity, device metadata, lease generations and 
 | `stats`, `trace` | `name`, `lease` | Last 100 recorded operations for this lane name, including previous generations |
 | `create` | `name` | Acquire a new lane with the dashboard owner's defaults. Reject duplicate names. |
 | `install` | `name`, `lease`, `app` | Install a Simulator .app from the dashboard host. Use an absolute path. |
+| `prune` | `name`, `lease` | Delete one expired, owned lane after rechecking its lease. Excludes checkpoints. |
 | `release` | `name`, `lease` | Permanently delete the owned simulator and its data |
 | `tap` | `name`, `lease`, `x`, `y`, optional `raw` | Compatibility path for a single tap |
 
-A view-only server accepts only `list` and `screen` over HTTP. Sharing grants access to inspection, history and input. Install and release always require ownership. Group actions issue one request per selected lease and report partial failures individually.
+A view-only server accepts only `list` and `screen` over HTTP. Sharing grants access to inspection, history and input. Install, release and prune always require ownership. The `prunable` field identifies expired lanes eligible for owner cleanup. View-only dashboards cannot delete devices. Group actions issue one request per selected lease and report partial failures individually.
 
 ## Control
 
@@ -48,7 +49,7 @@ Use the JSON-RPC 2.0 envelope with one request per text frame and increasing pos
 {"jsonrpc":"2.0","id":1,"result":{"dispatchMs":52.4}}
 ```
 
-Use normalized coordinates in [0, 1]. Set `raw` for native portrait coordinates on live frames. Snapshot taps use orientation mapping. `input.swipe` accepts `lane`, `lease`, `raw`, `from` and `to` with point pairs. `input.type` accepts `lane`, `lease` and `text` with 1–1024 printable ASCII characters. The supervisor reuses the tap connection. Swipes and typing invoke serve-sim gesture and type commands against the active helper. Text travels through stdin.
+Use normalized coordinates in [0, 1]. Set `raw` for native portrait coordinates on live frames. The Rust driver supports upright portrait input. `input.swipe` accepts `lane`, `lease`, `raw`, `from` and `to` with point pairs. `input.type` accepts `lane`, `lease` and `text` with 1–1024 printable ASCII characters. The Rust driver reuses the HID client for taps, swipes and typing. Text is sent as key events.
 
 The server accepts up to 16 concurrent operations per tab and one in-flight operation per lane. Match replies by ID. A busy lane returns `-32002`. View-only input returns `-32001`. Device errors use `-32000`. An invalid ID or envelope returns `-32600`. The client reserves a separate heartbeat slot and sends `session.ping` every 15 seconds and reconnects with capped backoff. A disconnect or missed input acknowledgement leaves the outcome uncertain. Inspect the device before retrying. The client never automatically retries input. A user may confirm a new tap or swipe from an acknowledged entry in the current Detail session.
 

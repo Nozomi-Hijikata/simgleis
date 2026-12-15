@@ -8,6 +8,7 @@ repository.workspace = true
 publish = false
 
 [dependencies]
+native.workspace = true
 anyhow.workspace = true
 driver.workspace = true
 protocol.workspace = true

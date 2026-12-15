@@ -15,6 +15,7 @@ daemon = { path = "crates/daemon", default-features = false }
 dashboard = { path = "crates/dashboard", default-features = false }
 driver = { path = "crates/driver", default-features = false }
 mcp = { path = "crates/mcp", default-features = false }
+native = { path = "crates/native" }
 protocol = { path = "crates/protocol", default-features = false }
 runtime = { path = "crates/runtime", default-features = false }
 serve-sim = { path = "crates/serve-sim", default-features = false }

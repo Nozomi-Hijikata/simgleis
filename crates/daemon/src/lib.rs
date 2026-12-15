@@ -19,6 +19,8 @@ use tokio::{
     time::{sleep, timeout},
 };
 
+#[cfg(feature = "dashboard")]
+mod console;
 mod transport;
 use transport::Stream;
 const SOCKET: &str = "runtime.sock";
@@ -45,14 +47,17 @@ pub enum Command {
 enum Request {
     Status,
     Stop,
-    Run {
-        owner: Owner,
-        name: String,
-        action: Box<Action>,
-        mcp: bool,
-        recording: bool,
-        limits: Option<runtime::capacity::Limits>,
-    },
+    Run(Run),
+    RustRun(Run),
+}
+#[derive(Serialize, Deserialize)]
+struct Run {
+    owner: Owner,
+    name: String,
+    action: Box<Action>,
+    mcp: bool,
+    recording: bool,
+    limits: Option<runtime::capacity::Limits>,
 }
 type Reply = std::result::Result<String, String>;
 
@@ -172,10 +177,19 @@ async fn start(dir: &Path) -> Result<Stream> {
     bail!("daemon startup timed out, see simgleis daemon logs")
 }
 async fn exchange(s: &mut Stream, req: Request) -> Result<String> {
+    let disconnected = match &req {
+        #[cfg(feature = "dashboard")]
+        Request::Run(run) | Request::RustRun(run)
+            if matches!(*run.action, Action::Dashboard { .. }) =>
+        {
+            "dashboard unavailable. After updating simgleis, run simgleis daemon restart"
+        }
+        _ => "daemon disconnected, check lane state before retrying",
+    };
     write(s, &req).await?;
     read::<Reply>(s)
         .await
-        .context("daemon disconnected, check lane state before retrying")?
+        .context(disconnected)?
         .map_err(anyhow::Error::msg)
 }
 pub async fn call(
@@ -188,17 +202,24 @@ pub async fn call(
     if let Action::Install { app } = &mut action {
         *app = app.canonicalize()?;
     }
-    #[cfg(feature = "dashboard")]
-    let dashboard = matches!(action, Action::Dashboard { .. });
-    let mut s = start(&root()?).await?;
+    let native = runtime::backend::native()?;
+    let dir = root()?;
+    let mut s = match action {
+        #[cfg(feature = "dashboard")]
+        Action::Dashboard { stop: true, .. } => match connect(&dir).await? {
+            Some(s) => s,
+            None => return Ok("stopped".into()),
+        },
+        _ => start(&dir).await?,
+    };
     ensure!(!*abort.borrow(), "cancelled");
     let limits = match &action {
         Action::Status | Action::Up { .. } => Some(runtime::capacity::Limits::current()?),
         #[cfg(feature = "dashboard")]
-        Action::Dashboard { .. } => Some(runtime::capacity::Limits::current()?),
+        Action::Dashboard { stop: false, .. } => Some(runtime::capacity::Limits::current()?),
         _ => None,
     };
-    let request = Request::Run {
+    let run = Run {
         limits,
         owner,
         name: name.into(),
@@ -206,20 +227,15 @@ pub async fn call(
         mcp,
         recording: env::var_os("SIMGLEIS_STATS").is_none_or(|v| v != "0"),
     };
-    let text = tokio::select! {
-        result = exchange(&mut s, request) => result?,
-        _ = abort.changed() => bail!("interrupted"),
+    let request = if native {
+        Request::RustRun(run)
+    } else {
+        Request::Run(run)
     };
-    #[cfg(feature = "dashboard")]
-    if dashboard {
-        println!("{text}");
-        tokio::select! {
-            _ = abort.wait_for(|v| *v) => {},
-            _ = s.read_u8() => bail!("dashboard stopped"),
-        }
-        return Ok(String::new());
+    tokio::select! {
+        result = exchange(&mut s, request) => result,
+        _ = abort.changed() => bail!("interrupted"),
     }
-    Ok(text)
 }
 
 pub async fn manage(cmd: Command, abort: watch::Receiver<bool>) -> Result<bool> {
@@ -264,7 +280,8 @@ pub async fn manage(cmd: Command, abort: watch::Receiver<bool>) -> Result<bool> 
 }
 struct Runtime {
     reg: Registry,
-
+    #[cfg(feature = "dashboard")]
+    console: console::Console,
     stop: watch::Sender<bool>,
 }
 async fn serve(dir: &Path, mut abort: watch::Receiver<bool>) -> Result<()> {
@@ -277,14 +294,23 @@ async fn serve(dir: &Path, mut abort: watch::Receiver<bool>) -> Result<()> {
     let (shutdown, rx) = watch::channel(false);
     reg.shutdown = Some(rx);
     let (stop, mut stopping) = watch::channel(false);
-    let state = Rc::new(Runtime { reg, stop });
+    let state = Rc::new(Runtime {
+        reg,
+        stop,
+        #[cfg(feature = "dashboard")]
+        console: console::Console::default(),
+    });
     let listener = transport::Listener::bind(&path).await?;
     let mut peers = JoinSet::new();
     loop {
         tokio::select! {
             _ = abort.changed() => break,
             _ = stopping.changed() => break,
-            _ = sleep(Duration::from_secs(300)), if peers.is_empty() => break,
+            _ = sleep(Duration::from_secs(300)), if peers.is_empty() => {
+                #[cfg(feature = "dashboard")]
+                if state.console.running() { continue; }
+                break;
+            },
             Some(_) = peers.join_next(), if !peers.is_empty() => {},
             result = listener.accept(), if peers.len() < 128 => {
                 let Ok((mut s, proof)) = result else {
@@ -304,6 +330,8 @@ async fn serve(dir: &Path, mut abort: watch::Receiver<bool>) -> Result<()> {
     drop(listener);
     fs::remove_file(path)?;
     state.stop.send_replace(true);
+    #[cfg(feature = "dashboard")]
+    state.console.stop(None).await?;
     drop(state);
     let _ = timeout(Duration::from_secs(25), async {
         while peers.join_next().await.is_some() {}
@@ -315,6 +343,7 @@ async fn serve(dir: &Path, mut abort: watch::Receiver<bool>) -> Result<()> {
 }
 async fn peer(state: Rc<Runtime>, mut s: Stream) -> Result<()> {
     let req = timeout(Duration::from_secs(5), read::<Request>(&mut s)).await??;
+    let wants_native = matches!(&req, Request::RustRun(_));
     let reply = match req {
         Request::Status => Ok(format!(
             "running pid={} protocol={VERSION}",
@@ -324,50 +353,47 @@ async fn peer(state: Rc<Runtime>, mut s: Stream) -> Result<()> {
             state.stop.send_replace(true);
             Ok("stopping".into())
         }
-        Request::Run {
-            owner,
-            name,
-            action,
-            mcp,
-            recording,
-            limits,
-        } => {
+        Request::Run(run) | Request::RustRun(run) => {
+            if wants_native != runtime::backend::native()? {
+                return write(&mut s, &Reply::Err("driver mismatch. Run simgleis daemon restart with the selected SIMGLEIS_DRIVER".into())).await;
+            }
+            let Run {
+                owner,
+                name,
+                action,
+                mcp,
+                recording,
+                limits,
+            } = run;
             ensure!(
                 supported(&action) && protocol::valid_name(&name),
                 "invalid runtime request"
             );
-            let (tx, rx) = watch::channel(false);
-            let mut stop = state.stop.subscribe();
             let mut reg = state.reg.clone();
             reg.recording = recording;
             reg.limits = limits;
             #[cfg(feature = "dashboard")]
-            if let Action::Dashboard { port, view_only } = *action {
-                let (ready, url) = tokio::sync::oneshot::channel();
-                let mut server = Box::pin(dashboard::serve(
-                    reg,
-                    owner,
-                    port,
-                    view_only,
-                    rx,
-                    Some(ready),
-                ));
-                let result: Reply = tokio::select! {
-                    r = &mut server => Err(format!("dashboard startup failed: {r:?}")),
-                    v = url => Ok(v?),
+            if let Action::Dashboard {
+                port,
+                view_only,
+                stop,
+            } = *action
+            {
+                let result = if *state.stop.borrow() {
+                    Err(anyhow::anyhow!("daemon stopping"))
+                } else if stop {
+                    state
+                        .console
+                        .stop(Some(&owner))
+                        .await
+                        .map(|_| "stopped".to_owned())
+                } else {
+                    state.console.open(reg, owner, port, view_only).await
                 };
-                write(&mut s, &result).await?;
-                if result.is_ok() {
-                    tokio::select! {
-                        _ = s.read_u8() => {},
-                        _ = stop.changed() => {},
-                        r = &mut server => return r,
-                    }
-                    tx.send_replace(true);
-                    let _ = timeout(Duration::from_secs(2), server).await;
-                }
-                return Ok(());
+                return write(&mut s, &result.map_err(|e| format!("{e:#}"))).await;
             }
+            let (tx, rx) = watch::channel(false);
+            let mut stop = state.stop.subscribe();
             let independent = matches!(*action, Action::Status | Action::Wait { .. });
             let route = if independent {
                 uuid::Uuid::new_v4().to_string()

@@ -48,6 +48,13 @@ fn command(tool: &str) -> Command {
 
 pub async fn run(tool: &str, args: &[&str], limit: Duration) -> Result<String> {
     let action = args.first().copied().unwrap_or("");
+    // Include only the simctl verb in diagnostics. Later arguments can
+    // contain launch parameters or text supplied by the caller.
+    let action = if tool == "xcrun" && action == "simctl" {
+        format!("simctl {}", args.get(1).copied().unwrap_or(""))
+    } else {
+        action.to_string()
+    };
     let mut child = Group(
         command(tool)
             .args(args)
@@ -76,7 +83,7 @@ pub async fn run(tool: &str, args: &[&str], limit: Duration) -> Result<String> {
 }
 
 pub async fn sim(args: &[&str]) -> Result<String> {
-    let limit = if matches!(args.first(), Some(&"bootstatus" | &"clone")) {
+    let limit = if matches!(args.first(), Some(&"bootstatus" | &"clone" | &"install")) {
         Duration::from_secs(120)
     } else {
         NORMAL
@@ -85,7 +92,7 @@ pub async fn sim(args: &[&str]) -> Result<String> {
 }
 
 // Device Hub can disconnect legacy input. Check before launch, never replay a gesture.
-pub async fn prepare_input(id: &str, allow_restart: bool) -> Result<bool> {
+pub async fn prepare_input(id: &str, allow_restart: bool, native: bool) -> Result<bool> {
     const FLAG: &str = "com.apple.coredevice.dtuhidd.active";
     let args = ["simctl", "spawn", id, "notifyutil", "-g", FLAG];
     let probe = || run("xcrun", &args, Duration::from_secs(5));
@@ -97,9 +104,23 @@ pub async fn prepare_input(id: &str, allow_restart: bool) -> Result<bool> {
         allow_restart,
         "input repair required. Relaunch with --repair-input only if restarting SpringBoard and closing running apps is acceptable"
     );
-    run("serve-sim", &["repair-input", "-d", id], NORMAL)
-        .await
-        .context("input repair failed before launch")?;
+    if native {
+        sim(&["spawn", id, "notifyutil", "-s", FLAG, "0"]).await?;
+        sim(&[
+            "spawn",
+            id,
+            "launchctl",
+            "kickstart",
+            "-k",
+            "system/com.apple.backboardd",
+        ])
+        .await?;
+        sim(&["bootstatus", id]).await?;
+    } else {
+        run("serve-sim", &["repair-input", "-d", id], NORMAL)
+            .await
+            .context("input repair failed before launch")?;
+    }
     ensure!(
         probe().await? == format!("{FLAG} 0"),
         "input repair could not be verified before launch"

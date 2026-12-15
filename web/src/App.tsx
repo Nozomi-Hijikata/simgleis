@@ -36,6 +36,7 @@ export function App() {
     [revision, bump] = useState(0);
   const [marked, mark] = useState<string[]>([]),
     [action, choose] = useState<Action>("commands");
+  const [review, setReview] = useState<Lane[]>([]);
   const [problem, error] = useState("");
   const dialog = useRef<HTMLDialogElement>(null);
   const { columns, order, theme } = useLayout();
@@ -44,6 +45,7 @@ export function App() {
     document.documentElement.dataset.theme = theme;
   }, [theme]);
   const all = data?.lanes ?? [],
+    expired = all.filter((l) => l.state === "expired"),
     lanes = visible(all, query, order);
   const viewOnly = data?.viewOnly ?? true;
   const live = streaming && !viewOnly;
@@ -138,7 +140,7 @@ export function App() {
             size="icon"
             title="Commands (⌘K)"
             aria-label="Commands"
-            disabled={busy}
+            busy={busy}
             onClick={() => prompt("commands")}
           >
             <Command />
@@ -175,25 +177,31 @@ export function App() {
                   <span>
                     <b>{(cap.availableMb / 1024).toFixed(1)} GiB</b> available
                   </span>
+                  {expired.length > 0 && (
+                    <Button
+                      busy={busy}
+                      onClick={() => {
+                        setReview(expired);
+                        prompt("prune");
+                      }}
+                    >
+                      {expired.length} expired · Review
+                    </Button>
+                  )}
                   {viewOnly && <b>View only</b>}
                 </div>
               )}
               <div className="toolbar">
                 <div className="segment">
-                  <Button
-                    variant="ghost"
-                    id="grid"
-                    disabled={busy}
-                    aria-pressed={grid}
-                    onClick={back}
-                  >
+                  <Button variant="ghost" id="grid" busy={busy} aria-pressed={grid} onClick={back}>
                     <LayoutGrid />
                     Grid
                   </Button>
                   <Button
                     variant="ghost"
                     id="detail"
-                    disabled={busy || !lanes.length}
+                    busy={busy}
+                    disabled={!lanes.length}
                     aria-pressed={!grid}
                     onClick={() => open(selectedLane ?? lanes[0])}
                   >
@@ -206,7 +214,7 @@ export function App() {
                     id="live"
                     title={live ? "Switch to snapshots (L)" : "Stream live video (L)"}
                     aria-pressed={live}
-                    disabled={busy}
+                    busy={busy}
                     onClick={toggle}
                   >
                     <Radio />
@@ -235,7 +243,7 @@ export function App() {
                   id="refresh"
                   aria-label="Refresh"
                   title="Refresh (R)"
-                  disabled={busy}
+                  busy={busy}
                   onClick={refresh}
                   size="icon"
                 >
@@ -371,7 +379,7 @@ export function App() {
         {grid &&
           !focus &&
           all
-            .filter((l) => !l.controllable)
+            .filter((l) => !l.controllable && l.state !== "expired")
             .map((l) => (
               <p className="inactive" key={l.lease}>
                 {l.name} · {l.state} · {l.owner?.agent ?? "pool"}
@@ -381,7 +389,8 @@ export function App() {
       <Actions
         dialog={dialog}
         action={action}
-        group={group}
+        group={action === "prune" ? review : group}
+        viewOnly={viewOnly}
         items={commands}
         setBusy={setBusy}
         error={error}

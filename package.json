@@ -12,7 +12,6 @@
     "@types/ws": "8.18.1",
     "playwright": "1.56.1",
     "prettier": "3.6.2",
-    "serve-sim": "0.1.50",
     "typescript": "5.9.3",
     "ws": "8.23.2"
   }

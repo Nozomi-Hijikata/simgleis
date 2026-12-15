@@ -4,7 +4,7 @@ pub use device::DeviceDriver;
 mod ax;
 pub mod video;
 use anyhow::{Context, Result, ensure};
-pub use ax::normalize;
+pub use ax::{normalize, normalize_ref};
 use serde_json::Value;
 pub const NORMAL: std::time::Duration = std::time::Duration::from_secs(30);
 pub fn element_center(snap: &Value, identifier: &str) -> Result<[f64; 2]> {
@@ -45,3 +45,11 @@ pub fn center(snap: &Value, element: &Value) -> Result<[f64; 2]> {
 
 #[cfg(test)]
 mod tests;
+
+pub fn hold_ms() -> u64 {
+    std::env::var("SIMGLEIS_TAP_MS")
+        .ok()
+        .and_then(|s| s.parse::<u64>().ok())
+        .filter(|ms| (8..=100).contains(ms))
+        .unwrap_or(40)
+}
