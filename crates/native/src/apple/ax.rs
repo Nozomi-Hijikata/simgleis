@@ -45,7 +45,7 @@ fn key(r: NSRect) -> [i64; 4] {
     [r.origin.x, r.origin.y, r.size.width, r.size.height].map(|x| x.round() as i64)
 }
 impl Walk {
-    fn probe(&mut self, x: f64, y: f64) -> Option<Value> {
+    fn probe(&mut self, x: f64, y: f64) -> Option<crate::grid::Hit<Value>> {
         let point = NSPoint::new(x, y);
         if self.bridge.failed()
             || self.seen.len() >= 500
@@ -78,7 +78,13 @@ impl Walk {
         if self.frames.contains(&key(frame)) {
             return None;
         }
-        self.node(&el, frame, 0)
+        Some(crate::grid::Hit {
+            center: [
+                frame.origin.x + frame.size.width / 2.,
+                frame.origin.y + frame.size.height / 2.,
+            ],
+            value: self.node(&el, frame, 0)?,
+        })
     }
 
     fn node(&mut self, el: &Obj, frame: NSRect, depth: usize) -> Option<Value> {
@@ -109,7 +115,7 @@ impl Walk {
         }
         self.frames.insert(key(frame));
         if children.is_empty()
-            && frame.size.width.max(frame.size.height) < 250.
+            && crate::grid::compact_leaf(frame.size.width, frame.size.height)
             && matches!(
                 kind,
                 "Button" | "StaticText" | "TextField" | "Switch" | "Image" | "Key" | "Link"

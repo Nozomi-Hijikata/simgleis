@@ -206,12 +206,15 @@ just check
 
 Run `just unit`, `just integration` or `just e2e` to select a layer. Use `just check-all` to include Chromium. See [dashboard development](docs/development.md#dashboard-development) and the [test pyramid](docs/development.md#test-pyramid) for setup and focused reruns.
 
-## License
+## Acknowledgements
 
+Thanks to Evan Bacon’s [serve-sim](https://github.com/EvanBacon/serve-sim) for the idea of using hit tests to find controls missing from the Simulator accessibility tree, and to Meta’s [idb](https://github.com/facebook/idb) for its work on Simulator accessibility.
+
+## License
 
 The embedded React console includes [third-party notices](crates/dashboard/src/dist/licenses.md) and the [Tailwind CSS license](crates/dashboard/src/tailwind.LICENSE). The running dashboard serves these at `/licenses`.
 
-The original simgleis code is [MIT licensed](LICENSE). The repository contains dependency manifests and lockfiles. Users install the tools below separately. Their licenses still apply. Review the [Xcode and Apple SDKs Agreement](https://www.apple.com/legal/sla/docs/xcode.pdf) for your use of Apple software. The native driver loads private Apple frameworks. See its [source acknowledgements](docs/native-driver.md#acknowledgements). The view-only dashboard uses simctl directly.
+The original simgleis code is [MIT licensed](LICENSE). The repository contains dependency manifests and lockfiles. Users install the tools below separately. Their licenses still apply. Review the [Xcode and Apple SDKs Agreement](https://www.apple.com/legal/sla/docs/xcode.pdf) for your use of Apple software. The native driver loads private Apple frameworks. The view-only dashboard uses simctl directly.
 
 | Tool | Use | License |
 | --- | --- | --- |

@@ -223,4 +223,4 @@ bench-native-compare baseline candidate:
 
 # Count grid work against deterministic layouts on any host. Also runs in just test.
 bench-native-grid:
-    cargo test --locked -p native --lib grid::tests::probe_budgets_and_hit_parity -- --exact --nocapture
+    cargo test --locked -p native --lib grid::tests:: -- --nocapture --test-threads=1
