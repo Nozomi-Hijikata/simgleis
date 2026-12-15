@@ -3,7 +3,7 @@
 source "$(dirname "$0")/../support/sandbox.sh"
 start_case
 export SIMGLEIS_DAEMON=${TEST_DAEMON:-1}
-export TEST_LIVE="$repo/tests/support/transport.ts" TEST_JPEG="$TEST_ROOT/fixture.jpg"
+export TEST_JPEG="$TEST_ROOT/fixture.jpg"
 export TEST_SCREEN="$TEST_ROOT/fixture.png" SIMGLEIS_MAX_LANES=8
 for i in {0..7}; do
     role=buyer
@@ -15,9 +15,10 @@ done
 start_dashboard
 bun "$repo/tests/e2e/dashboard.ts" "$binary"
 lane=buyer-demo-8ce0b6-1
-# A CLI tap on the same lane must reuse the browser input connection.
+# A CLI tap on the same lane must reuse the active driver session.
+before=$(grep -c "^open " events)
 "$binary" tap --lane "$lane" .5 .5
-[[ $(grep -c "^tap " events) == 7 && $(grep -c "^socket " events) == 2 ]] || fail_assertion
+[[ $(grep -c "^tap " events) == 7 && $(grep -c "^open " events) == "$before" ]] || fail_assertion
 stop_dashboard
 start_dashboard --view-only
 bun "$repo/tests/e2e/view-only.ts"

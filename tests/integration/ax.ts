@@ -1,13 +1,7 @@
-// Feed both implementations the same immutable native tree. A second device
-// read would introduce animation and timing differences.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { writeFileSync, unlinkSync } from "node:fs";
-import { join } from "node:path";
 const [binary, lane] = process.argv.slice(2);
-const { normalizeAxTree } = await import(
-  join(import.meta.dir, "../../node_modules/serve-sim/src/ax.ts")
-);
 const frame = { x: 0, y: 0, width: 390, height: 844 };
 const button = {
   type: "Button",
@@ -41,17 +35,42 @@ const root = {
     { ...button, frame: { ...frame, x: 0.5 } },
   ],
 };
-for (const tree of [
-  [root, button],
-  [{ ...root, children: Array(502).fill(button) }],
-]) {
+// Check the public output against fixed examples.
+function inspect(tree: unknown[]) {
   writeFileSync("ax-tree.json", JSON.stringify(tree));
   try {
-    const result = JSON.parse(
+    return JSON.parse(
       execFileSync(binary, ["inspect", "--lane", lane], { encoding: "utf8" }),
     );
-    assert.deepEqual(result, normalizeAxTree(tree));
   } finally {
     unlinkSync("ax-tree.json");
   }
 }
+
+function expectedButton(path: string) {
+  return {
+    id: path,
+    path,
+    type: "Button",
+    role: "button",
+    label: "Continue",
+    value: "",
+    enabled: false,
+    frame: button.frame,
+  };
+}
+
+const screen = { width: 390, height: 844 };
+assert.deepEqual(inspect([root, button]), {
+  screen,
+  elements: [
+    expectedButton("0.0.0"),
+    { ...expectedButton("0.0.1"), id: "next", value: "2", enabled: true },
+    { ...expectedButton("0.2"), frame: { ...frame, x: 0.5 } },
+    expectedButton("1"),
+  ],
+});
+assert.deepEqual(inspect([{ ...root, children: Array(502).fill(button) }]), {
+  screen,
+  elements: Array.from({ length: 500 }, (_, i) => expectedButton(`0.${i}`)),
+});

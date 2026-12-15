@@ -1,33 +1,32 @@
 #!/usr/bin/env bash
 
-helper_lifetime() {
+session_lifetime() {
+    export SIMGLEIS_DAEMON=1
     first=$(sg up)
-    endpoint="$SIMGLEIS_HOME/registry-v1/logs-$(field .udid "$first")/endpoint"
     launch_buyer
     sg screenshot
-    [[ ! -e $endpoint ]] || fail_assertion
-    MODE=wrong reject inspect
-    [[ ! -e $endpoint ]] || fail_assertion
+    ! grep -q '^open ' events || fail_assertion
     sg inspect
-    [[ $(jq -r .lease "$endpoint") == "$(field .lease "$first")" ]] || fail_assertion
+    sg inspect
+    [[ $(grep -c '^open ' events) == 1 ]] || fail_assertion
     new=$(sg up --share)
+    [[ $(field .lease "$new") != "$(field .lease "$first")" ]] || fail_assertion
     sg inspect
-    [[ $(jq -r .lease "$endpoint") == "$(field .lease "$new")" ]] || fail_assertion
-    MODE=uncertain reject tap .5 .5
+    [[ $(grep -c '^open ' events) == 2 ]] || fail_assertion
+    touch drop
+    reject tap .5 .5
     sg wait buyer.cart
-    [[ $(grep -c '^tap ' events) == 1 && $(grep -c '^helper ' events) == 3 ]] || fail_assertion
+    [[ $(grep -c '^tap ' events) == 1 ]] || fail_assertion
     sg release --pool
-    [[ ! -e $endpoint ]] || fail_assertion
+    [[ $(grep -c '^close ' events) == 2 ]] || fail_assertion
 }
 
-idle_helper_expires() {
-    id=$(sg up --ttl 2 | jq -r .udid)
+idle_session_expires() {
+    export SIMGLEIS_DAEMON=1
+    sg up --ttl 2
     launch_buyer
     sg inspect
-    dir=$SIMGLEIS_HOME/registry-v1
-    endpoint=$dir/logs-$id/endpoint
-    [[ -e $endpoint ]] || fail_assertion
-    until [[ ! -e $endpoint ]]; do ((SECONDS < 6)) || fail_assertion; sleep 0.05; done
+    until grep -q '^close ' events; do ((SECONDS < 8)) || fail_assertion; sleep 0.05; done
     reject inspect
     sg release
 }
@@ -35,7 +34,7 @@ idle_helper_expires() {
 verified_tap() {
     sg up; launch_buyer
     sg tap-id buyer.open --wait-for buyer.cart
-    [[ $(event_order '^(helper|ax|tap)$') == 'helper ax tap ax' ]] || fail_assertion
+    [[ $(event_order '^(open|ax|tap)$') == 'open ax tap ax' ]] || fail_assertion
     sg release
     sg up; launch_buyer
     MODE=broken-ax reject tap .5 .5 --wait-for buyer.cart
@@ -58,11 +57,12 @@ element_tap() {
     sg release
 }
 
-helper_port_retry() {
+session_start_retry() {
     sg up
     launch_buyer
-    MODE=port_collision sg inspect | grep -q buyer.open
-    [[ $(grep -c '^helper ' events) == 2 ]] || fail_assertion
+    MODE=wrong reject inspect
+    ! grep -q '^ax ' events || fail_assertion
+    sg inspect | grep -q buyer.open
     sg release
 }
 
@@ -423,16 +423,17 @@ JSON
     sg release
 }
 
-driver_selection() {
+driver_lock() {
     export SIMGLEIS_DAEMON=1
     sg up
-    for mode in native-ipc native-ffi invalid; do
-        SIMGLEIS_DRIVER=$mode reject tap 0.5 0.5
-        grep -q SIMGLEIS_DRIVER error.log
-    done
-    SIMGLEIS_DRIVER=native reject tap 0.5 0.5
-    grep -q 'driver mismatch' error.log
+    launch_buyer
+    sg inspect
+    SIMGLEIS_DAEMON=0 reject tap 0.5 0.5
+    grep -q 'driver already active' error.log
     ! grep -q '^tap ' events || fail_assertion
+    local files=("$SIMGLEIS_HOME"/registry-v1/driver-*.lock)
+    [[ -f ${files[0]} ]] || fail_assertion
     sg release
+    [[ ! -e ${files[0]} ]] || fail_assertion
     sg daemon stop
 }

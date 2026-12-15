@@ -185,7 +185,7 @@ struct Session {
 
 impl Session {
     // Immediate replies cover heartbeats and rejected requests. Device work
-    // runs independently so a cold helper never blocks another lane's ACK.
+    // runs independently so a cold driver never blocks another lane's ACK.
     fn dispatch(&mut self, app: &App, text: &str) -> Option<Value> {
         let Ok(Value::Object(mut fields)) = serde_json::from_str(text) else {
             return Some(error(&Value::Null, -32700, "Invalid JSON"));

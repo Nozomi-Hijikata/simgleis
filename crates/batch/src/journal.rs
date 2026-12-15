@@ -2,7 +2,7 @@ use anyhow::{Context, Result, bail, ensure};
 use protocol::valid_name;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use serve_sim::sim;
+use simulator::simctl;
 use std::{
     fs::{self, File},
     path::{Path, PathBuf},
@@ -52,7 +52,7 @@ impl Record {
         let Some(id) = &self.udid else {
             bail!("no recorded UDID for {}. Inspect manually", self.device)
         };
-        let list: Value = serde_json::from_str(&sim(&["list", "devices", "--json"]).await?)?;
+        let list: Value = serde_json::from_str(&simctl(&["list", "devices", "--json"]).await?)?;
         let mut found = false;
         for group in list["devices"]
             .as_object()
@@ -72,8 +72,8 @@ impl Record {
         }
         if found {
             // A device may already be shut down. Deletion is the final check.
-            let _ = sim(&["shutdown", id]).await;
-            sim(&["delete", id]).await?;
+            let _ = simctl(&["shutdown", id]).await;
+            simctl(&["delete", id]).await?;
         }
         self.clean = true;
         write(path, self)

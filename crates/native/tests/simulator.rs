@@ -9,7 +9,10 @@ async fn observe_and_stream() -> anyhow::Result<()> {
     let mut samples = Vec::new();
     for i in 0..11 {
         let start = Instant::now();
-        let tree = dev.snapshot(limit).await?;
+        let sample = dev.read(native::Query::configured(), limit).await?;
+        assert!(sample.walk_requests > 0);
+        assert!(sample.requests >= sample.walk_requests + sample.probes);
+        let tree = sample.snapshot;
         assert!(tree["elements"].is_array());
         if i > 0 {
             samples.push(start.elapsed().as_micros())

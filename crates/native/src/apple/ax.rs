@@ -6,14 +6,39 @@ use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 use std::time::Instant;
 
-fn field(el: &AnyObject, name: &str) -> Option<String> {
-    let v = value(el, name)?;
-    let s = if unsafe { msg_send![&*v,isKindOfClass:class!(NSAttributedString)] } {
-        string(&*value(&v, "string")?)
-    } else {
-        string(&v)
-    };
-    (!s.is_empty()).then_some(s)
+// AXDescription is the platform attribute for accessibilityLabel.
+const FIELDS: [&str; 8] = [
+    "AXFrame",
+    "AXChildren",
+    "AXRole",
+    "AXRoleDescription",
+    "AXDescription",
+    "AXValue",
+    "AXIdentifier",
+    "AXEnabled",
+];
+
+struct Attributes(Obj);
+impl Attributes {
+    fn get(&self, name: &str) -> Option<Obj> {
+        // SAFETY: accessibilityMultipleAttributes: returns an NSDictionary.
+        unsafe { msg_send![&*self.0,objectForKey:&*NSString::from_str(name)] }
+    }
+    fn field(&self, name: &str) -> Option<String> {
+        let v = self.get(name)?;
+        let s = if unsafe { msg_send![&*v,isKindOfClass:class!(NSAttributedString)] } {
+            string(&*value(&v, "string")?)
+        } else {
+            string(&v)
+        };
+        (!s.is_empty()).then_some(s)
+    }
+
+    fn frame(&self) -> Option<NSRect> {
+        let rect = self.get("AXFrame")?;
+        // SAFETY: AXFrame is an NSValue containing the platform rectangle.
+        Some(unsafe { msg_send![&*rect, rectValue] })
+    }
 }
 
 impl Bridge {
@@ -23,13 +48,18 @@ impl Bridge {
             msg_send![&*self.translator,macPlatformElementFromTranslation:translation]
         }
     }
-    fn frame(&self, el: &AnyObject) -> NSRect {
-        unsafe {
-            if let Some(t) = value(el, "translation") {
+    fn bind(&self, el: &AnyObject) {
+        // SAFETY: AXP creates children without inheriting the root's token.
+        if let Some(t) = value(el, "translation") {
+            unsafe {
                 let _: () = msg_send![&*t,setBridgeDelegateToken:&*self.token];
             }
-            msg_send![el, accessibilityFrame]
         }
+    }
+
+    fn frame(&self, el: &AnyObject) -> NSRect {
+        self.bind(el);
+        unsafe { msg_send![el, accessibilityFrame] }
     }
 }
 
@@ -38,6 +68,8 @@ struct Walk {
     seen: HashMap<usize, Obj>,
     frames: HashSet<[i64; 4]>,
     leaves: Vec<NSRect>,
+    fields: Obj,
+    incomplete: bool,
     translations: Obj,
     probes: usize,
 }
@@ -47,7 +79,8 @@ fn key(r: NSRect) -> [i64; 4] {
 impl Walk {
     fn probe(&mut self, x: f64, y: f64) -> Option<crate::grid::Hit<Value>> {
         let point = NSPoint::new(x, y);
-        if self.bridge.failed()
+        if self.incomplete
+            || self.bridge.failed()
             || self.seen.len() >= 500
             || self.leaves.iter().any(|r| {
                 x >= r.origin.x
@@ -83,12 +116,13 @@ impl Walk {
                 frame.origin.x + frame.size.width / 2.,
                 frame.origin.y + frame.size.height / 2.,
             ],
-            value: self.node(&el, frame, 0)?,
+            value: self.node(&el, 0)?,
         })
     }
 
-    fn node(&mut self, el: &Obj, frame: NSRect, depth: usize) -> Option<Value> {
-        if self.bridge.failed()
+    fn node(&mut self, el: &Obj, depth: usize) -> Option<Value> {
+        if self.incomplete
+            || self.bridge.failed()
             || depth > 80
             || self.seen.len() >= 500
             || self
@@ -98,17 +132,29 @@ impl Walk {
         {
             return None;
         }
-        let role = field(el, "accessibilityRole").unwrap_or_default();
+        self.bridge.bind(el);
+        // SAFETY: the platform element accepts an array of AX attribute
+        // names and returns a dictionary with the converted platform values.
+        let reply: Option<Obj> =
+            unsafe { msg_send![&**el,accessibilityMultipleAttributes:&*self.fields] };
+        let Some(attrs) = reply.map(Attributes) else {
+            // Omitting a child silently changes every subsequent generated ID.
+            self.incomplete = true;
+            return None;
+        };
+        let frame = attrs.frame().unwrap_or_else(|| self.bridge.frame(el));
+        let role = attrs.field("AXRole").unwrap_or_default();
         let kind = role.strip_prefix("AX").unwrap_or(&role);
-        let enabled =
-            value(el, "accessibilityEnabled").is_none_or(|n| unsafe { msg_send![&*n, boolValue] });
+        let enabled = attrs
+            .get("AXEnabled")
+            .is_none_or(|n| unsafe { msg_send![&*n, boolValue] });
         let mut children = Vec::new();
-        if let Some(array) = value(el, "accessibilityChildren") {
+        if let Some(array) = attrs.get("AXChildren") {
             for child in items(&array) {
                 if self.seen.len() >= 500 {
                     break;
                 }
-                if let Some(node) = self.node(&child, self.bridge.frame(&child), depth + 1) {
+                if let Some(node) = self.node(&child, depth + 1) {
                     children.push(node)
                 }
             }
@@ -124,9 +170,9 @@ impl Walk {
             self.leaves.push(frame);
         }
         Some(json!({
-            "type":kind,"AXUniqueId":field(el,"accessibilityIdentifier"),
-            "AXLabel":field(el,"accessibilityLabel"),"AXValue":field(el,"accessibilityValue"),
-            "role_description":field(el,"accessibilityRoleDescription").unwrap_or_default(),
+            "type":kind,"AXUniqueId":attrs.field("AXIdentifier"),
+            "AXLabel":attrs.field("AXDescription"),"AXValue":attrs.field("AXValue"),
+            "role_description":attrs.field("AXRoleDescription").unwrap_or_default(),
             "frame":{"x":frame.origin.x,"y":frame.origin.y,"width":frame.size.width,"height":frame.size.height},
             "enabled":enabled,"children":children
         }))
@@ -168,7 +214,17 @@ pub(super) fn snapshot(
         );
         delay = (delay * 2).min(Duration::from_millis(250));
     };
+    require(&element, sel!(accessibilityMultipleAttributes:))?;
+    // The request is reused within this walk, never the returned values.
+    let fields: Obj = unsafe { msg_send![class!(NSMutableArray), new] };
+    for key in FIELDS {
+        unsafe {
+            let _: () = msg_send![&*fields,addObject:&*NSString::from_str(key)];
+        }
+    }
     let mut walk = Walk {
+        fields,
+        incomplete: false,
         bridge,
         seen: HashMap::new(),
         frames: HashSet::new(),
@@ -176,11 +232,12 @@ pub(super) fn snapshot(
         probes: 0,
         translations: unsafe { msg_send![class!(NSMutableSet), new] },
     };
-    let mut root = walk.node(&element, bounds, 0).context("missing AX root")?;
+    let mut root = walk.node(&element, 0).context("missing AX root")?;
     ensure!(
-        !walk.bridge.failed(),
+        !walk.incomplete && !walk.bridge.failed(),
         "incomplete AX observation: simulator did not reply"
     );
+    let walk_requests = walk.bridge.requests();
     if let Query::Presence(id) = &query {
         // Use the normalizer's exact filtering and generated paths. Full-screen
         // wrappers must never satisfy an assertion that a regular read rejects.
@@ -194,6 +251,8 @@ pub(super) fn snapshot(
             return Ok(Sample {
                 snapshot: tree,
                 probes: 0,
+                walk_requests,
+                requests: walk_requests,
                 walk: start.elapsed(),
                 grid: Duration::ZERO,
             });
@@ -210,12 +269,14 @@ pub(super) fn snapshot(
     });
     root["children"].as_array_mut().unwrap().extend(extra);
     ensure!(
-        !walk.bridge.failed(),
+        !walk.incomplete && !walk.bridge.failed(),
         "incomplete AX observation: simulator did not reply"
     );
     Ok(Sample {
         snapshot: driver::normalize_ref(&[root])?,
         probes: walk.probes,
+        walk_requests,
+        requests: walk.bridge.requests(),
         walk: elapsed,
         grid: grid.elapsed(),
     })

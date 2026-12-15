@@ -4,7 +4,7 @@ use super::Owner;
 use super::Registry;
 use anyhow::{Context, Result, ensure};
 use serde_json::Value;
-use serve_sim::sim;
+use simulator::simctl;
 use std::fs;
 use std::path::PathBuf;
 use uuid::Uuid;
@@ -32,7 +32,7 @@ pub(super) async fn inventory() -> Result<Arc<Value>> {
 
 async fn fetch() -> Result<Value> {
     Ok(serde_json::from_str(
-        &sim(&["list", "devices", "--json"]).await?,
+        &simctl(&["list", "devices", "--json"]).await?,
     )?)
 }
 
@@ -104,7 +104,7 @@ impl Drop for TemporaryPng {
 pub(super) async fn capture(reg: &Registry, id: &str) -> Result<Vec<u8>> {
     let path = reg.root.join(format!("{}.png", Uuid::new_v4()));
     let _cleanup = TemporaryPng(path.clone());
-    sim(&[
+    simctl(&[
         "io",
         id,
         "screenshot",

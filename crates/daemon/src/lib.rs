@@ -25,7 +25,7 @@ mod transport;
 use transport::Stream;
 const SOCKET: &str = "runtime.sock";
 const MAX: usize = 8 * 1024 * 1024;
-const VERSION: u8 = 1;
+const VERSION: u8 = 2;
 
 #[derive(clap::Subcommand)]
 pub enum Command {
@@ -48,7 +48,6 @@ enum Request {
     Status,
     Stop,
     Run(Run),
-    RustRun(Run),
 }
 #[derive(Serialize, Deserialize)]
 struct Run {
@@ -179,9 +178,7 @@ async fn start(dir: &Path) -> Result<Stream> {
 async fn exchange(s: &mut Stream, req: Request) -> Result<String> {
     let disconnected = match &req {
         #[cfg(feature = "dashboard")]
-        Request::Run(run) | Request::RustRun(run)
-            if matches!(*run.action, Action::Dashboard { .. }) =>
-        {
+        Request::Run(run) if matches!(*run.action, Action::Dashboard { .. }) => {
             "dashboard unavailable. After updating simgleis, run simgleis daemon restart"
         }
         _ => "daemon disconnected, check lane state before retrying",
@@ -202,7 +199,6 @@ pub async fn call(
     if let Action::Install { app } = &mut action {
         *app = app.canonicalize()?;
     }
-    let native = runtime::backend::native()?;
     let dir = root()?;
     let mut s = match action {
         #[cfg(feature = "dashboard")]
@@ -227,11 +223,7 @@ pub async fn call(
         mcp,
         recording: env::var_os("SIMGLEIS_STATS").is_none_or(|v| v != "0"),
     };
-    let request = if native {
-        Request::RustRun(run)
-    } else {
-        Request::Run(run)
-    };
+    let request = Request::Run(run);
     tokio::select! {
         result = exchange(&mut s, request) => result,
         _ = abort.changed() => bail!("interrupted"),
@@ -290,9 +282,7 @@ async fn serve(dir: &Path, mut abort: watch::Receiver<bool>) -> Result<()> {
     if path.exists() {
         fs::remove_file(&path)?;
     }
-    let mut reg = Registry::open().await?;
-    let (shutdown, rx) = watch::channel(false);
-    reg.shutdown = Some(rx);
+    let reg = Registry::open().await?;
     let (stop, mut stopping) = watch::channel(false);
     let state = Rc::new(Runtime {
         reg,
@@ -337,13 +327,10 @@ async fn serve(dir: &Path, mut abort: watch::Receiver<bool>) -> Result<()> {
         while peers.join_next().await.is_some() {}
     })
     .await;
-    shutdown.send_replace(true);
-    let _ = timeout(Duration::from_secs(5), shutdown.closed()).await;
     Ok(())
 }
 async fn peer(state: Rc<Runtime>, mut s: Stream) -> Result<()> {
     let req = timeout(Duration::from_secs(5), read::<Request>(&mut s)).await??;
-    let wants_native = matches!(&req, Request::RustRun(_));
     let reply = match req {
         Request::Status => Ok(format!(
             "running pid={} protocol={VERSION}",
@@ -353,10 +340,7 @@ async fn peer(state: Rc<Runtime>, mut s: Stream) -> Result<()> {
             state.stop.send_replace(true);
             Ok("stopping".into())
         }
-        Request::Run(run) | Request::RustRun(run) => {
-            if wants_native != runtime::backend::native()? {
-                return write(&mut s, &Reply::Err("driver mismatch. Run simgleis daemon restart with the selected SIMGLEIS_DRIVER".into())).await;
-            }
+        Request::Run(run) => {
             let Run {
                 owner,
                 name,

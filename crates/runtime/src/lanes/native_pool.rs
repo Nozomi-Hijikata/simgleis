@@ -1,15 +1,19 @@
 //! Reuse the native device within one registry and lease. Device locks serialize
 //! requests. The cache never holds a global mutex across a spawn or an AX read.
 use super::{Entry, Phase, Registry, lock};
-use crate::backend::{Native, Session};
-use anyhow::Result;
+use anyhow::{Context, Result};
+use native::{Device, Session};
 use std::{
     collections::HashMap,
+    fs::{File, TryLockError},
+    path::PathBuf,
     sync::{Arc, Mutex},
+    time::Duration,
 };
+use tokio::time::{sleep, timeout};
 
 #[derive(Default, Clone)]
-pub(super) struct Pool(Arc<Mutex<HashMap<String, Arc<Native>>>>);
+pub(super) struct Pool(Arc<Mutex<HashMap<String, Arc<Device>>>>);
 impl Pool {
     pub fn retire(&self, lease: &str) {
         self.0.lock().unwrap().remove(lease);
@@ -17,17 +21,12 @@ impl Pool {
     pub async fn connect(&self, reg: &Registry, e: &Entry, id: &str) -> Result<Session> {
         let cached = self.0.lock().unwrap().get(&e.lease).cloned();
         if let Some(client) = cached {
-            return Ok(Session::Native(client));
+            return Ok(Session(client));
         }
-        let dir = reg.root.join(format!("logs-{id}"));
-        std::fs::create_dir_all(&dir)?;
-        let guard = lock(&dir.join("helper.lock")).map_err(|err| {
-            err.context(
-                "device helper already active. Use the same driver and daemon or release the lane",
-            )
-        })?;
+        let guard = lock(&driver_lock(reg, id))
+            .context("device driver already active. Use the same daemon or release the lane")?;
         let guard = Arc::new(guard);
-        let client = Arc::new(Native::start(id, Some(guard)).await?);
+        let client = Arc::new(Device::start(id, Some(guard)).await?);
         let mut events = reg.changes();
         self.0
             .lock()
@@ -75,6 +74,35 @@ impl Pool {
                 }
             }
         });
-        Ok(Session::Native(client))
+        Ok(Session(client))
     }
+}
+
+fn driver_lock(reg: &Registry, id: &str) -> PathBuf {
+    reg.root.join(format!("driver-{id}.lock"))
+}
+
+// The caller holds the lane lock, so no new worker can open the file while
+// we wait for the old control thread and any Live encoder to let go.
+pub(super) async fn drain(reg: &Registry, entry: &Entry) -> Result<()> {
+    reg.native.retire(&entry.lease);
+    let Some(id) = &entry.udid else { return Ok(()) };
+    let path = driver_lock(reg, id);
+    let file = match File::open(&path) {
+        Ok(file) => file,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(e.into()),
+    };
+    timeout(driver::NORMAL + Duration::from_secs(4), async {
+        loop {
+            match file.try_lock() {
+                Ok(()) => return std::fs::remove_file(&path),
+                Err(TryLockError::WouldBlock) => sleep(Duration::from_millis(30)).await,
+                Err(TryLockError::Error(e)) => return Err(e),
+            }
+        }
+    })
+    .await
+    .context("previous driver session did not stop")??;
+    Ok(())
 }

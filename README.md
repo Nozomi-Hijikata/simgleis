@@ -26,7 +26,7 @@ simgleis dashboard
 
 A **lane** keeps a simulator, its owner and its lease together. Run `simgleis up` again in the same worktree to resume it. Open the URL printed by the dashboard to see the screen. Run `simgleis release` when you're done.
 
-[Guides](docs/README.md) · [First verified tap](docs/walkthrough.md) · [Connect an agent](docs/mcp.md) · [Troubleshooting](docs/validation.md)
+[Guides](docs/README.md) · [Architecture](docs/architecture.md) · [First verified tap](docs/walkthrough.md) · [Connect an agent](docs/mcp.md) · [Troubleshooting](docs/validation.md)
 
 ## Features
 
@@ -76,7 +76,7 @@ Open the printed URL. Select the buyer, press **T**, then click **Open cart**. C
 # Eight devices, with two setup jobs at a time. Memory limits still apply.
 SIMGLEIS_MAX_LANES=8 bun run demo --interactive --devices 8 --jobs 2
 
-# Read-only demo without Bun, Node.js or serve-sim
+# Read-only demo using simctl
 bash scripts/demo.sh --view-only --devices 2
 
 # Repeatable two-lane test with automatic cleanup
@@ -128,7 +128,7 @@ For multiple agents in the same worktree, set a different `SIMGLEIS_AGENT` in ea
 
 Press **⌘K** or **Ctrl+K** to find a device or switch themes. Drag a grip to reorder lanes. Check multiple tiles to install an app or release owned devices. Release deletes device data. Use the inspector for swipes, ASCII input, per-lane stats and trace downloads.
 
-Live starts automatically in Grid and Detail. Use **Live** beside the view switcher or press **L** to toggle video. Your choice follows you between views. Tap mode keeps the video running. The first tap opens an input connection that subsequent CLI and dashboard taps reuse for that lease.
+Live starts automatically in Grid and Detail. Use **Live** beside the view switcher or press **L** to toggle video. Your choice follows you between views. Tap mode keeps the video running. The CLI and dashboard share one driver session for the lease.
 
 With Live off, Grid shows the snapshot menu. Choose Manual or a 1, 3 or 5 second interval. Grid remembers your selection until reload. Press **/** to filter, **F** to focus or **R** to refresh. Pick a screen and use **←** and **→** to move through matching devices. Enable **Follow** for one-second snapshots while idle. See the [dashboard guide](docs/lanes.md#dashboard-and-background-behavior) for controls and sharing.
 
@@ -191,7 +191,7 @@ bash .claude/skills/simgleis/scripts/report.sh "$REPORT" --require-overlap
 
 ## How it works
 
-The Rust CLI uses `xcrun simctl` for device lifecycle and PNG capture. A per-lane lock serializes input. The daemon opens a Rust driver session on demand for each active lease. Live forwards JPEG frames and drops outdated ones while the browser decodes. Snapshot mode skips unchanged PNGs. See [architecture and recovery](docs/architecture.md).
+The Rust CLI uses `xcrun simctl` for device lifecycle and PNG capture. A per-lane lock serializes input. The daemon opens a Rust driver session on demand for each active lease. Live forwards JPEG frames and drops outdated ones while the browser decodes. Snapshot mode skips unchanged PNGs. See the [architecture and recovery guide](docs/architecture.md).
 
 **Experimental.** Linux tests use simulator doubles. Verify UIKit input, performance and desktop focus on your Mac and Xcode version.
 
@@ -219,5 +219,4 @@ The original simgleis code is [MIT licensed](LICENSE). The repository contains d
 | Tool | Use | License |
 | --- | --- | --- |
 | Xcode and simctl | Device lifecycle, app installation, launch and screenshots | Apple terms |
-| [serve-sim](https://github.com/EvanBacon/serve-sim) | Optional compatibility driver | [Apache-2.0](https://github.com/EvanBacon/serve-sim/blob/main/LICENSE) |
 | [simslim](https://github.com/MobAI-App/simslim) | Optional, only for plans with a slim profile | [MIT](https://github.com/MobAI-App/simslim/blob/main/LICENSE) |

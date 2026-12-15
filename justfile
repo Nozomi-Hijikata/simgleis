@@ -57,7 +57,7 @@ lint:
     cargo check --workspace --locked --all-targets
     cargo clippy --workspace --locked --all-targets -- -D warnings
 
-# Type-check every TypeScript test and simulator double without emitting JS.
+# Type-check every TypeScript test without emitting JS.
 typecheck:
     bun run --bun tsc --noEmit
     cd web && bun run --bun tsc --noEmit
@@ -85,7 +85,7 @@ test: unit integration docs-check
 
 # Exercise the real dashboard in Chromium against eight simulated devices.
 e2e:
-    cargo build --locked
+    cargo build --locked --features simgleis/test-driver
     bash tests/e2e/dashboard.sh "${CARGO_TARGET_DIR:-target}/debug/simgleis"
 
 alias browser := e2e
@@ -165,7 +165,7 @@ alias bench-video := bench-dashboard
 alias bench-memory := bench-dashboard
 alias bench-idle := bench-dashboard
 
-# Compare verified taps at four hold durations using fresh helpers per run.
+# Compare verified taps at four hold durations using fresh sessions per run.
 bench-input devices="2" samples="12":
     for ms in 40 25 16 8; do SIMGLEIS_TAP_MS=$ms bash scripts/bench.sh {{quote(devices)}} {{quote(samples)}}; done
 
@@ -176,7 +176,7 @@ bench-size: web-size
     cargo build --locked --release
     wc -c < "${CARGO_TARGET_DIR:-target}/release/simgleis" | awk '{print "Default bytes", $1}'
 
-# Sample the browser and mock helpers at each concurrency level.
+# Sample the browser and synthetic devices at each concurrency level.
 bench-scale samples="20":
     for count in 1 2 4 8 16; do BENCH_SAMPLES={{quote(samples)}} bash scripts/bench-dashboard.sh "$count"; done
 

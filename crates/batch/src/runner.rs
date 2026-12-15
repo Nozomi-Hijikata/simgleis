@@ -4,10 +4,10 @@ use super::{
 };
 use anyhow::{Context, Result, bail, ensure};
 use driver::{DeviceDriver, NORMAL};
-use runtime::backend::Session;
+use native::Session;
 use serde::Serialize;
 use serde_json::{Value, json};
-use serve_sim::{run, sim};
+use simulator::{run, simctl};
 use std::{fs, path::Path, sync::Arc, time::Instant};
 use store::atomic;
 use tokio::{sync::watch, task::JoinSet};
@@ -35,7 +35,7 @@ pub async fn preflight(p: &Plan) -> Result<()> {
         p.bundle_id
     );
     for (kind, id) in [("devicetypes", &p.device_type), ("runtimes", &p.runtime)] {
-        let list: Value = serde_json::from_str(&sim(&["list", kind, "--json"]).await?)?;
+        let list: Value = serde_json::from_str(&simctl(&["list", kind, "--json"]).await?)?;
         ensure!(
             list[kind]
                 .as_array()
@@ -54,13 +54,7 @@ pub async fn preflight(p: &Plan) -> Result<()> {
             .context("install simslim or omit slimProfile")?;
     }
     if p.lanes.iter().any(Lane::input) {
-        if runtime::backend::native()? {
-            native::check()?;
-        } else {
-            run("serve-sim", &["--version"], NORMAL)
-                .await
-                .context("install serve-sim for tap and waitFor")?;
-        }
+        native::check()?;
     }
     Ok(())
 }
@@ -102,11 +96,11 @@ async fn execute(
     l: &Lane,
     dir: &Path,
     out: &mut Outcome,
-    helper: &mut Option<Session>,
+    session: &mut Option<Session>,
 ) -> Result<()> {
     let id = out.udid.as_deref().context("missing UDID")?;
-    sim(&["boot", id]).await?;
-    sim(&["bootstatus", id]).await?;
+    simctl(&["boot", id]).await?;
+    simctl(&["bootstatus", id]).await?;
     if let Some(profile) = &p.slim_profile {
         let file = profile.to_str().context("invalid slimProfile path")?;
         run(
@@ -125,15 +119,15 @@ async fn execute(
             .await?;
         }
     }
-    sim(&["install", id, p.app.to_str().context("invalid app path")?]).await?;
+    simctl(&["install", id, p.app.to_str().context("invalid app path")?]).await?;
     if l.input() {
-        runtime::backend::prepare_input(id, true).await?;
+        simulator::prepare_input(id, true).await?;
     }
     let mut launch = vec!["launch", id, &p.bundle_id];
     launch.extend(l.launch_args.iter().map(String::as_str));
-    sim(&launch).await?;
+    simctl(&launch).await?;
     if l.input() {
-        *helper = Some(Session::start(id, dir).await?);
+        *session = Some(Session(Arc::new(native::Device::start(id, None).await?)));
     }
     for (i, step) in l.steps.iter().enumerate() {
         out.step = Some(i + 1);
@@ -143,16 +137,22 @@ async fn execute(
             Step::Await(name) => p.sync.wait(name).await?,
             Step::Barrier(name) => p.sync.arrive(name).await?,
             Step::WaitFor(s) => {
-                helper
+                session
                     .as_mut()
-                    .context("missing helper")?
+                    .context("missing session")?
                     .wait_present(s)
                     .await?;
             }
-            Step::Tap(xy) => helper.as_mut().context("missing helper")?.tap(*xy).await?,
+            Step::Tap(xy) => {
+                session
+                    .as_mut()
+                    .context("missing session")?
+                    .tap(*xy)
+                    .await?
+            }
             Step::Screenshot(name) => {
                 let file = dir.join(format!("{name}.png"));
-                sim(&[
+                simctl(&[
                     "io",
                     id,
                     "screenshot",
@@ -189,7 +189,7 @@ async fn worker(
     let dir = r.root.join(&l.name);
     let path = r.journal(&l.name);
     let mut record = Record::new(&r.id, &l.name);
-    let mut helper = None;
+    let mut session = None;
     let mut attempted = false;
     let mut peer_failed = false;
     let work: Result<()> = async {
@@ -198,7 +198,7 @@ async fn worker(
         eprintln!("[{}] creating {}", l.name, record.device);
         // Never cancel create between dispatch and journaling the returned ID.
         attempted = true;
-        let id = sim(&["create", &record.device, &p.device_type, &p.runtime]).await?;
+        let id = simctl(&["create", &record.device, &p.device_type, &p.runtime]).await?;
         Uuid::parse_str(&id).context("invalid simctl create output")?;
         record.udid = Some(id.clone());
         out.udid = Some(id);
@@ -207,7 +207,7 @@ async fn worker(
             biased;
             _=abort.wait_for(|v|*v)=>bail!("interrupted"),
             _=failed.wait_for(|v|*v), if synchronized=>{peer_failed=true; bail!("synchronized peer failed")},
-            result=execute(p,l,&dir,&mut out,&mut helper)=>result,
+            result=execute(p,l,&dir,&mut out,&mut session)=>result,
         }
     }
     .await;
@@ -231,9 +231,7 @@ async fn worker(
             }
         }
     }
-    if let Some(h) = helper {
-        h.stop().await;
-    }
+    drop(session);
     if attempted {
         out.cleanup = match record.cleanup(&path).await {
             Ok(()) => "passed",

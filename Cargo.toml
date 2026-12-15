@@ -18,7 +18,7 @@ mcp = { path = "crates/mcp", default-features = false }
 native = { path = "crates/native" }
 protocol = { path = "crates/protocol", default-features = false }
 runtime = { path = "crates/runtime", default-features = false }
-serve-sim = { path = "crates/serve-sim", default-features = false }
+simulator = { path = "crates/simulator", default-features = false }
 store = { path = "crates/store", default-features = false }
 visual = { path = "crates/visual", default-features = false }
 
@@ -33,10 +33,6 @@ serde_json = "1"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "process", "signal", "sync", "time", "io-util", "net"] }
 uuid = { version = "1", features = ["v4"] }
 futures-util = { version = "0.3", default-features = false, features = ["sink"] }
-tokio-tungstenite = "0.29"
-hyper = { version = "1", features = ["client", "http1"] }
-hyper-util = { version = "0.1", features = ["tokio"] }
-http-body-util = "0.1"
 sqlx = { version = "0.8.6", default-features = false, features = ["sqlite", "runtime-tokio"] }
 png = "0.18.0"
 sha2 = "0.10.9"

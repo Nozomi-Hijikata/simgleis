@@ -10,9 +10,9 @@ finish_case() {
     if [[ $rc != 0 && -n ${BENCH_REPORT:-} ]]; then
         mkdir -p "$BENCH_REPORT"
         local log
-        for log in "$TEST_ROOT"/state/registry-v1/logs-*/*.log; do
+        for log in "$TEST_ROOT"/state/registry-v1/runtime.log "$TEST_ROOT"/events; do
             [[ -f $log ]] || continue
-            cp "$log" "$BENCH_REPORT/$(basename "$(dirname "$log")")-$(basename "$log")"
+            cp "$log" "$BENCH_REPORT/"
         done
         echo "Benchmark failed. Diagnostic logs: $BENCH_REPORT" >&2
     fi
@@ -21,18 +21,6 @@ finish_case() {
         wait "$child" 2>/dev/null || :
     fi
     if [[ -e $TEST_ROOT/state/registry-v1/runtime.sock ]]; then "$binary" daemon stop >/dev/null || :; fi
-    # Direct-mode supervisors outlive the CLI. Release their fake devices while
-    # the registry still exists so each supervisor observes its lease ending.
-    if [[ -n ${TEST_LIVE:-} ]] && compgen -G "$TEST_ROOT/state/registry-v1/logs-*/endpoint" >/dev/null; then
-        (
-            cd "$TEST_ROOT"
-            export SIMGLEIS_HOME="$TEST_ROOT/state" SIMGLEIS_DAEMON=0 PATH="$TEST_ROOT:$base_path"
-            "$binary" status | jq -r '.lanes[] | select(.controllable) | .name' |
-                while IFS= read -r name; do
-                    "$binary" release --lane "$name" >/dev/null
-                done
-        )
-    fi
     rm -rf "${TEST_ROOT:?}"
 }
 
@@ -45,11 +33,10 @@ start_case() {
     export SIMGLEIS_DAEMON=0
     export TEST_ROOT SIMGLEIS_HOME="$TEST_ROOT/state" SIMGLEIS_AGENT=default
     export SIMGLEIS_LANE_MB=1 SIMGLEIS_MAX_LANES=4 SIMGLEIS_RESERVE_MB=0
-    export SERVE_SIM_URL=https://invalid.example PATH="$TEST_ROOT:$base_path"
-    export SIMGLEIS_DRIVER=serve-sim
-    unset TEST_AFTER TEST_LIVE TEST_JPEG TEST_BENCH SIMGLEIS_TRACE_FILE SIMGLEIS_STATS
+    export SIMGLEIS_TEST_DEVICE=1 PATH="$TEST_ROOT:$base_path"
+    unset TEST_AFTER TEST_JPEG TEST_BENCH SIMGLEIS_TRACE_FILE SIMGLEIS_STATS
     unset MODE TEST_SCREEN GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX
-    for tool in xcrun plutil serve-sim uuidgen; do ln -s "$repo/tests/support/fake.sh" "$tool"; done
+    for tool in xcrun plutil uuidgen; do ln -s "$repo/tests/support/fake.sh" "$tool"; done
     mkdir -p Fixture.app devices/untouched
     echo 'Developer phone' > devices/untouched/name
     jq '.app="Fixture.app"' "$repo/examples/two-lanes.json" > plan.json

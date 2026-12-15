@@ -31,7 +31,16 @@ mod apple {
     }
 }
 
-pub use apple::check;
+#[cfg(feature = "test-driver")]
+mod double;
+
+pub fn check() -> Result<()> {
+    #[cfg(feature = "test-driver")]
+    if double::active() {
+        return Ok(());
+    }
+    apple::check()
+}
 
 /// Presence is only for a yes/no assertion. It may omit hit-tested elements
 /// when the fresh tree already contains the requested normalized identifier.
@@ -52,6 +61,10 @@ impl Query {
 pub struct Sample {
     pub snapshot: Value,
     pub probes: usize,
+    /// Translator requests for the successful tree walk, before hit testing.
+    pub walk_requests: usize,
+    /// Translator requests for this walk and any subsequent hit testing.
+    pub requests: usize,
     pub walk: Duration,
     pub grid: Duration,
 }
@@ -92,6 +105,10 @@ impl Device {
             .name("simgleis-control".into())
             .spawn(move || {
                 let _lease = guard;
+                #[cfg(feature = "test-driver")]
+                if double::active() {
+                    return double::run(&device, rx, ready);
+                }
                 apple::run(&device, rx, ready);
             })?;
         tokio::time::timeout(Duration::from_secs(10), opened)
@@ -158,10 +175,43 @@ impl Device {
         self.frames.subscribe(move |tx| async move {
             tokio::task::spawn_blocking(move || {
                 let _lease = guard;
+                #[cfg(feature = "test-driver")]
+                if double::active() {
+                    return double::stream(&id, &tx);
+                }
                 apple::stream(&id, &tx)
             })
             .await?
         })
+    }
+}
+
+/// Shared worker for one lease, or one disposable batch device.
+#[derive(Clone)]
+pub struct Session(pub Arc<Device>);
+
+impl driver::DeviceDriver for Session {
+    async fn snapshot(&mut self, limit: Duration) -> Result<Value> {
+        self.0.snapshot(limit).await
+    }
+    async fn presence_sample(&mut self, id: &str, limit: Duration) -> Result<Value> {
+        let query = match Query::configured() {
+            Query::Exhaustive => Query::Exhaustive,
+            _ => Query::Presence(id.into()),
+        };
+        Ok(self.0.read(query, limit).await?.snapshot)
+    }
+    async fn tap_point(&mut self, p: [f64; 2], _raw: bool) -> Result<()> {
+        self.0.touch(p, None, driver::hold_ms()).await
+    }
+    async fn type_text(&self, text: &str) -> Result<()> {
+        self.0.type_text(text).await
+    }
+    async fn swipe(&mut self, from: [f64; 2], to: [f64; 2], _raw: bool) -> Result<()> {
+        self.0.touch(from, Some(to), 16).await
+    }
+    fn changes(&self) -> Changes {
+        self.0.changes()
     }
 }
 

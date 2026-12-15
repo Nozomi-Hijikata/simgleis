@@ -53,7 +53,7 @@ Use normalized coordinates in [0, 1]. Set `raw` for native portrait coordinates 
 
 The server accepts up to 16 concurrent operations per tab and one in-flight operation per lane. Match replies by ID. A busy lane returns `-32002`. View-only input returns `-32001`. Device errors use `-32000`. An invalid ID or envelope returns `-32600`. The client reserves a separate heartbeat slot and sends `session.ping` every 15 seconds and reconnects with capped backoff. A disconnect or missed input acknowledgement leaves the outcome uncertain. Inspect the device before retrying. The client never automatically retries input. A user may confirm a new tap or swipe from an acknowledged entry in the current Detail session.
 
-A single server task checks SQLite every two seconds while control clients are connected. `lane.updated` invalidates the catalog for all tabs. Each tab refreshes on connection and periodically reconciles capacity. This catches changes made by independent CLI processes. Input and screenshots always check the live lease.
+Local writes publish changes immediately. While subscribers are connected, one task per store checks SQLite `data_version` every 250 ms for changes from other processes. `lane.updated` invalidates the catalog for all tabs. Each tab refreshes on connection and periodically reconciles capacity. This catches changes made by independent CLI processes. Input and screenshots always check the live lease.
 
 ## Video
 

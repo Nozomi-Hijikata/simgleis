@@ -124,9 +124,9 @@ benchmark() {
     wait_batch
     local revision
     revision=$(git -C "$root" describe --always --dirty 2>/dev/null || echo unknown)
-    local backend=simulator
-    if [[ $runtime == mock ]]; then backend=mock; fi
-    jq -n --arg driver "${SIMGLEIS_DRIVER:-native}" --arg hold "${SIMGLEIS_TAP_MS:-40}" --arg backend "$backend" --arg profile "${SIMGLEIS_PROFILE_BENCH:-0}" --arg revision "$revision" --arg host "$(uname -mrs)" --arg runtime "$runtime" --arg device "$device" --argjson samples "$samples" '
+    local backend=simulator driver=native
+    if [[ $runtime == mock ]]; then backend=mock; driver=test; fi
+    jq -n --arg driver "$driver" --arg hold "${SIMGLEIS_TAP_MS:-40}" --arg backend "$backend" --arg profile "${SIMGLEIS_PROFILE_BENCH:-0}" --arg revision "$revision" --arg host "$(uname -mrs)" --arg runtime "$runtime" --arg device "$device" --argjson samples "$samples" '
       [inputs | {name:(input_filename | split("/") | last | split(".")[0]),ms:(. * 1000 | round)}]
       | group_by(.name) | map(
           if length != $samples+1 then error("incomplete timing data") else . end
@@ -217,11 +217,6 @@ main() {
     local tools=(cargo xcrun codesign plutil jq uuidgen) tool
     if [[ $view_only == false ]]; then
         [[ $(uname -m) == arm64 ]] || die "Input requires native Apple Silicon."
-        case ${SIMGLEIS_DRIVER:-native} in
-            native) ;;
-            serve-sim) tools+=(node serve-sim) ;;
-            *) die "Unknown driver: $SIMGLEIS_DRIVER" ;;
-        esac
     fi
     if [[ $loop_bench == true ]]; then tools+=(bun); fi
     for tool in "${tools[@]}"; do command -v "$tool" >/dev/null || die "Missing $tool. See README.md."; done

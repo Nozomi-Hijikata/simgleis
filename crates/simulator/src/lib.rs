@@ -1,13 +1,7 @@
-use driver::{DeviceDriver, NORMAL};
-mod ax;
-pub mod video;
-pub use ax::Ax;
-pub use input::Tap;
-mod helper;
-mod input;
+//! Simulator lifecycle, input preparation and external command timeouts.
+
 use anyhow::{Context, Result, ensure};
-pub use helper::Helper;
-pub use input::Input;
+use driver::NORMAL;
 use std::{process::Stdio, time::Duration};
 use tokio::{
     io::AsyncReadExt,
@@ -15,8 +9,8 @@ use tokio::{
     time::timeout,
 };
 
-// Every invocation owns a new process group, including the Node helper's children.
-pub struct Group(Child);
+// Every invocation owns a new process group, including any subprocesses.
+struct Group(Child);
 impl Drop for Group {
     fn drop(&mut self) {
         if let Some(pid) = self.0.id() {
@@ -35,14 +29,6 @@ fn command(tool: &str) -> Command {
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    if tool == "serve-sim" {
-        for (name, _) in std::env::vars_os() {
-            if name.to_string_lossy().starts_with("SERVE_SIM_") {
-                cmd.env_remove(name);
-            }
-        }
-        cmd.env("SERVE_SIM_CONTROL", "0");
-    }
     cmd
 }
 
@@ -82,7 +68,7 @@ pub async fn run(tool: &str, args: &[&str], limit: Duration) -> Result<String> {
     Ok(String::from_utf8_lossy(&out).trim().to_owned())
 }
 
-pub async fn sim(args: &[&str]) -> Result<String> {
+pub async fn simctl(args: &[&str]) -> Result<String> {
     let limit = if matches!(args.first(), Some(&"bootstatus" | &"clone" | &"install")) {
         Duration::from_secs(120)
     } else {
@@ -92,7 +78,7 @@ pub async fn sim(args: &[&str]) -> Result<String> {
 }
 
 // Device Hub can disconnect legacy input. Check before launch, never replay a gesture.
-pub async fn prepare_input(id: &str, allow_restart: bool, native: bool) -> Result<bool> {
+pub async fn prepare_input(id: &str, allow_restart: bool) -> Result<bool> {
     const FLAG: &str = "com.apple.coredevice.dtuhidd.active";
     let args = ["simctl", "spawn", id, "notifyutil", "-g", FLAG];
     let probe = || run("xcrun", &args, Duration::from_secs(5));
@@ -104,23 +90,17 @@ pub async fn prepare_input(id: &str, allow_restart: bool, native: bool) -> Resul
         allow_restart,
         "input repair required. Relaunch with --repair-input only if restarting SpringBoard and closing running apps is acceptable"
     );
-    if native {
-        sim(&["spawn", id, "notifyutil", "-s", FLAG, "0"]).await?;
-        sim(&[
-            "spawn",
-            id,
-            "launchctl",
-            "kickstart",
-            "-k",
-            "system/com.apple.backboardd",
-        ])
-        .await?;
-        sim(&["bootstatus", id]).await?;
-    } else {
-        run("serve-sim", &["repair-input", "-d", id], NORMAL)
-            .await
-            .context("input repair failed before launch")?;
-    }
+    simctl(&["spawn", id, "notifyutil", "-s", FLAG, "0"]).await?;
+    simctl(&[
+        "spawn",
+        id,
+        "launchctl",
+        "kickstart",
+        "-k",
+        "system/com.apple.backboardd",
+    ])
+    .await?;
+    simctl(&["bootstatus", id]).await?;
     ensure!(
         probe().await? == format!("{FLAG} 0"),
         "input repair could not be verified before launch"
