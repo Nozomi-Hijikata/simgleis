@@ -21,8 +21,8 @@ Look for an element in `elements` that belongs to the expected screen. Stop if t
 
 ## Connect a client
 
-Configure the client to start `simgleis mcp --agent buyer` over stdio in this same worktree. The client owns the process. To prepare a new device through MCP, call `up`, `install` with `app`, then `launch` with `bundle` and optional `args`. Use a trusted .app under the server working directory or Xcode DerivedData. Set `inputRepair` to `skip` to prevent restarts. Request `resume` and compare the observation with the app you launched. If you used an explicit `--lane`, supply it to both processes. Closing the client leaves the lane allocated.
+Configure the client to start `simgleis mcp --agent buyer` over stdio in this same worktree. The client owns the process. To prepare a new device through MCP, call `up`, `install` with `app`, then `launch` with `bundle` and optional `args`. Use a trusted .app under the server working directory or Xcode DerivedData. Set `inputRepair` to `skip` to prevent restarts. Request `resume` and compare the observation with the app you launched. If you used an explicit `--lane`, supply it to both processes. To return a temporary lane when the client disconnects, call `up` with `{"retention":"ephemeral"}`. Other lanes remain allocated.
 
 ## Finish
 
-Run `simgleis release` from the original shell only when you intend to delete the device and its data. To continue later, keep the lane and use `simgleis renew --watch` during idle periods. Stop the watcher with Ctrl-C.
+Run `simgleis release` from the original shell to discard the data. For one-off CLI tests, use `up --ephemeral` and release when finished. Unattended temporary lanes are erased at expiry. Ordinary lanes shut down at expiry and are deleted 24 hours later. Use `up --persistent` to keep the disk indefinitely. To continue later, keep the lane and use `simgleis renew --watch` during idle periods. Stop the watcher with Ctrl-C.

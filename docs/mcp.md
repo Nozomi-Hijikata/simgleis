@@ -71,7 +71,7 @@ All tools except `status` accept an optional `lane` override. Leaving it out use
 | --- | --- | --- |
 | `sequence` | `{"steps":[{"tapId":"buyer.open"},{"waitFor":"buyer.cart"},{"observe":true}]}` | Execute up to 64 validated steps under one lane lock. |
 | `status` | `{}` | Check existing lanes and available capacity before allocating. |
-| `up` | `{"ttlSeconds":7200}` | Acquire or resume a device when allocation is intended. Optional `device` and `runtime` take exact identifiers from `xcrun simctl list --json`. A conflicting existing lane is preserved and the call fails. The app must still be installed and launched. |
+| `up` | `{"ttlSeconds":7200}` | Acquire or resume a device when allocation is intended. Optional `device` and `runtime` take exact identifiers from `xcrun simctl list --json`. Set `retention` to `ephemeral` for a session-scoped device or `persistent` for indefinite disk retention. An existing durable lane cannot become ephemeral. On clean EOF the server returns only ephemeral leases it acquired that still match the recorded owner and lease. After a crash the daemon uses the [expiry policy](lanes.md#retention-and-automatic-cleanup). The app must still be installed and launched. |
 | `install` | `{"app":"build/LaneFixture.app"}` | Install a trusted prebuilt Simulator app on the active lane. |
 | `launch` | `{"bundle":"dev.simgleis.LaneFixture","args":["--scenario","buyer"]}` | Launch the installed app. Omit `args` for a normal launch. |
 | `resume` | `{}` | Renew an active lease and return `lane`, `observation` and `graph` after reconnecting. |

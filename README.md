@@ -38,6 +38,8 @@ A **lane** keeps a simulator, its owner and its lease together. Run `simgleis up
 - Run disposable test plans in parallel and keep screenshots, logs and a JSON report.
 - Monitor devices with Xcode alone using `--view-only`. The dashboard prints a private `http://localhost:PORT/#…` URL and binds only to loopback.
 
+Choose [how long to keep a simulator](docs/lanes.md#retention-and-automatic-cleanup) before a run. For a one-off MCP session, call `up` with `{"retention":"ephemeral"}`. A clean disconnect returns the device automatically. The daemon handles abandoned sessions when their leases expire.
+
 ## Why?
 
 Two agents working on checkout and inventory can both have a booted iPhone. A command targeting whichever device happens to be booted can send a tap to the wrong app. simgleis records the device ID and checks its generated name before acting. An agent in another worktree gets a separate lane by default.
@@ -87,7 +89,9 @@ bun run demo
 
 | Command | Purpose |
 | --- | --- |
-| `simgleis up` | Acquire or resume the current lane |
+| `simgleis up` | Resume or acquire a lane. New lanes shut down at expiry and retain data for 24 hours |
+| `simgleis up --ephemeral` | Erase and return a temporary device on release or expiry |
+| `simgleis up --persistent` | Keep data through expiry until explicitly removed |
 | `simgleis status` | Show all leases and capacity as JSON |
 | `simgleis daemon status` | Check the [shared local runtime](docs/lanes.md#local-runtime) without starting it |
 | `simgleis dashboard` | Print a private dashboard URL |
@@ -102,8 +106,8 @@ bun run demo
 | `simgleis renew --watch` | Keep the current lease alive until stopped |
 | `simgleis replay steps.jsonl` | [Replay recorded taps](docs/lanes.md#observe-and-replay-an-agent-session) |
 | `simgleis screenshot -o proof.png` | Save a PNG without overwriting a file |
-| `simgleis release --pool` | Erase the device and keep it warm |
-| `simgleis release` | Delete the current device |
+| `simgleis release --pool` | Erase and reuse the device if the pool has room |
+| `simgleis release` | Release the current device and discard its data |
 
 ### Examples
 

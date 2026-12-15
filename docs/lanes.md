@@ -16,9 +16,11 @@ simgleis daemon restart
 simgleis daemon stop
 ```
 
-Status and logs work without starting the runtime. The runtime exits after five minutes without requests or clients unless it hosts a dashboard. Stopping the runtime disconnects its dashboard and closes its driver sessions. SQLite retains leases and Simulator state remains on the host. Use `release` to remove a device. After a disconnect, inspect state with `resume` before repeating an input.
+Before upgrading to protocol 3, run `simgleis daemon stop` with the old executable in each active registry. Restart CLI and MCP clients together. The daemon treats existing lanes without a retention field as persistent.
 
-The macOS socket lives inside the private `registry-v1` directory under `SIMGLEIS_HOME` (default `~/.simgleis`). Use a short absolute path. Keep this directory owner-only. For troubleshooting, set `SIMGLEIS_DAEMON=0` in the CLI or MCP client environment. This runs the same operations directly with the same registry and file locks. Batch commands, file-based recordings and diagnostics, explicit trace files, pool management and lease watches also run directly.
+Daemon status and logs work without starting the runtime. The runtime exits after five idle minutes when it has no clients, dashboard or pending maintenance deadlines. Stopping the runtime disconnects its dashboard and closes its driver sessions. SQLite retains leases and Simulator state remains on the host. Use `release` to remove a device. After a disconnect, inspect state with `resume` before repeating an input.
+
+The macOS socket lives inside the private `registry-v1` directory under `SIMGLEIS_HOME` (default `~/.simgleis`). Use a short absolute path. Keep this directory owner-only. For troubleshooting, set `SIMGLEIS_DAEMON=0` in the CLI or MCP client environment. This runs the same operations directly with the same registry and file locks. Batch commands, file-based recordings and diagnostics, explicit trace files and lease watches also run directly.
 
 ## Install once, use from any worktree
 
@@ -52,7 +54,7 @@ The launch arguments in this example belong to the included fixture. Omit the se
 - Use `--lane NAME` on every command for an explicitly named lane. Lane names are unique across the registry. Names and agent labels start with a lowercase letter and contain up to 48 lowercase ASCII letters, digits, hyphens or underscores.
 - A lease coordinates cooperating clients under the same OS account. It provides no isolation against another process that can edit the registry or operate simctl directly. A per-device lock rejects simultaneous operations on the same device. Other devices remain usable.
 - The default lease lasts 3,600 seconds. Set `up --ttl 7200` to change it. Successful owner operations, explicit `renew` and dashboard taps extend the lease. Dashboard captures, inspections and status polling leave it unchanged. Times in status are Unix seconds.
-- Expired devices keep their slots and data. The owner can resume them with `up`, release them, or use **Expired · Review** in the dashboard to delete owned expired lanes together. The dialog lists the devices before confirmation. It skips other owners and checkpoints. The server checks each lease again before deleting the device. Resume clears expired sharing permissions. Check `status` before pruning. Pruning applies to all expired owners in the registry and deletes their data.
+- Expired lanes lose control immediately. A stopped device still occupies a slot. The owner can resume them with `up`, release them, or use **Expired · Review** in the dashboard to delete owned expired lanes together. The dialog lists the devices before confirmation. It skips other owners and checkpoints. The server checks each lease again before deleting the device. Resume clears expired sharing permissions. Check `status` before pruning. Pruning applies to all expired owners in the registry and deletes their data.
 
 ```sh
 # In the login agent's shell
@@ -62,6 +64,24 @@ simgleis inspect --lane login-flow
 simgleis renew --lane login-flow
 simgleis release --lane login-flow --pool
 ```
+
+## Retention and automatic cleanup
+
+New CLI and dashboard lanes have a one-hour lease by default. Choose the policy at acquisition. Repeating `up` without a flag preserves the policy. Use a new lane name for a temporary test so that it cannot take over a durable assignment.
+
+| New lane | When the lease expires | Data lifetime |
+| --- | --- | --- |
+| `simgleis up --ephemeral` | Erase and return the simulator to the pool, or delete it if full | Ends on release or expiry. MCP also returns a temporary lane when its session closes normally. |
+| `simgleis up` | Shut down and keep the disk | Resume the same UDID within 24 hours of expiry. The daemon deletes it after that deadline. |
+| `simgleis up --persistent` | Shut down and keep the disk | No automatic deletion. This also protects existing lanes created before retention policies were introduced. |
+
+An ordinary CLI invocation ends after acquisition. Run `simgleis release` at the end of a temporary CLI workflow to return it immediately. If the process dies, expiry handles the abandoned lane. Reopening a stopped lane boots its disk and clears the tracked running app. Launch the app again. Explicit `release` or `prune` can still delete persistent data.
+
+The daemon checks at startup, on registry changes and at intervals of at most 30 seconds while running. Allocation also checks for overdue devices. Stopping the daemon pauses background collection until the next start. Direct mode alone cannot schedule future work. Busy devices are skipped and checked again. A missing or mismatched identity never permits deletion of an unverified simulator. Checkpoints are excluded from automatic cleanup.
+
+Each registry keeps up to two clean devices, including in-progress returns. New pool entries expire after 30 minutes without a claim. Only the same runtime and device type can reuse one. The pool never shares application data between owners. Old idle records without a return timestamp have no automatic deletion deadline.
+
+In `status`, `retention` identifies the policy, `suspended` records a completed expiry shutdown, and `reclaimAt` is the earliest scheduled erase or deletion time in Unix seconds. It changes on renewal. A null value means no scheduled reclamation. `diskBytes` is the data directory size reported by Xcode, or null when unavailable. This is an estimate of usage, not a guarantee of physical space freed. Dashboard tiles show the size. Detail and **Expired · Review** show the cleanup schedule.
 
 ## Input repair
 
@@ -81,7 +101,7 @@ See [agent control](agents.md) for compact observations, reference taps, typing,
 | `inspect [--id ID]` | Print a fresh accessibility snapshot. With an ID, return only screen dimensions and the exact matches in elements. Missing IDs yield an empty array. Multiple matches stay visible. |
 | `tap-id ID [--wait-for RESULT]` | Resolve one enabled element in a fresh snapshot and tap its center. Missing, ambiguous or off-screen centers fail. Use --wait-for to verify an expected identifier. |
 | `wait ID` | Poll for an exact accessibility identifier for up to ten seconds. |
-| `release` or `down` | Shut down and delete the selected device. `--pool` erases its data and reboots it for reuse. |
+| `release` or `down` | Discard the selected device. Temporary devices and `--pool` requests return to the pool if space permits. |
 | `pool warm 2` | Bring the number of matching ready reserves up to two. Accepts the same runtime and device flags as up. |
 | `pool drain` | Delete idle reserves across the registry. |
 | `prune` | Delete expired lanes, skipping busy devices. Add `--idle` to also delete all idle reserves. |
@@ -156,7 +176,7 @@ In Detail, arm **Tap** and drag more than six CSS pixels to swipe. **Zoom** enla
 
 ## Capacity and recovery
 
-The registry lives under `~/.simgleis/registry-v1`. Set `SIMGLEIS_HOME` to an absolute base directory to isolate a registry. Use the same directory and settings across agents for shared accounting.
+The registry lives under `~/.simgleis/registry-v1`. Set `SIMGLEIS_HOME` to an absolute base directory to isolate a registry. Registries have independent ownership and pools. They share admission under `~/.simgleis/admission-v1` for the same host user. `capacity.managed` counts entries in this registry. `capacity.hostManaged` also includes other generated simulator names and in-flight creations. `capacity.batch` counts reserved batch workers and any excess batch devices. Unrelated simulators do not consume managed slots. Keep the same `SIMGLEIS_MAX_LANES` setting across clients since each request supplies its own ceiling. Changing `SIMGLEIS_HOME` does not reset the count.
 
 | Environment variable | Default | Meaning |
 | --- | ---: | --- |
@@ -164,7 +184,7 @@ The registry lives under `~/.simgleis/registry-v1`. Set `SIMGLEIS_HOME` to an ab
 | `SIMGLEIS_LANE_MB` | 1536 | Estimated MiB needed for one more simulator |
 | `SIMGLEIS_RESERVE_MB` | 1024 | MiB of headroom left to the host |
 
-At admission the runner estimates available memory from free, inactive and speculative pages on macOS. It uses the lower of remaining slots and the estimated number of additional devices that fit. Batch jobs can be reduced below `--jobs`. No available slot fails admission. This estimate cannot predict simultaneous allocations by other applications. There is no automatic eviction. Existing devices and matching idle reserves can be reused at the limit. Idle reserves count against capacity and are available only to persistent lanes.
+At admission the runner estimates available memory from free, inactive and speculative pages on macOS. It uses the lower of remaining slots and the estimated number of additional devices that fit. Batch jobs can be reduced below `--jobs`. No available slot fails admission. This estimate cannot predict simultaneous allocations by other applications. Reaching the limit never forces deletion of retained data. Existing devices and matching idle reserves can be reused at the limit. Idle reserves count against capacity and are available only to persistent lanes.
 
 If a process stops during setup, retry `up` with the same identity. For a failed recycle or deletion, retry `release`. Inspect `simgleis status` and `xcrun simctl list devices` before intervening manually. The runner checks the exact generated name and recorded UDID before lifecycle operations and refuses ambiguous ownership. The first live stream, tap, inspection or wait opens the driver session. Subsequent CLI and dashboard commands reuse it for that lease. Release, recycling, expiry and lease rotation retire it. The Rust worker reuses its HID client and takes a fresh accessibility snapshot for each query. A tap with an uncertain outcome is never retried automatically. Check the result with `inspect` or `wait`. Use `simgleis daemon logs` for runtime diagnostics. Use [batch cleanup](cli.md) for a disposable run directory.
 
