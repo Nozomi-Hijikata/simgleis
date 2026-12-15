@@ -78,3 +78,23 @@ fail_assertion() {
     echo "Assertion failed at ${BASH_SOURCE[1]}:${BASH_LINENO[0]}" >&2
     exit 1
 }
+
+start_dashboard() {
+    if [[ $SIMGLEIS_DAEMON == 1 ]]; then
+        "$binary" dashboard "$@" >server.log
+    else
+        "$binary" dashboard "$@" >server.log &
+        child=$!
+    fi
+    read_url
+}
+
+stop_dashboard() {
+    if [[ $SIMGLEIS_DAEMON == 1 ]]; then
+        "$binary" dashboard --stop
+    else
+        kill -TERM "$child"
+        wait "$child" || :
+        child=''
+    fi
+}

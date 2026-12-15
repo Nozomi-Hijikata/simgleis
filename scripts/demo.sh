@@ -173,7 +173,8 @@ interactive_demo() {
     if [[ -n ${1:-} ]]; then benchmark "$1"; return; fi
     if [[ $view_only == true ]]; then extra+=(--view-only); fi
     echo "Open the local URL below. Ctrl-C releases the demo lanes."
-    "$bin" dashboard ${extra[@]+"${extra[@]}"} &
+    # Keep the disposable demo server tied to this script.
+    SIMGLEIS_DAEMON=0 "$bin" dashboard ${extra[@]+"${extra[@]}"} &
     server=$!
     wait "$server" || rc=$?
     server=''

@@ -16,7 +16,7 @@ simgleis daemon restart
 simgleis daemon stop
 ```
 
-Status and logs work without starting the runtime. The runtime exits after five minutes without clients or requests. Closing the dashboard CLI closes its web server. Stopping the runtime disconnects all its dashboards and closes its driver sessions. SQLite retains leases and Simulator state remains on the host. Use `release` to remove a device. After a disconnect, inspect state with `resume` before repeating an input.
+Status and logs work without starting the runtime. The runtime exits after five minutes without requests or clients unless it hosts a dashboard. Stopping the runtime disconnects its dashboard and closes its driver sessions. SQLite retains leases and Simulator state remains on the host. Use `release` to remove a device. After a disconnect, inspect state with `resume` before repeating an input.
 
 The macOS socket lives inside the private `registry-v1` directory under `SIMGLEIS_HOME` (default `~/.simgleis`). Use a short absolute path. Keep this directory owner-only. For troubleshooting, set `SIMGLEIS_DAEMON=0` in the CLI or MCP client environment. This runs the same operations directly with the same registry and file locks. Batch commands, file-based recordings and diagnostics, explicit trace files, pool management and lease watches also run directly.
 
@@ -111,7 +111,9 @@ simgleis observe --since before.json
 
 ## Dashboard and background behavior
 
-Run `simgleis dashboard` and open the printed loopback URL including its fragment. Use `--port 8484` for a fixed port. Keep this URL private. Each server generates a new random access token. Ctrl-C stops the server and leaves persistent devices in place. The interactive demo additionally releases its own temporary lanes on exit.
+Run `simgleis dashboard` and open the printed loopback URL including its fragment. Keep this URL private. The command returns immediately and the daemon hosts one dashboard per registry. Run it again from the same worktree and agent to retrieve the same URL. Other owners can share lanes with that dashboard using `up --share`. They cannot retrieve its token. Use `--port 8484` at startup for a fixed port.
+
+Run `simgleis dashboard --stop` as the original owner to stop only the dashboard. Stop it before changing the port or switching between interactive and view-only modes. A new server generates a new token. Direct mode (`SIMGLEIS_DAEMON=0`) runs an independent foreground server until Ctrl-C. The interactive demo uses direct mode for its server and releases its own temporary lanes on exit.
 
 The [control channel](dashboard.md) notifies the browser when the device list changes. Active tabs also reconcile every 15 seconds and fall back to five-second polling when disconnected. **Grid** opens by default when at least two ready lanes are accessible. Grid uses the full window width and chooses the column count from the available width and height. Screens keep their aspect ratio. Narrow tiles move the agent name to the hover tooltip and keep the device and capture time below the screen. On smaller displays, scroll vertically to see additional rows. Only your own and explicitly shared ready devices appear. Interactive dashboards start in **Live**. Switch it off to show the snapshot menu. Grid then requests independent screenshots every three seconds initially. Choose an auto-refresh interval of 1, 3 or 5 seconds or select **Manual**. This setting applies only to Grid. **Refresh** requests another set of images even while paused. Hidden tabs suspend automatic captures.
 

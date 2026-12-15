@@ -70,13 +70,37 @@ dashboard() {
 
 daemon_dashboard() {
     export SIMGLEIS_DAEMON=1
+    local i port previous
+    local -a jobs
+    sg dashboard --stop
+    [[ $(sg daemon status) == stopped ]] || fail_assertion
     sg up
-    "$binary" dashboard >server.log &
-    child=$!
-    read_url
+    for i in 1 2 3 4; do
+        sg dashboard >"server-$i" &
+        jobs[$i]=$!
+    done
+    for i in 1 2 3 4; do wait "${jobs[$i]}"; done
+    [[ $(sort -u server-* | wc -l) -eq 1 ]] || fail_assertion
+    url=$(cat server-1)
+    token=${url##*#}
+    port=${url##*:}
+    port=${port%%/*}
     api list 200 listing
-    stop_child 130
+    [[ $(sg dashboard --port "$port") == "$url" ]] || fail_assertion
+    reject dashboard --port "$((port == 8484 ? 8485 : 8484))"
+    reject dashboard --view-only
+    reject dashboard --agent other
+    reject dashboard --agent other --stop
+    api list 200 listing
+    sg dashboard --stop
     sg renew
+    previous=$url
+    url=$(sg dashboard --port "$port" --view-only)
+    [[ $url != "$previous" && $url == "http://localhost:$port/"* ]] || fail_assertion
+    api list 403 denied
+    token=${url##*#}
+    api list 200 listing
+    assert_json '.viewOnly' <listing
     sg release
     sg daemon stop
 }

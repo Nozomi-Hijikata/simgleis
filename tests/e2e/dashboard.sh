@@ -12,19 +12,13 @@ for i in {0..7}; do
     "$binary" up --lane "$lane" >/dev/null
     "$binary" launch --lane "$lane" app -- "$role" >/dev/null
 done
-"$binary" dashboard >server.log &
-child=$!
-read_url
+start_dashboard
 bun "$repo/tests/e2e/dashboard.ts"
 lane=buyer-demo-8ce0b6-1
 # A CLI tap on the same lane must reuse the browser input connection.
 "$binary" tap --lane "$lane" .5 .5
 [[ $(grep -c "^tap " events) == 7 && $(grep -c "^socket " events) == 2 ]] || fail_assertion
-kill -TERM "$child"
-wait "$child" || :
-: >server.log
-"$binary" dashboard --view-only >server.log &
-child=$!
-read_url
+stop_dashboard
+start_dashboard --view-only
 bun "$repo/tests/e2e/view-only.ts"
 echo "Dashboard checks passed"

@@ -31,6 +31,7 @@ if [[ $1 == bench ]]; then
     export SIMGLEIS_PROFILE_BENCH=1
     set -- bash scripts/bench.sh "${2:-2}" "${3:-20}"
 else
+    if [[ $1 == dashboard ]]; then export SIMGLEIS_DAEMON=0; fi
     set -- target/profiling/simgleis "$@"
 fi
 rc=0

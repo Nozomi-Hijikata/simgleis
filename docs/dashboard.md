@@ -1,6 +1,6 @@
 # Dashboard protocol v1
 
-The [React console](../web/src/) and the CLI use the same Rust lane registry and simulator drivers. The dashboard prints `http://localhost:PORT/#TOKEN` and binds to IPv4 loopback. The numeric `127.0.0.1` address remains available on the same port. Use the same hostname throughout a session. Every startup prints a new private URL. Open it with the fragment intact. The browser keeps the access token in session storage and clears the fragment. Do not publish the URL.
+The [React console](../web/src/) and the CLI use the same Rust lane registry and simulator drivers. The dashboard prints `http://localhost:PORT/#TOKEN` and binds to IPv4 loopback. The numeric `127.0.0.1` address remains available on the same port. Use the same hostname throughout a session. The daemon reuses the private URL for the same owner and mode until the server stops. Open it with the fragment intact. The browser keeps the access token in session storage and clears the fragment. Do not publish the URL.
 
 ## Channels
 
