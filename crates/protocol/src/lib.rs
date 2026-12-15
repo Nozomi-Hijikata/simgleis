@@ -20,6 +20,7 @@ pub struct Owner {
 pub struct Capacity {
     pub maximum: usize,
     pub managed: usize,
+    pub host_managed: usize,
     pub batch: usize,
     pub available_mb: usize,
     pub per_lane_mb: usize,
@@ -32,7 +33,7 @@ impl Capacity {
         ensure!(
             self.free > 0,
             "no free simulator capacity ({} managed, {} batch, {} MiB available). Check simgleis status or prune idle lanes",
-            self.managed,
+            self.host_managed,
             self.batch,
             self.available_mb
         );
@@ -42,7 +43,14 @@ impl Capacity {
 
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Lane<'a> {
+    pub retention: &'a str,
+    pub suspended: bool,
+    #[cfg_attr(test, ts(type = "number | null"))]
+    pub reclaim_at: Option<u64>,
+    #[cfg_attr(test, ts(type = "number | null"))]
+    pub disk_bytes: Option<u64>,
     pub app: Option<&'a str>,
     pub name: &'a str,
     pub udid: Option<&'a str>,

@@ -279,7 +279,7 @@ pub async fn web_action(
             install(e.ready_id().await?, &app).await?;
             e.renew(reg).await?;
         } else {
-            e.delete(reg).await?;
+            e.release(reg, false).await?;
         }
         return Ok(b"{}".to_vec());
     }
@@ -317,12 +317,7 @@ pub(super) async fn operate(
         "lane belongs to another worktree or agent"
     );
     if let Action::Release { pool } = op {
-        if pool {
-            ensure!(!e.checkpoint, "cannot pool a checkpoint");
-            e.recycle(reg).await?;
-        } else {
-            e.delete(reg).await?;
-        }
+        e.release(reg, pool).await?;
         return Ok(String::new());
     }
     ensure!(
@@ -477,6 +472,7 @@ impl Registry {
                 spec: &Spec::default(),
                 ttl: None,
                 share: None,
+                retention: None,
                 warm: None,
                 create_only: true,
             },

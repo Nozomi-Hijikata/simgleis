@@ -25,7 +25,7 @@ tokio.workspace = true
 visual.workspace = true
 
 [dev-dependencies]
-native = { workspace = true, features = ["test-driver"] }
+runtime = { workspace = true, features = ["test-driver"] }
 png.workspace = true
 uuid.workspace = true
 

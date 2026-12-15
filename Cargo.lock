@@ -1340,7 +1340,6 @@ dependencies = [
  "daemon",
  "dashboard",
  "mcp",
- "native",
  "png",
  "runtime",
  "serde_json",

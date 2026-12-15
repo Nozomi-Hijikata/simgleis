@@ -9,6 +9,10 @@ fn owner(path: &str, agent: &str) -> Owner {
 
 fn entry() -> Entry {
     Entry {
+        retention: Retention::Standard,
+        idle_since: None,
+        suspended: false,
+        cleanup_pending: false,
         checkpoint: false,
         app: None,
         key: "key".into(),

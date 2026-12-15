@@ -49,7 +49,7 @@ fn build_tools() -> Vec<Value> {
         (
             "up",
             "Acquire or resume a simulator. May allocate and boot a new device. Check status first.",
-            json!({"device":{"type":"string","minLength":1,"maxLength":4096,"description":"Exact simulator device type identifier"},"runtime":{"type":"string","minLength":1,"maxLength":4096,"description":"Exact iOS runtime identifier"},"ttlSeconds":{"type":"integer","minimum":1,"maximum":u32::MAX,"description":"Lease duration in seconds. New lanes default to 3600."}}),
+            json!({"retention":{"type":"string","enum":["ephemeral","persistent"],"description":"Ephemeral lanes return to the pool on session close or expiry. Persistent lanes retain data after expiry."},"device":{"type":"string","minLength":1,"maxLength":4096,"description":"Exact simulator device type identifier"},"runtime":{"type":"string","minLength":1,"maxLength":4096,"description":"Exact iOS runtime identifier"},"ttlSeconds":{"type":"integer","minimum":1,"maximum":u32::MAX,"description":"Lease duration in seconds. New lanes default to 3600."}}),
             vec![],
         ),
         (
@@ -168,6 +168,12 @@ fn parse(params: &Value) -> Result<Action> {
     if let Some(lane) = args["lane"].as_str() {
         ensure!(protocol::valid_name(lane), "invalid lane");
     }
+    if let Some(policy) = args.get("retention") {
+        ensure!(
+            policy == "ephemeral" || policy == "persistent",
+            "invalid retention"
+        );
+    }
     let expected = || args["waitFor"].as_str().map(str::to_owned);
     let wait_changed = args["waitChanged"].as_bool().unwrap_or(false);
     ensure!(
@@ -237,6 +243,8 @@ fn parse(params: &Value) -> Result<Action> {
             ttl: args["ttlSeconds"]
                 .as_u64()
                 .and_then(std::num::NonZeroU64::new),
+            ephemeral: args["retention"] == "ephemeral",
+            persistent: args["retention"] == "persistent",
             share: false,
             private: false,
         },
@@ -377,6 +385,7 @@ fn request(msg: Value, version: &mut Option<&'static str>) -> Option<Value> {
 struct Session {
     owner: Owner,
     registry: OnceCell<Registry>,
+    ephemeral: std::cell::RefCell<HashMap<String, String>>,
 }
 impl Session {
     async fn call(
@@ -391,6 +400,13 @@ impl Session {
         } else {
             None
         };
+        let temporary = matches!(
+            action,
+            Action::Up {
+                ephemeral: true,
+                ..
+            }
+        );
         let can_cancel = matches!(
             action,
             Action::Wait { .. } | Action::Observe { .. } | Action::Status | Action::Graph
@@ -416,6 +432,13 @@ impl Session {
             value=run=>value?,
             _=stop.changed(),if can_cancel=>bail!("request cancelled"),
         };
+        if temporary {
+            let result: Value = serde_json::from_str(&text)?;
+            self.ephemeral.borrow_mut().insert(
+                lane.into(),
+                result["lease"].as_str().context("missing lease")?.into(),
+            );
+        }
         if let Some(bundle) = bundle {
             return Ok(json!({"ok":true,"bundle":bundle}).to_string());
         }
@@ -578,6 +601,7 @@ pub async fn serve(sel: Selector, mut abort: watch::Receiver<bool>) -> Result<()
             session = Some(Rc::new(Session {
                 owner: Owner::current(&sel)?,
                 registry: OnceCell::new(),
+                ephemeral: Default::default(),
             }));
         }
         let state = session.as_ref().unwrap().clone();
@@ -642,6 +666,20 @@ pub async fn serve(sel: Selector, mut abort: watch::Receiver<bool>) -> Result<()
             );
             (id, body)
         });
+    }
+    if let Some(session) = session {
+        let leases = session.ephemeral.take();
+        if !leases.is_empty() {
+            let registry = session.registry.get_or_try_init(Registry::open).await?;
+            for (name, lease) in leases {
+                if let Err(error) = registry
+                    .finish_ephemeral(&session.owner, &name, &lease)
+                    .await
+                {
+                    eprintln!("ephemeral cleanup for {name}: {error:#}");
+                }
+            }
+        }
     }
     Ok(())
 }

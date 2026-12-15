@@ -87,9 +87,9 @@ pub struct Run {
 }
 
 impl Run {
-    pub fn create(output: &Path) -> Result<Self> {
+    pub fn create(output: &Path, id: Uuid) -> Result<Self> {
         fs::create_dir_all(output)?;
-        let id = Uuid::new_v4().to_string();
+        let id = id.to_string();
         let root = output.join(&id);
         fs::create_dir(&root)?;
         let lock = File::create_new(root.join(".lock"))?;

@@ -25,7 +25,7 @@ mod transport;
 use transport::Stream;
 const SOCKET: &str = "runtime.sock";
 const MAX: usize = 8 * 1024 * 1024;
-const VERSION: u8 = 2;
+const VERSION: u8 = 3;
 
 #[derive(clap::Subcommand)]
 pub enum Command {
@@ -64,6 +64,7 @@ fn supported(op: &Action) -> bool {
     match op {
         Action::Up { .. }
         | Action::Status
+        | Action::Pool { .. }
         | Action::Renew { watch: false }
         | Action::Observe { since: None, .. }
         | Action::Resume
@@ -210,7 +211,9 @@ pub async fn call(
     };
     ensure!(!*abort.borrow(), "cancelled");
     let limits = match &action {
-        Action::Status | Action::Up { .. } => Some(runtime::capacity::Limits::current()?),
+        Action::Status | Action::Up { .. } | Action::Pool { .. } => {
+            Some(runtime::capacity::Limits::current()?)
+        }
         #[cfg(feature = "dashboard")]
         Action::Dashboard { stop: false, .. } => Some(runtime::capacity::Limits::current()?),
         _ => None,
@@ -291,6 +294,9 @@ async fn serve(dir: &Path, mut abort: watch::Receiver<bool>) -> Result<()> {
         console: console::Console::default(),
     });
     let listener = transport::Listener::bind(&path).await?;
+    let gc_reg = state.reg.clone();
+    let gc_stop = stopping.clone();
+    let maintenance = tokio::task::spawn_local(async move { gc_reg.maintain(gc_stop).await });
     let mut peers = JoinSet::new();
     loop {
         tokio::select! {
@@ -299,6 +305,7 @@ async fn serve(dir: &Path, mut abort: watch::Receiver<bool>) -> Result<()> {
             _ = sleep(Duration::from_secs(300)), if peers.is_empty() => {
                 #[cfg(feature = "dashboard")]
                 if state.console.running() { continue; }
+                if state.reg.has_deadlines().await { continue; }
                 break;
             },
             Some(_) = peers.join_next(), if !peers.is_empty() => {},
@@ -325,6 +332,7 @@ async fn serve(dir: &Path, mut abort: watch::Receiver<bool>) -> Result<()> {
     drop(state);
     let _ = timeout(Duration::from_secs(25), async {
         while peers.join_next().await.is_some() {}
+        let _ = maintenance.await;
     })
     .await;
     Ok(())

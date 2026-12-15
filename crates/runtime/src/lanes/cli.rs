@@ -93,6 +93,14 @@ pub enum Action {
     Up {
         #[command(flatten)]
         spec: Spec,
+        /// Erase and return this lane to the bounded pool on release or expiry.
+        #[arg(long, conflicts_with = "persistent")]
+        #[serde(default)]
+        ephemeral: bool,
+        /// Retain simulator data indefinitely after the lease expires.
+        #[arg(long)]
+        #[serde(default)]
+        persistent: bool,
         /// Lease duration in seconds. Defaults to one hour.
         #[arg(long)]
         ttl: Option<NonZeroU64>,
