@@ -3,6 +3,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import type { Lane } from "@/generated/protocol";
 import { gridSize, short } from "@/lib/layout";
+import { cleanup, diskSize } from "@/lib/lifecycle";
 import { useLayout } from "@/store";
 import { Screen } from "./Screen";
 import { useGridInput } from "./useGridInput";
@@ -164,6 +165,9 @@ export function Grid({
               <span className="truncate" title={lane.device}>
                 {lane.app ? `${short(lane.app)} · ` : ""}
                 {short(lane.device)}
+              </span>
+              <span title={cleanup(lane)} style={{ whiteSpace: "nowrap" }}>
+                {diskSize(lane)}
               </span>
               <ArrowUpRight size={15} />
             </footer>

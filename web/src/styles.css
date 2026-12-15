@@ -345,6 +345,7 @@ dialog {
   overflow-wrap: anywhere;
 }
 footer {
+  min-width: 0;
   padding: 0 12px;
   font-size: 12px;
 }

@@ -15,6 +15,10 @@ const lane: Lane = {
   udid: "device",
   controllable: true,
   prunable: false,
+  retention: "standard",
+  reclaimAt: null,
+  suspended: false,
+  diskBytes: null,
 };
 test("reserve readable tile width even with a manual column count", () => {
   expect(gridSize(8, 310, 600, 8).columns).toBe(1);

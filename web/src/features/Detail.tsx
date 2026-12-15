@@ -11,6 +11,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import type { Command, Lane } from "@/generated/protocol";
 import { short } from "@/lib/layout";
+import { cleanup, diskSize } from "@/lib/lifecycle";
 import { useLayout } from "@/store";
 import { control } from "@/transport/control";
 import { hasVideo } from "@/transport/video";
@@ -292,7 +293,10 @@ export function Detail({
             Runtime: short(lane.runtime),
             Agent: lane.owner?.agent,
             Worktree: lane.owner?.worktree,
-            Lease: new Date(lane.expires * 1000).toLocaleTimeString(),
+            Retention: lane.retention,
+            Storage: diskSize(lane),
+            Lease: new Date(lane.expires * 1000).toLocaleString(),
+            Cleanup: cleanup(lane),
             UDID: lane.udid,
           }).map(([key, value]) => (
             <div key={key}>

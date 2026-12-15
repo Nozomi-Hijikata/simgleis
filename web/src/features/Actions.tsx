@@ -1,6 +1,7 @@
 import { type RefObject, useState } from "react";
 import { Button } from "@/components/ui/button";
 import type { Lane } from "@/generated/protocol";
+import { cleanup, diskSize } from "@/lib/lifecycle";
 import { api, target } from "@/transport/http";
 export type Action = "create" | "install" | "release" | "prune" | "commands";
 type Props = {
@@ -65,7 +66,7 @@ export function Actions({
           {
             commands: "Commands",
             install: "Install a Simulator app",
-            release: "Delete selected simulators?",
+            release: "Release selected simulators?",
             prune: "Expired lanes",
             create: "New lane",
           }[action]
@@ -128,7 +129,7 @@ export function Actions({
                   .filter((l) => !canPrune(l))
                   .map((l) => (
                     <p key={l.lease}>
-                      {l.name} · {l.owner?.agent} · kept
+                      {l.name} · {l.owner?.agent} · {diskSize(l)} · {cleanup(l)}
                     </p>
                   ))}
                 {group.length > selected.length && !viewOnly && (
@@ -143,9 +144,17 @@ export function Actions({
             {action === "prune" && selected.length > 0 && (
               <strong>Delete these expired lanes?</strong>
             )}
-            {action !== "create" && selected.length > 0 && (
-              <p>{selected.map((l) => l.name).join(", ")}</p>
-            )}
+            {action !== "create" &&
+              selected.length > 0 &&
+              (action === "prune" ? (
+                selected.map((l) => (
+                  <p key={l.lease}>
+                    {l.name} · {l.suspended ? "Stopped" : "Expired"} · {diskSize(l)} · {cleanup(l)}
+                  </p>
+                ))
+              ) : (
+                <p>{selected.map((l) => l.name).join(", ")}</p>
+              ))}
             {deleting && selected.length > 0 && <p>Device data will be permanently deleted.</p>}
             {(action !== "prune" || selected.length > 0) && (
               <Button
@@ -156,7 +165,7 @@ export function Actions({
                 {action === "prune"
                   ? `Delete ${selected.length} expired`
                   : action === "release"
-                    ? "Delete devices"
+                    ? "Release devices"
                     : action === "install"
                       ? "Install"
                       : "Create"}
