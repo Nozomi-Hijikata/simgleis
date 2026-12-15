@@ -2,40 +2,53 @@ import { type RefObject, useState } from "react";
 import { Button } from "@/components/ui/button";
 import type { Lane } from "@/generated/protocol";
 import { api, target } from "@/transport/http";
-export type Action = "create" | "install" | "release" | "commands";
+export type Action = "create" | "install" | "release" | "prune" | "commands";
 type Props = {
   dialog: RefObject<HTMLDialogElement | null>;
   action: Action;
   group: Lane[];
+  viewOnly: boolean;
   items: { title: string; run: () => void }[];
   setBusy: (b: boolean) => void;
   error: (problem: string) => void;
   mark: (ids: string[]) => void;
   refresh: () => void;
 };
-export function Actions({ dialog, action, group, items, setBusy, error, mark, refresh }: Props) {
+export function Actions({
+  dialog,
+  action,
+  group,
+  viewOnly,
+  items,
+  setBusy,
+  error,
+  mark,
+  refresh,
+}: Props) {
   const [term, filter] = useState("");
+  const deleting = action === "release" || action === "prune";
+  const canPrune = (l: Lane) => !viewOnly && l.prunable;
+  const selected = action === "prune" ? group.filter(canPrune) : group;
   const commands = items.filter((c) => c.title.toLowerCase().includes(term.toLowerCase()));
   async function manage(value: string) {
     if (action === "commands") return;
     setBusy(true);
     error("");
-    const targets = group.map(target);
+    const targets = selected.map(target);
     try {
       if (action === "create") await api({ op: "create", name: value });
       else {
         const results = await Promise.allSettled(
           targets.map((l) =>
-            api(
-              action === "release" ? { op: "release", ...l } : { op: "install", app: value, ...l },
-            ),
+            api(action === "install" ? { op: "install", app: value, ...l } : { op: action, ...l }),
           ),
         );
         const failures = results.flatMap((r, i) =>
           r.status === "rejected" ? [`${targets[i].name}: ${r.reason}`] : [],
         );
         if (failures.length) error(failures.join(" · "));
-        mark(targets.filter((_, i) => results[i].status === "rejected").map((l) => l.lease));
+        if (action !== "prune")
+          mark(targets.filter((_, i) => results[i].status === "rejected").map((l) => l.lease));
       }
     } catch (e) {
       error(String(e));
@@ -53,6 +66,7 @@ export function Actions({ dialog, action, group, items, setBusy, error, mark, re
             commands: "Commands",
             install: "Install a Simulator app",
             release: "Delete selected simulators?",
+            prune: "Expired lanes",
             create: "New lane",
           }[action]
         }
@@ -66,7 +80,7 @@ export function Actions({ dialog, action, group, items, setBusy, error, mark, re
           else manage(term.trim());
         }}
       >
-        {action !== "release" && (
+        {!deleting && (
           <input
             ref={(el) => el?.focus()}
             aria-label={action}
@@ -104,23 +118,54 @@ export function Actions({ dialog, action, group, items, setBusy, error, mark, re
           ))
         ) : (
           <>
-            {action !== "create" && <p>{group.map((l) => l.name).join(", ")}</p>}
-            {action === "release" && <p>Device data will be permanently deleted.</p>}
-            <Button
-              type="submit"
-              variant={action === "release" ? "danger" : "default"}
-              disabled={action !== "create" && !group.length}
-            >
-              {action === "release"
-                ? "Delete devices"
-                : action === "install"
-                  ? "Install"
-                  : "Create"}
-            </Button>
+            {action === "prune" && (
+              <>
+                <p>
+                  Expired lanes still occupy slots. Run <code>simgleis up</code> as the owner to
+                  resume a lane.
+                </p>
+                {group
+                  .filter((l) => !canPrune(l))
+                  .map((l) => (
+                    <p key={l.lease}>
+                      {l.name} · {l.owner?.agent} · kept
+                    </p>
+                  ))}
+                {group.length > selected.length && !viewOnly && (
+                  <p>
+                    Only your own lanes can be deleted here. Check <code>simgleis status</code>{" "}
+                    before using <code>simgleis prune</code> to delete all expired devices across
+                    owners, including checkpoints.
+                  </p>
+                )}
+              </>
+            )}
+            {action === "prune" && selected.length > 0 && (
+              <strong>Delete these expired lanes?</strong>
+            )}
+            {action !== "create" && selected.length > 0 && (
+              <p>{selected.map((l) => l.name).join(", ")}</p>
+            )}
+            {deleting && selected.length > 0 && <p>Device data will be permanently deleted.</p>}
+            {(action !== "prune" || selected.length > 0) && (
+              <Button
+                type="submit"
+                variant={deleting ? "danger" : "default"}
+                disabled={action !== "create" && !selected.length}
+              >
+                {action === "prune"
+                  ? `Delete ${selected.length} expired`
+                  : action === "release"
+                    ? "Delete devices"
+                    : action === "install"
+                      ? "Install"
+                      : "Create"}
+              </Button>
+            )}
           </>
         )}
         <Button type="button" onClick={() => dialog.current?.close()}>
-          Cancel
+          {action === "prune" && !selected.length ? "Close" : "Cancel"}
         </Button>
       </form>
     </dialog>

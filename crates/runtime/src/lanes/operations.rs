@@ -448,6 +448,16 @@ impl Registry {
         );
         Ok(())
     }
+    pub async fn prune_lane(&self, owner: &Owner, name: &str, lease: &str) -> Result<()> {
+        let _turn = self.actors.enter(name).await?;
+        let (mut entry, _lock) = self.find(name).await?;
+        ensure!(
+            entry.name == name && entry.lease == lease && entry.prunable(owner),
+            "expected an expired lane owned by this dashboard"
+        );
+        entry.delete(self).await
+    }
+
     pub async fn create_lane(&self, owner: &Owner, name: &str) -> Result<()> {
         use super::{
             cli::Spec,

@@ -86,6 +86,11 @@ fn expired_lease_disables_control_even_for_owner() {
     lane.shared = true;
     let view = lane.view(&lane.owner);
     assert_eq!(view["state"], "expired");
+    assert_eq!(view["prunable"], true);
+    assert!(!lane.prunable(&owner("/b", "alice")));
+    assert!(!lane.prunable(&owner("/a", "bob")));
+    lane.checkpoint = true;
+    assert!(!lane.prunable(&lane.owner));
     assert_eq!(view["controllable"], false);
 }
 

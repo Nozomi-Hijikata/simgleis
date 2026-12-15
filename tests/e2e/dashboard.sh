@@ -13,7 +13,7 @@ for i in {0..7}; do
     "$binary" launch --lane "$lane" app -- "$role" >/dev/null
 done
 start_dashboard
-bun "$repo/tests/e2e/dashboard.ts"
+bun "$repo/tests/e2e/dashboard.ts" "$binary"
 lane=buyer-demo-8ce0b6-1
 # A CLI tap on the same lane must reuse the browser input connection.
 "$binary" tap --lane "$lane" .5 .5

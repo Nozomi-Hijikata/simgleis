@@ -73,7 +73,13 @@ suite!(
 suite!(registry, migrate_registry, telemetry);
 
 #[cfg(feature = "dashboard")]
-suite!(dashboard, view_only_dashboard, dashboard, daemon_dashboard);
+suite!(
+    dashboard,
+    view_only_dashboard,
+    dashboard,
+    daemon_dashboard,
+    expired_dashboard
+);
 
 suite!(
     batch,

@@ -104,3 +104,30 @@ daemon_dashboard() {
     sg release
     sg daemon stop
 }
+
+expired_dashboard() {
+    export SIMGLEIS_DAEMON=1
+    local stale active other expired
+    stale=$(sg up --lane resume --ttl 1)
+    other=$(sg up --lane other --agent other --share --ttl 1)
+    expired=$(sg up --lane expired --ttl 1)
+    active=$(sg up --lane active)
+    sleep 1.1
+    url=$(sg dashboard --view-only)
+    token=${url##*#}
+    api prune 403 denied "$expired"
+    sg dashboard --stop
+    url=$(sg dashboard)
+    token=${url##*#}
+    api list 200 listing
+    assert_json '.capacity.free==0 and ([.lanes[] | select(.prunable)] | length)==2' <listing
+    api prune 409 denied "$active"
+    api prune 409 denied "$other"
+    sg up --lane resume --ttl 60
+    api prune 409 denied "$stale"
+    api prune 200 removed "$expired"
+    api list 200 listing
+    assert_json '.capacity.free==1 and .capacity.managed==3 and all(.lanes[]; .name!="expired")' <listing
+    sg up --lane replacement
+    sg daemon stop
+}

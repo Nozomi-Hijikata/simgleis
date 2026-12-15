@@ -52,7 +52,7 @@ The launch arguments in this example belong to the included fixture. Omit the se
 - Use `--lane NAME` on every command for an explicitly named lane. Lane names are unique across the registry. Names and agent labels start with a lowercase letter and contain up to 48 lowercase ASCII letters, digits, hyphens or underscores.
 - A lease coordinates cooperating clients under the same OS account. It provides no isolation against another process that can edit the registry or operate simctl directly. A per-device lock rejects simultaneous operations on the same device. Other devices remain usable.
 - The default lease lasts 3,600 seconds. Set `up --ttl 7200` to change it. Successful owner operations, explicit `renew` and dashboard taps extend the lease. Dashboard captures, inspections and status polling leave it unchanged. Times in status are Unix seconds.
-- Expired devices stay allocated until the owner resumes them with `up`, releases them, or someone runs `prune`. Resume clears expired sharing permissions. Check `status` before pruning. Pruning applies to all expired owners in the registry and deletes their data.
+- Expired devices keep their slots and data. The owner can resume them with `up`, release them, or use **Expired · Review** in the dashboard to delete owned expired lanes together. The dialog lists the devices before confirmation. It skips other owners and checkpoints. The server checks each lease again before deleting the device. Resume clears expired sharing permissions. Check `status` before pruning. Pruning applies to all expired owners in the registry and deletes their data.
 
 ```sh
 # In the login agent's shell

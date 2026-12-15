@@ -210,6 +210,9 @@ impl Entry {
     fn expired(&self) -> bool {
         self.phase != Phase::Idle && self.expires <= now()
     }
+    fn prunable(&self, owner: &Owner) -> bool {
+        self.expired() && !self.checkpoint && &self.owner == owner
+    }
     fn allowed(&self, owner: &Owner) -> bool {
         self.phase == Phase::Ready && !self.expired() && (&self.owner == owner || self.shared)
     }
@@ -237,6 +240,7 @@ impl Entry {
             expires: self.expires,
             shared: self.shared,
             controllable: self.allowed(owner),
+            prunable: self.prunable(owner),
             lease: &self.lease,
         }
     }

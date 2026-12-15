@@ -27,10 +27,11 @@ Send `{"op":"list"}` to obtain capacity, device metadata, lease generations and 
 | `stats`, `trace` | `name`, `lease` | Last 100 recorded operations for this lane name, including previous generations |
 | `create` | `name` | Acquire a new lane with the dashboard owner's defaults. Reject duplicate names. |
 | `install` | `name`, `lease`, `app` | Install a Simulator .app from the dashboard host. Use an absolute path. |
+| `prune` | `name`, `lease` | Delete one expired, owned lane after rechecking its lease. Excludes checkpoints. |
 | `release` | `name`, `lease` | Permanently delete the owned simulator and its data |
 | `tap` | `name`, `lease`, `x`, `y`, optional `raw` | Compatibility path for a single tap |
 
-A view-only server accepts only `list` and `screen` over HTTP. Sharing grants access to inspection, history and input. Install and release always require ownership. Group actions issue one request per selected lease and report partial failures individually.
+A view-only server accepts only `list` and `screen` over HTTP. Sharing grants access to inspection, history and input. Install, release and prune always require ownership. The `prunable` field identifies expired lanes eligible for owner cleanup. View-only dashboards cannot delete devices. Group actions issue one request per selected lease and report partial failures individually.
 
 ## Control
 
